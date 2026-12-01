@@ -15,7 +15,6 @@ import { useToast } from "../../contexts/toast.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
-import { ExportDialog } from "../import-export/ExportDialog.tsx";
 
 async function readPrefs() {
   const [theme, days] = await Promise.all([
@@ -28,7 +27,12 @@ async function readPrefs() {
   };
 }
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  /** The export dialog is mounted by `App` (it needs the grid's selection and view). */
+  onExport?: () => void;
+}
+
+export function SettingsPage({ onExport }: SettingsPageProps = {}) {
   const { theme, setTheme } = useTheme();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
@@ -36,7 +40,6 @@ export function SettingsPage() {
   const [days, setDays] = useState(String(DEFAULT_PURGE_RETENTION_DAYS));
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const trashed = useQuery({
     queryKey: ["trashed-count"],
     queryFn: () => listTrashedResources(db),
@@ -142,14 +145,15 @@ export function SettingsPage() {
         <section aria-label="Export">
           <h3 className="text-base font-medium">Export</h3>
           <p className="mt-1 text-sm text-slate-500">
-            Download everything, or one collection, as a JSON file with collections and tags.
+            Download everything, the current filter, a selection, or one collection, as JSON, HTML
+            bookmarks, Markdown or CSV.
           </p>
           <button
             type="button"
             className="mt-3 rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => setExportOpen(true)}
+            onClick={() => onExport?.()}
           >
-            Export JSON…
+            Export library…
           </button>
         </section>
 
@@ -186,7 +190,6 @@ export function SettingsPage() {
       />
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
-      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
     </section>
   );
 }
