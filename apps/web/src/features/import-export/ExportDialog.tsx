@@ -1,23 +1,26 @@
 /**
- * IMPORT-006/007 - export dialog.
+ * IMPORT-006/007 + M9-020..022 - export dialog.
  *
- * Scopes reachable from Settings: the whole library or one collection. `selected`
- * and `filter` exist in the export service; they need the library chrome
- * (IMPORT-009) to know what is selected. HTML/Markdown/CSV builders load lazily so
- * the entry chunk carries only the JSON path.
+ * Scopes: everything, the active filter/search view, the ticked resources, or one
+ * collection. The filter and selected scopes are disabled when they cannot mean
+ * anything (no criteria, zero matches, zero selection), so an export never silently
+ * widens to the whole library. HTML/Markdown/CSV builders load lazily so the entry
+ * chunk carries only the JSON path.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import type { ViewState } from "@fluid-deck/core";
 import { db as defaultDatabase } from "../../persistence/db.ts";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { exportJson } from "../../export/json.ts";
+import { countExportScope, viewHasCriteria } from "../../export/source.ts";
+import type { ExportFile, ExportScope } from "../../export/source.ts";
 import { downloadExport } from "../../export/source.ts";
-import type { ExportFile } from "../../export/source.ts";
 import { listCollections } from "../../repositories/collections.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 
-type ScopeKind = "all" | "collection";
+type ScopeKind = "all" | "filter" | "selected" | "collection";
 type Format = "json" | "html" | "markdown" | "csv";
 
 const FORMATS: Array<{ value: Format; label: string }> = [
@@ -32,20 +35,37 @@ interface ExportDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Injectable for tests; defaults to the app database. */
   database?: FluidDeckDatabase;
+  /** The active URL view state; without it the filter scope is unavailable. */
+  view?: ViewState;
+  /** Resources ticked in the grid; without them the selected scope is unavailable. */
+  selectedIds?: readonly string[];
+  /** Which scope to preselect (e.g. the grid's "Export selected…" button). */
+  initialScope?: ScopeKind;
 }
 
 export function ExportDialog({
   open,
   onOpenChange,
   database = defaultDatabase,
+  view,
+  selectedIds,
+  initialScope = "all",
 }: ExportDialogProps) {
   const { pushToast } = useToast();
-  const [kind, setKind] = useState<ScopeKind>("all");
+  const [kind, setKind] = useState<ScopeKind>(initialScope);
   const [format, setFormat] = useState<Format>("json");
   const [includeThumbnails, setIncludeThumbnails] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(true);
+  const [flattenCollections, setFlattenCollections] = useState(false);
   const [collectionId, setCollectionId] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const selectedCount = selectedIds?.length ?? 0;
+  const filterCriteria = view !== undefined && viewHasCriteria(view);
+
+  useEffect(() => {
+    if (open) setKind(initialScope);
+  }, [open, initialScope]);
 
   const collections = useQuery({
     queryKey: ["collections"],
@@ -53,18 +73,30 @@ export function ExportDialog({
     enabled: open,
   });
 
+  const filterCount = useQuery({
+    queryKey: ["export-count", "filter", view ?? null],
+    queryFn: () => countExportScope(database, { kind: "filter", view: view! }),
+    enabled: open && filterCriteria,
+  });
+
   const run = useMutation({
     mutationFn: async () => {
-      const scope =
-        kind === "all"
-          ? ({ kind: "all" } as const)
-          : ({ kind: "collection", collectionId } as const);
+      let scope: ExportScope;
+      if (kind === "all") scope = { kind: "all" };
+      else if (kind === "collection") scope = { kind: "collection", collectionId };
+      else if (kind === "selected") scope = { kind: "selected", resourceIds: selectedIds ?? [] };
+      else {
+        if (!view || !viewHasCriteria(view)) {
+          throw new Error("No search or filters are active, so there is nothing to narrow.");
+        }
+        scope = { kind: "filter", view };
+      }
       let file: ExportFile;
       if (format === "json") {
         file = await exportJson(database, scope);
       } else {
         const { exportHtml, exportMarkdown, exportCsv } = await import("../../export/formats.ts");
-        const options = { includeThumbnails, includeNotes };
+        const options = { includeThumbnails, includeNotes, flattenCollections };
         file =
           format === "html"
             ? await exportHtml(database, scope, options)
@@ -87,10 +119,18 @@ export function ExportDialog({
       setFormat("json");
       setIncludeThumbnails(false);
       setIncludeNotes(true);
+      setFlattenCollections(false);
       setCollectionId("");
       setError(null);
     }
   }
+
+  const filterEmpty = filterCount.isSuccess && filterCount.data === 0;
+  const scopeBlocked =
+    (kind === "collection" && collectionId === "") ||
+    (kind === "filter" &&
+      (!filterCriteria || filterCount.isLoading || filterCount.isError || filterEmpty)) ||
+    (kind === "selected" && selectedCount === 0);
 
   return (
     <DialogShell
@@ -124,6 +164,52 @@ export function ExportDialog({
             />
             Everything
           </label>
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={kind === "filter"}
+                disabled={!filterCriteria}
+                onChange={() => setKind("filter")}
+              />
+              Current filter
+              {filterCriteria ? ` (${filterCount.data ?? "…"})` : ""}
+            </label>
+            {!filterCriteria ? (
+              <span className="ml-6 block text-xs text-slate-500">
+                No search or filters are active.
+              </span>
+            ) : null}
+            {filterCriteria && filterCount.isError ? (
+              <span className="ml-6 block text-xs text-red-700 dark:text-red-300">
+                Could not count matches:{" "}
+                {filterCount.error instanceof Error ? filterCount.error.message : "unknown error"}
+              </span>
+            ) : null}
+            {filterEmpty ? (
+              <span className="ml-6 block text-xs text-slate-500">
+                No resources match the current filter.
+              </span>
+            ) : null}
+          </div>
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={kind === "selected"}
+                disabled={selectedCount === 0}
+                onChange={() => setKind("selected")}
+              />
+              Selected resources ({selectedCount})
+            </label>
+            {selectedCount === 0 ? (
+              <span className="ml-6 block text-xs text-slate-500">
+                Tick resources in the library to select them.
+              </span>
+            ) : null}
+          </div>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="radio"
@@ -191,6 +277,20 @@ export function ExportDialog({
             />
             Include notes (Markdown only)
           </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={flattenCollections}
+              disabled={format === "json"}
+              onChange={(event) => setFlattenCollections(event.target.checked)}
+            />
+            Flatten collections (HTML, Markdown, CSV)
+          </label>
+          {format === "json" ? (
+            <span className="ml-6 block text-xs text-slate-500">
+              JSON keeps the collection tree so a re-import restores it.
+            </span>
+          ) : null}
         </div>
 
         <div className="flex justify-end gap-2">
@@ -206,7 +306,7 @@ export function ExportDialog({
             type="button"
             className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 dark:bg-slate-100 dark:text-slate-900"
             onClick={() => run.mutate()}
-            disabled={run.isPending || (kind === "collection" && collectionId === "")}
+            disabled={run.isPending || scopeBlocked}
           >
             {run.isPending ? "Exporting." : "Export file"}
           </button>
