@@ -15,6 +15,8 @@ import { cardVariantForType } from "./card-variant.ts";
 interface ResourceCardProps {
   resource: Resource;
   trashed?: boolean;
+  selected?: boolean;
+  onSelectChange?: (id: string, next: boolean) => void;
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
@@ -28,6 +30,8 @@ function safeThumbnailUrl(raw: string): string | undefined {
 export const ResourceCard = memo(function ResourceCard({
   resource,
   trashed = false,
+  selected = false,
+  onSelectChange,
   onTrash,
   onRestore,
   onOpen,
@@ -68,6 +72,15 @@ export const ResourceCard = memo(function ResourceCard({
         )}
       </div>
       <div className="flex items-center gap-2">
+        {onSelectChange ? (
+          <input
+            type="checkbox"
+            aria-label={`Select ${resource.title}`}
+            checked={selected}
+            onChange={(event) => onSelectChange(resource.id, event.target.checked)}
+            className="h-4 w-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
+        ) : null}
         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
           {resource.type}
         </span>
