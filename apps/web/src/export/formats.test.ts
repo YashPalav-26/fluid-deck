@@ -269,6 +269,75 @@ describe("IMPORT-007: export formats", () => {
     expect(json.meta.resourceCount).toBe(601);
   });
 
+  it("flattens collections into full paths for HTML, Markdown and CSV", async () => {
+    const { alpha, beta } = await seed();
+
+    const html = await (
+      await exportHtml(db, { kind: "all" }, { now: NOW, flattenCollections: true })
+    ).blob.text();
+    expect(html).toContain(">Dev / Tools</H3>");
+    expect(html).not.toContain(">Tools</H3>");
+    // Root list + one flat folder; the nested export has root + Dev + Tools.
+    expect(html.split("<DL><p>")).toHaveLength(3);
+    expect(html.indexOf("https://beta.example/two")).toBeLessThan(html.indexOf("Dev / Tools"));
+
+    const rows = parseCsv(
+      await (
+        await exportCsv(db, { kind: "all" }, { now: NOW, flattenCollections: true })
+      ).blob.text(),
+    );
+    const headers = rows[0]!;
+    const collectionsAt = headers.indexOf("collections");
+    expect(
+      rows.find((row) => row[headers.indexOf("resourceId")] === alpha.resource.id)?.[collectionsAt],
+    ).toBe("Dev / Tools");
+    expect(
+      rows.find((row) => row[headers.indexOf("resourceId")] === beta.resource.id)?.[collectionsAt],
+    ).toBe("");
+
+    const markdown = await (
+      await exportMarkdown(db, { kind: "all" }, { now: NOW, flattenCollections: true })
+    ).blob.text();
+    expect(markdown).toContain('collections: ["Dev / Tools"]');
+  });
+
+  it("keeps same-named collections apart and leaves the default nested output alone", async () => {
+    const work = await createCollection(db, { name: "Work", parentId: null });
+    const personal = await createCollection(db, { name: "Personal", parentId: null });
+    const workShared = await createCollection(db, {
+      name: "Shared",
+      parentId: work.collection.id,
+    });
+    const personalShared = await createCollection(db, {
+      name: "Shared",
+      parentId: personal.collection.id,
+    });
+    const one = await createResource(db, { url: "https://dup.example/one", title: "One" });
+    const two = await createResource(db, { url: "https://dup.example/two", title: "Two" });
+    await addResourceToCollection(db, one.resource.id, workShared.collection.id);
+    await addResourceToCollection(db, two.resource.id, personalShared.collection.id);
+
+    const html = await (
+      await exportHtml(db, { kind: "all" }, { now: NOW, flattenCollections: true })
+    ).blob.text();
+    expect(html).toContain(">Work / Shared</H3>");
+    expect(html).toContain(">Personal / Shared</H3>");
+
+    const csv = await (await exportCsv(db, { kind: "all" }, { now: NOW })).blob.text();
+    const explicit = await (
+      await exportCsv(db, { kind: "all" }, { now: NOW, flattenCollections: false })
+    ).blob.text();
+    expect(explicit).toBe(csv);
+    const flatRows = parseCsv(
+      await (
+        await exportCsv(db, { kind: "all" }, { now: NOW, flattenCollections: true })
+      ).blob.text(),
+    );
+    const collectionsAt = flatRows[0]!.indexOf("collections");
+    const labels = flatRows.slice(1).map((row) => row[collectionsAt]);
+    expect(labels.sort()).toEqual(["Personal / Shared", "Work / Shared"]);
+  });
+
   it("is deterministic for a fixed clock", async () => {
     await seed();
     const first = await exportHtml(db, { kind: "all" }, { now: NOW });
