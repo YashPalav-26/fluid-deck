@@ -137,7 +137,7 @@ async function downloadExport(
   destination: string,
 ): Promise<string> {
   await openSettings(page);
-  await page.getByRole("button", { name: "Export JSON" }).click();
+  await page.getByRole("button", { name: "Export library" }).click();
   const dialog = page.getByRole("dialog", { name: "Export library" });
   await dialog.getByLabel("Format").selectOption(format);
   const downloadPromise = page.waitForEvent("download");
