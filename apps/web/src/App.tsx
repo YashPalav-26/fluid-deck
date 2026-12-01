@@ -16,6 +16,7 @@ import { ResourceGrid } from "./features/library/ResourceGrid.tsx";
 import { InboxPage } from "./features/inbox/InboxPage.tsx";
 import { SettingsPage } from "./features/settings/SettingsPage.tsx";
 import { CommandPalette } from "./features/palette/CommandPalette.tsx";
+import { ExportDialog } from "./features/import-export/ExportDialog.tsx";
 import { SearchInput } from "./features/search/SearchInput.tsx";
 import { SearchFilters } from "./features/search/SearchFilters.tsx";
 import { SearchStatus } from "./features/search/SearchStatus.tsx";
@@ -58,6 +59,9 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const { pushToast } = useToast();
   const { toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<"all" | "selected">("all");
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycle, setLifecycle] = useState<DbLifecycle>(() => getDbLifecycle());
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -118,6 +122,16 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     [route],
   );
 
+  // Stable so memoised cards do not re-render on every selection change.
+  const toggleSelection = useCallback((id: string, next: boolean) => {
+    setSelectedIds((current) => {
+      const updated = new Set(current);
+      if (next) updated.add(id);
+      else updated.delete(id);
+      return updated;
+    });
+  }, []);
+
   const gridResources = searching ? (search.data ?? []) : (resources.data ?? []);
   const totalCount = searching ? (search.data?.total ?? 0) : gridResources.length;
 
@@ -172,8 +186,21 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         </p>
       ) : null}
 
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        view={route.view}
+        selectedIds={[...selectedIds]}
+        initialScope={exportScope}
+      />
+
       {route.page === "settings" ? (
-        <SettingsPage />
+        <SettingsPage
+          onExport={() => {
+            setExportScope("all");
+            setExportOpen(true);
+          }}
+        />
       ) : route.page === "inbox" ? (
         <InboxPage />
       ) : (
@@ -202,8 +229,38 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
               onRetry={() => void search.refetch()}
             />
           ) : null}
+          {!route.trash && selectedIds.size > 0 ? (
+            <div
+              role="group"
+              aria-label="Selected resources"
+              className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-2 text-sm dark:border-slate-700"
+            >
+              <p role="status" aria-live="polite">
+                {selectedIds.size} resource{selectedIds.size === 1 ? "" : "s"} selected
+              </p>
+              <button
+                type="button"
+                className="rounded-md border px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear selection
+              </button>
+              <button
+                type="button"
+                className="rounded-md border px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+                onClick={() => {
+                  setExportScope("selected");
+                  setExportOpen(true);
+                }}
+              >
+                Export selected…
+              </button>
+            </div>
+          ) : null}
           <ResourceGrid
             resources={gridResources}
+            selectedIds={selectedIds}
+            onSelectChange={route.trash ? undefined : toggleSelection}
             totalCount={totalCount}
             isLoading={
               searching
