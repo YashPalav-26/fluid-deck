@@ -48,7 +48,7 @@ function matchesDate(resource: Resource, date: ViewState["date"]): boolean {
   return resource.createdAt >= bounds.from && resource.createdAt <= bounds.to;
 }
 
-function sortResources(resources: Resource[], sort: ViewState["sort"]): Resource[] {
+export function sortResources(resources: Resource[], sort: ViewState["sort"]): Resource[] {
   const sorted = [...resources];
   switch (sort) {
     case "oldest":
