@@ -806,6 +806,25 @@ async function requestWorkerQuery(query: string, limit: number, idsOnly: boolean
   throw new Error("Search worker returned a stale query response");
 }
 
+/**
+ * M9-020 - every ranked id for a query, without the 500-result grid cap.
+ * Exports need the complete match set; `null` means no index is available yet.
+ */
+export async function searchAllMatchingIds(query: string): Promise<string[] | null> {
+  const trimmed = query.trim();
+  if (trimmed === "") return [];
+  if (searchWorker && workerIndexReady) {
+    const response = await requestWorkerQuery(trimmed, Number.MAX_SAFE_INTEGER, true);
+    return response.hits.map((hit) => hit.id);
+  }
+  if (state.index) {
+    return searchIndex(state.index, trimmed, { limit: Number.MAX_SAFE_INTEGER }).hits.map(
+      (hit) => hit.resource.id,
+    );
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------ */
 /* SEARCH-004 — incremental update after durable Dexie commits          */
 /* ------------------------------------------------------------------ */
