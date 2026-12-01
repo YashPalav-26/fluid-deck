@@ -19,6 +19,9 @@ interface ResourceGridProps {
   emptyTitle: string;
   /** UI-004: search has no matches — the "save a page" hint would be wrong. */
   emptyHint?: string;
+  /** M9-021: ids ticked for export. Omit `onSelectChange` to hide the checkboxes. */
+  selectedIds?: ReadonlySet<string>;
+  onSelectChange?: (id: string, next: boolean) => void;
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
@@ -32,6 +35,8 @@ export function ResourceGrid({
   trashed = false,
   emptyTitle,
   emptyHint,
+  selectedIds,
+  onSelectChange,
   onTrash,
   onRestore,
   onOpen,
@@ -101,6 +106,8 @@ export function ResourceGrid({
             key={resource.id}
             resource={resource}
             trashed={trashed}
+            selected={selectedIds?.has(resource.id) ?? false}
+            onSelectChange={onSelectChange}
             onTrash={onTrash}
             onRestore={onRestore}
             onOpen={onOpen}
