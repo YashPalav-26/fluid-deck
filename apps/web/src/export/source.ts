@@ -10,7 +10,22 @@ import type { Collection, Resource, ViewState } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
 import { listResources } from "../repositories/resources.ts";
-import { viewDateBounds } from "../services/library.ts";
+import { sortResources, viewDateBounds } from "../services/library.ts";
+import { searchAllMatchingIds } from "../services/search.ts";
+
+/** True when the view narrows the library at all (the non-"Everything" scopes need this). */
+export function viewHasCriteria(view: ViewState): boolean {
+  return (
+    view.q.trim() !== "" ||
+    view.type !== undefined ||
+    view.source !== undefined ||
+    view.date !== undefined ||
+    view.domain !== undefined ||
+    view.collection !== undefined ||
+    view.tags.length > 0 ||
+    view.unorganized
+  );
+}
 
 /** Deferred revoke so the user can open the file before the blob URL dies. */
 export const EXPORT_REVOKE_DELAY_MS = 10_000;
@@ -56,6 +71,7 @@ export interface ExportSource {
 async function selectResources(
   database: FluidDeckDatabase,
   scope: ExportScope,
+  searchIds?: readonly string[],
 ): Promise<Resource[]> {
   switch (scope.kind) {
     case "all":
@@ -69,7 +85,7 @@ async function selectResources(
       return (await listResources(database)).filter((resource) => wanted.has(resource.id));
     }
     case "filter":
-      return filterByView(database, await listResources(database), scope.view);
+      return filterByView(database, await listResources(database), scope.view, searchIds);
   }
 }
 
@@ -81,8 +97,22 @@ async function filterByView(
   database: FluidDeckDatabase,
   resources: Resource[],
   view: ViewState,
+  searchIds?: readonly string[],
 ): Promise<Resource[]> {
   let next = resources;
+  // `q` is served by the search index (the grid does the same through `searchFaceted`).
+  // An absent index must fail loudly rather than fall back to exporting everything.
+  let rank: Map<string, number> | null = null;
+  const query = view.q.trim();
+  if (query !== "") {
+    const ids = searchIds ?? (await searchAllMatchingIds(query));
+    if (ids === null) {
+      throw new Error("The search index is still building. Try the export again in a moment.");
+    }
+    const ranked = new Map(ids.map((id, position) => [id, position]));
+    rank = ranked;
+    next = next.filter((resource) => ranked.has(resource.id));
+  }
   if (view.type) next = next.filter((resource) => resource.type === view.type);
   if (view.source) next = next.filter((resource) => resource.source === view.source);
   if (view.date) {
@@ -124,7 +154,21 @@ async function filterByView(
     next = next.filter((resource) => tagged.has(resource.id));
   }
 
-  return next;
+  // Match the grid's ordering: relevance only means something with a query.
+  if (view.sort === "relevance" && rank !== null) {
+    const order = rank;
+    return next.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  }
+  if (view.sort === "most-tagged") {
+    const counts = new Map<string, number>();
+    for (const join of await database.resourceTags.toArray()) {
+      counts.set(join.resourceId, (counts.get(join.resourceId) ?? 0) + 1);
+    }
+    return next.sort(
+      (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || b.createdAt - a.createdAt,
+    );
+  }
+  return sortResources(next, view.sort);
 }
 
 /**
@@ -212,28 +256,61 @@ export function exportFilename(meta: ExportFileMeta, extension: string): string 
   return `fluid-deck-export-${meta.exportedAt.slice(0, 10)}.${extension}`;
 }
 
+/** One resource count for a scope, without building the file (used by the dialog). */
+export async function countExportScope(
+  database: FluidDeckDatabase,
+  scope: ExportScope,
+): Promise<number> {
+  return (await selectResources(database, scope)).length;
+}
+
 export async function loadExportSource(
   database: FluidDeckDatabase,
   scope: ExportScope,
   options: { now?: number; version: number },
 ): Promise<ExportSource> {
-  const resources = await selectResources(database, scope);
-  const { collectionIds, tagNames, tags } = await readRelations(database, resources);
-
-  const referenced = new Set<string>();
-  for (const ids of collectionIds.values()) {
-    for (const id of ids) referenced.add(id);
+  // The keyword query talks to the worker, so it runs before the transaction opens:
+  // a native promise inside a Dexie transaction would let it commit early.
+  let searchIds: readonly string[] | undefined;
+  if (scope.kind === "filter" && scope.view.q.trim() !== "") {
+    const ids = await searchAllMatchingIds(scope.view.q);
+    if (ids === null) {
+      throw new Error("The search index is still building. Try the export again in a moment.");
+    }
+    searchIds = ids;
   }
-  const collections = collectCollections(await database.collections.toArray(), referenced);
 
-  return {
-    resources,
-    collections,
-    collectionIds,
-    tagNames,
-    tags,
-    meta: exportMeta(scope, resources.length, options.version, options.now ?? Date.now()),
-  };
+  // One read transaction: resources, memberships and collections cannot disagree
+  // because a write lands between the reads.
+  return database.transaction(
+    "r",
+    [
+      database.resources,
+      database.collections,
+      database.resourceCollections,
+      database.resourceTags,
+      database.tags,
+    ],
+    async () => {
+      const resources = await selectResources(database, scope, searchIds);
+      const { collectionIds, tagNames, tags } = await readRelations(database, resources);
+
+      const referenced = new Set<string>();
+      for (const ids of collectionIds.values()) {
+        for (const id of ids) referenced.add(id);
+      }
+      const collections = collectCollections(await database.collections.toArray(), referenced);
+
+      return {
+        resources,
+        collections,
+        collectionIds,
+        tagNames,
+        tags,
+        meta: exportMeta(scope, resources.length, options.version, options.now ?? Date.now()),
+      };
+    },
+  );
 }
 
 /** Chrome/Firefox safe download: object URL + anchor click + deferred revoke. */
