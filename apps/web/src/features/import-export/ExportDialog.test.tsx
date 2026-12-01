@@ -7,6 +7,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
 import { createCollection } from "../../repositories/collections.ts";
@@ -47,12 +48,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderDialog(database: FluidDeckDatabase) {
+function renderDialog(
+  database: FluidDeckDatabase,
+  props: { view?: typeof EMPTY_VIEW_STATE; selectedIds?: string[] } = {},
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <ExportDialog open={true} onOpenChange={vi.fn()} database={database} />
+        <ExportDialog open={true} onOpenChange={vi.fn()} database={database} {...props} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -118,6 +122,63 @@ describe("ExportDialog", () => {
     expect(data.resourceCount).toBe(1);
     expect(data.truncated).toBe(true);
     expect(data.items[0]?.link).toBe("https://dialog.example/inside");
+  });
+
+  it("disables a scope that cannot narrow the library and explains why", async () => {
+    renderDialog(fixture.db);
+
+    expect(screen.getByRole("radio", { name: /Current filter/ })).toBeDisabled();
+    expect(screen.getByText("No search or filters are active.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Selected resources (0)" })).toBeDisabled();
+    expect(screen.getByText("Tick resources in the library to select them.")).toBeInTheDocument();
+  });
+
+  it("exports exactly the active filter and marks the file truncated", async () => {
+    const database = fixture.db;
+    await createResource(database, {
+      url: "https://scope.example/article",
+      title: "Article",
+      type: "article",
+    });
+    await createResource(database, {
+      url: "https://scope.example/video",
+      title: "Video",
+      type: "video",
+    });
+    renderDialog(database, { view: { ...EMPTY_VIEW_STATE, type: "article" } });
+
+    const radio = await screen.findByRole("radio", { name: "Current filter (1)" });
+    fireEvent.click(radio);
+    fireEvent.click(screen.getByRole("button", { name: "Export file" }));
+
+    const data = await lastExport();
+    expect(data.resourceCount).toBe(1);
+    expect(data.truncated).toBe(true);
+    expect(data.items[0]?.link).toBe("https://scope.example/article");
+  });
+
+  it("exports only the selected ids", async () => {
+    const database = fixture.db;
+    const keep = await createResource(database, {
+      url: "https://picked.example/one",
+      title: "Keep",
+    });
+    await createResource(database, { url: "https://picked.example/two", title: "Drop" });
+    renderDialog(database, { selectedIds: [keep.resource.id] });
+
+    fireEvent.click(screen.getByRole("radio", { name: "Selected resources (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export file" }));
+
+    const data = await lastExport();
+    expect(data.items.map((item) => item.link)).toEqual(["https://picked.example/one"]);
+  });
+
+  it("offers flatten only for the formats that can use it", async () => {
+    renderDialog(fixture.db);
+    const flatten = screen.getByRole("checkbox", { name: /Flatten collections/ });
+    expect(flatten).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Format"), { target: { value: "csv" } });
+    expect(flatten).toBeEnabled();
   });
 
   it("exports Markdown lazily with its own filename and options", async () => {
