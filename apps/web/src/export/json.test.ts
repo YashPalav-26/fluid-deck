@@ -13,6 +13,8 @@ import { createResource, softDeleteResource } from "../repositories/resources.ts
 import { createTag } from "../repositories/tags.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { EXPORT_CHUNK_SIZE, EXPORT_FORMAT_VERSION, exportJson } from "./json.ts";
+import { countExportScope, viewHasCriteria } from "./source.ts";
+import { rebuildSearchIndex } from "../services/search.ts";
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
 
@@ -208,6 +210,71 @@ describe("IMPORT-006: JSON export", () => {
     expect(data["items"]).toHaveLength(EXPORT_CHUNK_SIZE * 2 + 1);
     // Chunk boundaries are stitched into one valid array.
     expect(data["items"][EXPORT_CHUNK_SIZE]?.title).toBe(`Item ${EXPORT_CHUNK_SIZE}`);
+  });
+
+  it("applies the search query and the active sort to a filtered export", async () => {
+    await createResource(db, {
+      url: "https://sort.example/c",
+      title: "Charlie alpha",
+      type: "article",
+    });
+    await createResource(db, {
+      url: "https://sort.example/a",
+      title: "Alpha two",
+      type: "article",
+    });
+    await createResource(db, { url: "https://sort.example/b", title: "Bravo", type: "article" });
+    await rebuildSearchIndex(db);
+
+    const query = await exportJson(db, {
+      kind: "filter",
+      view: { ...EMPTY_VIEW_STATE, q: "alpha", sort: "relevance" },
+    });
+    expect(query.meta).toMatchObject({ resourceCount: 2, truncated: true });
+    expect((await readJson(query.blob)).items.map((item) => item.title).sort()).toEqual([
+      "Alpha two",
+      "Charlie alpha",
+    ]);
+
+    const sorted = await exportJson(db, {
+      kind: "filter",
+      view: { ...EMPTY_VIEW_STATE, type: "article", sort: "title-asc" },
+    });
+    expect((await readJson(sorted.blob)).items.map((item) => item.title)).toEqual([
+      "Alpha two",
+      "Bravo",
+      "Charlie alpha",
+    ]);
+  });
+
+  it("counts a scope without building a file, and treats an empty view as everything", async () => {
+    await createResource(db, { url: "https://count.example/one", title: "One", type: "article" });
+    await createResource(db, { url: "https://count.example/two", title: "Two", type: "video" });
+    await rebuildSearchIndex(db);
+
+    expect(viewHasCriteria(EMPTY_VIEW_STATE)).toBe(false);
+    expect(viewHasCriteria({ ...EMPTY_VIEW_STATE, tags: ["x"] })).toBe(true);
+    expect(await countExportScope(db, { kind: "all" })).toBe(2);
+    expect(
+      await countExportScope(db, { kind: "filter", view: { ...EMPTY_VIEW_STATE, type: "video" } }),
+    ).toBe(1);
+    expect(
+      await countExportScope(db, { kind: "filter", view: { ...EMPTY_VIEW_STATE, q: "nothing" } }),
+    ).toBe(0);
+  });
+
+  it("exports only requested ids in library order and skips stale ids", async () => {
+    const older = await createResource(db, { url: "https://pick.example/1", title: "Older" });
+    const newer = await createResource(db, { url: "https://pick.example/2", title: "Newer" });
+    await db.resources.update(older.resource.id, { createdAt: 1 });
+
+    const exported = await exportJson(db, {
+      kind: "selected",
+      resourceIds: [older.resource.id, "missing-id", newer.resource.id],
+    });
+    const data = await readJson(exported.blob);
+    expect(exported.meta).toMatchObject({ resourceCount: 2, truncated: true });
+    expect(data.items.map((item) => item.title)).toEqual(["Newer", "Older"]);
   });
 
   it("round-trips through the Raindrop validator", async () => {
