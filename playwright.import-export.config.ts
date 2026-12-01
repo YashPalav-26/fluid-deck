@@ -13,5 +13,5 @@ import base from "./playwright.config";
 
 export default defineConfig({
   ...base,
-  testMatch: /import-(export|screens)\.spec\.ts/,
+  testMatch: /(import-(export|screens)|export-scopes)\.spec\.ts/,
 });
