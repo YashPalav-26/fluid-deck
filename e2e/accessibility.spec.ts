@@ -82,7 +82,7 @@ test.describe("M9 WS-A accessibility", () => {
     test.skip(browserName === "firefox", "axe-core crashes Firefox with an open Radix dialog");
     await page.goto("/");
     await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", { name: "Export JSON" }).click();
+    await page.getByRole("button", { name: "Export library" }).click();
     const dialog = page.getByRole("dialog", { name: "Export library" });
     await expect(dialog).toBeVisible();
 
