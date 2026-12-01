@@ -22,6 +22,32 @@ export interface FormatOptions {
   includeThumbnails?: boolean;
   /** Markdown only; ignored by HTML and CSV, which keep their fixed columns. */
   includeNotes?: boolean;
+  /**
+   * FR-IEX-005 - collapse the collection tree into full-path labels ("Dev / Tools").
+   * HTML gets one flat folder level, Markdown and CSV put the path in `collections`.
+   * JSON is excluded on purpose: flattening it would break the round-trip contract.
+   */
+  flattenCollections?: boolean;
+}
+
+/** Collection id -> "Parent / Child" label. Cycle-safe; identical paths collapse. */
+function collectionPathLabels(source: ExportSource): Map<string, string> {
+  const byId = new Map(source.collections.map((collection) => [collection.id, collection]));
+  const labels = new Map<string, string>();
+  for (const collection of source.collections) {
+    const names: string[] = [collection.name];
+    const seen = new Set<string>([collection.id]);
+    let parentId = collection.parentId;
+    while (parentId !== null) {
+      const parent = byId.get(parentId);
+      if (!parent || seen.has(parent.id)) break;
+      seen.add(parent.id);
+      names.unshift(parent.name);
+      parentId = parent.parentId;
+    }
+    labels.set(collection.id, names.join(" / "));
+  }
+  return labels;
 }
 
 // --- HTML -------------------------------------------------------------------
@@ -44,7 +70,7 @@ function seconds(timestamp: number): number {
   return Math.floor(timestamp / 1000);
 }
 
-function htmlLines(source: ExportSource): string[] {
+function htmlLines(source: ExportSource, options: FormatOptions): string[] {
   const byParent = new Map<string | null, Collection[]>();
   for (const collection of source.collections) {
     const siblings = byParent.get(collection.parentId) ?? [];
@@ -108,6 +134,27 @@ function htmlLines(source: ExportSource): string[] {
     lines.push(`${indent}</DL><p>`);
   };
 
+  if (options.flattenCollections === true) {
+    const labels = collectionPathLabels(source);
+    const flat = source.collections
+      .filter((collection) => (byCollection.get(collection.id) ?? []).length > 0)
+      .sort(
+        (a, b) => labels.get(a.id)!.localeCompare(labels.get(b.id)!) || a.id.localeCompare(b.id),
+      );
+    for (const resource of root) bookmark(resource, 1);
+    for (const collection of flat) {
+      const indent = "    ";
+      lines.push(
+        `${indent}<DT><H3 ADD_DATE="${seconds(collection.createdAt)}" LAST_MODIFIED="${seconds(collection.updatedAt)}">${escapeHtmlText(labels.get(collection.id)!)}</H3>`,
+      );
+      lines.push(`${indent}<DL><p>`);
+      for (const resource of byCollection.get(collection.id) ?? []) bookmark(resource, 2);
+      lines.push(`${indent}</DL><p>`);
+    }
+    lines.push("</DL><p>");
+    return lines;
+  }
+
   for (const resource of root) bookmark(resource, 1);
   for (const collection of byParent.get(null) ?? []) folder(collection, 1);
   lines.push("</DL><p>");
@@ -124,7 +171,7 @@ export async function exportHtml(
     version: FORMAT_VERSION,
   });
   return {
-    blob: new Blob(htmlLines(source), { type: "text/html;charset=utf-8" }),
+    blob: new Blob(htmlLines(source, options), { type: "text/html;charset=utf-8" }),
     filename: exportFilename(source.meta, "html"),
     meta: source.meta,
   };
@@ -147,10 +194,14 @@ function markdownParts(source: ExportSource, options: FormatOptions): string[] {
     `Exported ${source.meta.resourceCount} resources on ${source.meta.exportedAt}.\n`,
   ];
 
+  const paths = options.flattenCollections === true ? collectionPathLabels(source) : null;
   for (const resource of source.resources) {
     const title = resource.title || resource.url;
     const collections = (source.collectionIds.get(resource.id) ?? [])
-      .map((id) => source.collections.find((collection) => collection.id === id)?.name)
+      .map(
+        (id) =>
+          paths?.get(id) ?? source.collections.find((collection) => collection.id === id)?.name,
+      )
       .filter((name): name is string => Boolean(name));
     const tags = source.tagNames.get(resource.id) ?? [];
 
@@ -242,11 +293,15 @@ function csvCell(value: string): string {
   return /[",\n\r]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
-function csvParts(source: ExportSource): string[] {
+function csvParts(source: ExportSource, options: FormatOptions): string[] {
   const parts: string[] = [`${CSV_COLUMNS.join(",")}\r\n`];
+  const paths = options.flattenCollections === true ? collectionPathLabels(source) : null;
   for (const resource of source.resources) {
     const collections = (source.collectionIds.get(resource.id) ?? [])
-      .map((id) => source.collections.find((collection) => collection.id === id)?.name)
+      .map(
+        (id) =>
+          paths?.get(id) ?? source.collections.find((collection) => collection.id === id)?.name,
+      )
       .filter((name): name is string => Boolean(name));
     const row = [
       resource.id,
@@ -279,7 +334,7 @@ export async function exportCsv(
     version: FORMAT_VERSION,
   });
   return {
-    blob: new Blob(csvParts(source), { type: "text/csv;charset=utf-8" }),
+    blob: new Blob(csvParts(source, options), { type: "text/csv;charset=utf-8" }),
     filename: exportFilename(source.meta, "csv"),
     meta: source.meta,
   };
