@@ -69,8 +69,8 @@ These describe *how* already-shipped work was planned and reviewed. Their durabl
 
 | Metric | Before | After |
 | --- | --- | --- |
-| Tracked files | 273 | 250 |
-| Tracked documentation files (`docs/`) | 81 | 58 |
+| Tracked files | 273 | 251 (includes this report) |
+| Tracked documentation files (`docs/`) | 81 | 59 (includes this report) |
 | Untracked scratch output files at root | 8 | 0 |
 | Working-copy size, source + docs (excl. `node_modules`, `dist`, `.output`, `test-results`) | ~2.84 MB | 2.56 MB |
 
