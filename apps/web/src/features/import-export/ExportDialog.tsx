@@ -143,18 +143,20 @@ export function ExportDialog({
         {error ? (
           <p
             role="alert"
-            className="rounded-md border border-red-300 p-2 text-sm text-red-700 dark:border-red-700 dark:text-red-300"
+            className="rounded-control border border-danger/40 bg-danger-soft p-2 text-sm text-danger"
           >
             {error}
           </p>
         ) : null}
         {run.isPending ? (
-          <p role="status" aria-live="polite" className="text-sm text-slate-500">
+          <p role="status" aria-live="polite" className="text-sm text-ink-3">
             Exporting your library…
           </p>
         ) : null}
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">What to export</legend>
+          <legend className="pb-1 text-xs font-medium tracking-[0.06em] text-ink-3 uppercase">
+            What to export
+          </legend>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="radio"
@@ -177,18 +179,18 @@ export function ExportDialog({
               {filterCriteria ? ` (${filterCount.data ?? "…"})` : ""}
             </label>
             {!filterCriteria ? (
-              <span className="ml-6 block text-xs text-slate-500">
+              <span className="ml-6 block text-xs text-ink-3">
                 No search or filters are active.
               </span>
             ) : null}
             {filterCriteria && filterCount.isError ? (
-              <span className="ml-6 block text-xs text-red-700 dark:text-red-300">
+              <span className="ml-6 block text-xs text-danger">
                 Could not count matches:{" "}
                 {filterCount.error instanceof Error ? filterCount.error.message : "unknown error"}
               </span>
             ) : null}
             {filterEmpty ? (
-              <span className="ml-6 block text-xs text-slate-500">
+              <span className="ml-6 block text-xs text-ink-3">
                 No resources match the current filter.
               </span>
             ) : null}
@@ -205,7 +207,7 @@ export function ExportDialog({
               Selected resources ({selectedCount})
             </label>
             {selectedCount === 0 ? (
-              <span className="ml-6 block text-xs text-slate-500">
+              <span className="ml-6 block text-xs text-ink-3">
                 Tick resources in the library to select them.
               </span>
             ) : null}
@@ -228,7 +230,7 @@ export function ExportDialog({
               aria-label="Collection"
               value={collectionId}
               onChange={(event) => setCollectionId(event.target.value)}
-              className="mt-1 block w-full rounded-md border px-3 py-1.5 text-sm"
+              className="mt-1 block h-9 w-full rounded-control border border-line-strong bg-surface px-2 text-sm text-ink"
             >
               <option value="">Choose a collection</option>
               {(collections.data ?? []).map((collection) => (
@@ -238,7 +240,7 @@ export function ExportDialog({
               ))}
             </select>
             {collections.isSuccess && collections.data.length === 0 ? (
-              <span className="mt-1 block text-xs text-slate-500">No collections yet.</span>
+              <span className="mt-1 block text-xs text-ink-3">No collections yet.</span>
             ) : null}
           </label>
         ) : null}
@@ -249,7 +251,7 @@ export function ExportDialog({
             aria-label="Format"
             value={format}
             onChange={(event) => setFormat(event.target.value as Format)}
-            className="mt-1 block w-full rounded-md border px-3 py-1.5 text-sm"
+            className="mt-1 block h-9 w-full rounded-control border border-line-strong bg-surface px-2 text-sm text-ink"
           >
             {FORMATS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -287,7 +289,7 @@ export function ExportDialog({
             Flatten collections (HTML, Markdown, CSV)
           </label>
           {format === "json" ? (
-            <span className="ml-6 block text-xs text-slate-500">
+            <span className="ml-6 block text-xs text-ink-3">
               JSON keeps the collection tree so a re-import restores it.
             </span>
           ) : null}
@@ -296,7 +298,7 @@ export function ExportDialog({
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            className="rounded-md border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="inline-flex h-9 items-center rounded-control border border-line-strong bg-surface px-3 text-sm text-ink transition-colors duration-[120ms] ease-deck hover:bg-hover disabled:opacity-45"
             onClick={() => handleOpenChange(false)}
             disabled={run.isPending}
           >
@@ -304,7 +306,7 @@ export function ExportDialog({
           </button>
           <button
             type="button"
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 dark:bg-slate-100 dark:text-slate-900"
+            className="inline-flex h-9 items-center rounded-control bg-accent px-3 text-sm font-medium text-canvas transition-colors duration-[120ms] ease-deck hover:bg-accent-hover disabled:opacity-45"
             onClick={() => run.mutate()}
             disabled={run.isPending || scopeBlocked}
           >
