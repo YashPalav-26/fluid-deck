@@ -22,7 +22,6 @@ interface SidebarProps {
   goInbox: () => void;
   goSettings: () => void;
   goCollections: () => void;
-  onNavigate?: () => void;
 }
 
 export function Sidebar({
@@ -33,7 +32,6 @@ export function Sidebar({
   goInbox,
   goSettings,
   goCollections,
-  onNavigate,
 }: SidebarProps) {
   const { collapsed, setDrawerOpen } = useShell();
   const inboxCount = useInboxCount();
@@ -44,7 +42,6 @@ export function Sidebar({
     if (window.matchMedia?.("(max-width: 767px)").matches) {
       setDrawerOpen(false);
     }
-    onNavigate?.();
   };
 
   const atLibraryRoot = !trash && page === null && !view.collection && view.tags.length === 0;
@@ -97,7 +94,6 @@ export function Sidebar({
       <section aria-label="Collections" className={collapsed ? "hidden" : "min-h-0"}>
         <CollectionsPanel
           activeId={view.collection ?? null}
-          collapsed={collapsed}
           onSelect={(id) => {
             updateView({ collection: id ?? undefined }, { trash: false });
             closeAfter();
@@ -108,7 +104,6 @@ export function Sidebar({
       <section aria-label="Tags" className={collapsed ? "hidden" : "min-h-0"}>
         <TagsPanel
           activeNames={view.tags}
-          collapsed={collapsed}
           onToggle={(normalizedName) => {
             updateView(
               {
