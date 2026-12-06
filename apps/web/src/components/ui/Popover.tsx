@@ -9,26 +9,19 @@ import { cn } from "@fluid-deck/ui";
 
 export const PopoverRoot = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
-export const PopoverClose = PopoverPrimitive.Close;
 
 interface PopoverContentProps {
   children: ReactNode;
   align?: "start" | "center" | "end";
-  sideOffset?: number;
   className?: string;
 }
 
-export function PopoverContent({
-  children,
-  align = "start",
-  sideOffset = 6,
-  className,
-}: PopoverContentProps) {
+export function PopoverContent({ children, align = "start", className }: PopoverContentProps) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         align={align}
-        sideOffset={sideOffset}
+        sideOffset={6}
         collisionPadding={12}
         className={cn(
           "z-50 w-64 rounded-card border border-line bg-surface p-3 shadow-popover",
