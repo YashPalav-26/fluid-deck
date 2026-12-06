@@ -1,19 +1,22 @@
 /**
- * UI-010 — settings screen: theme preference (persisted via the
- * preferences repository; resolves the Sprint 3 write-only bug), trash
- * retention pref (U5: default 30 days), and the danger-zone purge
- * (explicit ConfirmDialog, never automatic).
+ * UI-010 — settings screen. Theme, trash retention, import/export entry points
+ * and the danger zone. Reading width is capped at 720px by the shell; the theme
+ * control is a segmented switch because there are only two options and a select
+ * hides the alternative.
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
+import { Moon, Sun } from "lucide-react";
+import { cn } from "@fluid-deck/ui";
 import { db } from "../../persistence/db.ts";
 import { getPreference, setPreference } from "../../repositories/preferences.ts";
 import { listTrashedResources, purgeDeletedResources } from "../../repositories/resources.ts";
 import { useTheme } from "../../contexts/theme.tsx";
 import { useToast } from "../../contexts/toast.tsx";
+import { Button } from "../../components/ui/Button.tsx";
+import { Input } from "../../components/ui/Input.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
-import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
 
 async function readPrefs() {
@@ -30,6 +33,24 @@ async function readPrefs() {
 interface SettingsPageProps {
   /** The export dialog is mounted by `App` (it needs the grid's selection and view). */
   onExport?: () => void;
+}
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="border-t border-line pt-6 first:border-t-0 first:pt-0">
+      <h3 className="text-sm font-medium text-ink">{title}</h3>
+      {description ? <p className="mt-1 text-sm text-ink-2">{description}</p> : null}
+      <div className="mt-3">{children}</div>
+    </section>
+  );
 }
 
 export function SettingsPage({ onExport }: SettingsPageProps = {}) {
@@ -81,102 +102,102 @@ export function SettingsPage({ onExport }: SettingsPageProps = {}) {
   return (
     <section aria-label="Settings">
       <header className="mb-6">
-        <h2 className="text-2xl font-semibold tracking-tight">Settings</h2>
-        <p className="text-sm text-slate-500">Preferences are stored locally in this browser.</p>
+        <h2 className="text-xl font-semibold tracking-[-0.01em] text-ink">Settings</h2>
+        <p className="mt-0.5 text-sm text-ink-2">Preferences are stored locally in this browser.</p>
       </header>
 
-      <div className="max-w-xl space-y-8">
-        <section aria-label="Appearance">
-          <h3 className="text-base font-medium">Appearance</h3>
-          <label className="mt-3 flex items-center justify-between gap-4">
-            <span className="text-sm">Theme</span>
-            <select
-              aria-label="Theme"
-              value={theme}
-              onChange={(event) => mutatePrefs.mutate({ theme: event.target.value })}
-              className="rounded-md border px-3 py-1.5 text-sm"
-            >
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-        </section>
+      <div className="space-y-6">
+        <Section
+          title="Appearance"
+          description="Dark is the designed theme; light is warm neutral."
+        >
+          <div
+            role="group"
+            aria-label="Theme"
+            className="inline-flex rounded-control border border-line-strong p-0.5"
+          >
+            {[
+              { value: "light" as const, label: "Light", icon: Sun },
+              { value: "dark" as const, label: "Dark", icon: Moon },
+            ].map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={theme === value}
+                onClick={() => mutatePrefs.mutate({ theme: value })}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm",
+                  "transition-colors duration-[120ms] ease-deck",
+                  theme === value ? "bg-raised font-medium text-ink" : "text-ink-3 hover:text-ink",
+                )}
+              >
+                <Icon aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </Section>
 
-        <section aria-label="Trash retention">
-          <h3 className="text-base font-medium">Trash retention (U5)</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Items in trash older than this are eligible for purge (explicit confirm required).
-          </p>
-          <label className="mt-3 block">
-            <span className="text-sm">Retention in days</span>
-            <input
+        <Section
+          title="Trash retention"
+          description="Items in trash older than this are eligible for purge (explicit confirm required)."
+        >
+          <label className="block">
+            <span className="text-xs text-ink-3">Retention in days</span>
+            <Input
               type="number"
               min={0}
               value={days}
               onChange={(event) => setDays(event.target.value)}
-              className="mt-1 block w-40 rounded-md border px-3 py-1.5 text-sm"
+              className="mt-1 w-32"
             />
           </label>
-          <button
-            type="button"
-            className="mt-3 rounded-md border px-3 py-1.5 text-sm"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
             onClick={() => mutatePrefs.mutate({ days })}
             disabled={mutatePrefs.isPending}
           >
             Save retention
-          </button>
-        </section>
+          </Button>
+        </Section>
 
-        <section aria-label="Import">
-          <h3 className="text-base font-medium">Import</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Bring in browser bookmarks (HTML) or a Raindrop export (JSON). You see a preview and
-            resolve duplicates before anything is saved.
-          </p>
-          <button
-            type="button"
-            className="mt-3 rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => setImportOpen(true)}
-          >
+        <Section
+          title="Import"
+          description="Bring in browser bookmarks (HTML) or a Raindrop export (JSON). You see a preview and resolve duplicates before anything is saved."
+        >
+          <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
             Import bookmarks…
-          </button>
-        </section>
+          </Button>
+        </Section>
 
-        <section aria-label="Export">
-          <h3 className="text-base font-medium">Export</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Download everything, the current filter, a selection, or one collection, as JSON, HTML
-            bookmarks, Markdown or CSV.
-          </p>
-          <button
-            type="button"
-            className="mt-3 rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => onExport?.()}
-          >
+        <Section
+          title="Export"
+          description="Download everything, the current filter, a selection, or one collection, as JSON, HTML bookmarks, Markdown or CSV."
+        >
+          <Button variant="secondary" size="sm" onClick={() => onExport?.()}>
             Export library…
-          </button>
-        </section>
+          </Button>
+        </Section>
 
-        <section aria-label="Danger zone">
-          <h3 className="text-base font-medium text-red-600">Danger zone</h3>
-          {trashedCount === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">Trash is empty — nothing to purge.</p>
-          ) : (
-            <EmptyState
-              title={`${trashedCount} item${trashedCount === 1 ? "" : "s"} in trash`}
-              description={`Purging permanently deletes items older than ${days} days. This cannot be undone.`}
-              action={
-                <button
-                  type="button"
-                  className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white"
-                  onClick={() => setPurgeOpen(true)}
-                >
-                  Purge trash…
-                </button>
-              }
-            />
-          )}
-        </section>
+        <Section
+          title="Danger zone"
+          description={
+            trashedCount === 0
+              ? "Trash is empty — nothing to purge."
+              : `${trashedCount} item${trashedCount === 1 ? "" : "s"} in trash. Purging permanently deletes items older than ${days} days. This cannot be undone.`
+          }
+        >
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={trashedCount === 0}
+            onClick={() => setPurgeOpen(true)}
+          >
+            Purge trash…
+          </Button>
+        </Section>
       </div>
 
       <ConfirmDialog
