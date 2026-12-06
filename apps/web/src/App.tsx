@@ -1,8 +1,8 @@
 /**
  * UI-001/UI-002/UI-003 shell + M5 additions (UI-005 palette, UI-008 inbox,
  * UI-010 settings) + UI-004 search. Single-route app: content is the grid,
- * inbox, or settings depending on the `view` URL param
- * (`?view=trash|inbox|settings`).
+ * the collections index, inbox, or settings depending on the `view` URL param
+ * (`?view=trash|inbox|settings|collections`).
  *
  * Search routing rule: a non-empty `q` goes through the faceted Search
  * Service; an empty `q` stays on the lighter browse query, because the
@@ -12,11 +12,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "./components/AppShell.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { PageTitle } from "./components/PageTitle.tsx";
 import { ResourceGrid } from "./features/library/ResourceGrid.tsx";
+import { LibraryToolbar } from "./features/library/LibraryToolbar.tsx";
+import { SelectionBar } from "./features/library/SelectionBar.tsx";
+import { CollectionsPage } from "./features/collections/CollectionsPage.tsx";
 import { InboxPage } from "./features/inbox/InboxPage.tsx";
 import { SettingsPage } from "./features/settings/SettingsPage.tsx";
 import { CommandPalette } from "./features/palette/CommandPalette.tsx";
 import { ExportDialog } from "./features/import-export/ExportDialog.tsx";
+import { ImportDialog } from "./features/import-export/ImportDialog.tsx";
 import { SearchInput } from "./features/search/SearchInput.tsx";
 import { SearchFilters } from "./features/search/SearchFilters.tsx";
 import { SearchStatus } from "./features/search/SearchStatus.tsx";
@@ -24,6 +29,8 @@ import { isEditableTarget } from "./features/search/search-shortcuts.ts";
 import { useViewState } from "./hooks/useViewState.ts";
 import { useSearchIndex } from "./hooks/search-index.ts";
 import {
+  useAssignCollection,
+  useAssignTag,
   useCollections,
   useDomains,
   useMarkOpened,
@@ -36,12 +43,14 @@ import {
 } from "./hooks/queries.ts";
 import { useToast } from "./contexts/toast.tsx";
 import { useTheme } from "./contexts/theme.tsx";
+import { useShell } from "./contexts/shell.tsx";
 import { getDbLifecycle, subscribeDbLifecycle } from "./persistence/db.ts";
 import type { DbLifecycle } from "./persistence/db.ts";
 import type { IntegrityReport } from "./persistence/integrity.ts";
 
 export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const route = useViewState();
+  const { viewMode, setViewMode } = useShell();
   const query = route.view.q;
   const searching = query.trim() !== "" && !route.trash;
   const index = useSearchIndex();
@@ -56,10 +65,13 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const trashResource = useTrashResource();
   const restoreResource = useRestoreResource();
   const markOpened = useMarkOpened();
+  const assignCollection = useAssignCollection();
+  const assignTag = useAssignTag();
   const { pushToast } = useToast();
   const { toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [exportScope, setExportScope] = useState<"all" | "selected">("all");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycle, setLifecycle] = useState<DbLifecycle>(() => getDbLifecycle());
@@ -135,9 +147,84 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const gridResources = searching ? (search.data ?? []) : (resources.data ?? []);
   const totalCount = searching ? (search.data?.total ?? 0) : gridResources.length;
 
+  const atLibrary = route.page === null;
+  const selectionActive = selectedIds.size > 0 && !route.trash && atLibrary;
+  const filtersActive =
+    route.view.type !== undefined ||
+    route.view.source !== undefined ||
+    route.view.domain !== undefined ||
+    route.view.date !== undefined ||
+    route.view.collection !== undefined ||
+    route.view.tags.length > 0 ||
+    route.view.unorganized;
+
+  const collectionName = collections.data?.find(
+    (collection) => collection.id === route.view.collection,
+  )?.name;
+  const tagLabel = route.view.tags.length > 0 ? route.view.tags.join(", ") : undefined;
+
+  const title =
+    route.page === "settings" ? (
+      <PageTitle label="Settings" />
+    ) : route.page === "inbox" ? (
+      <PageTitle label="Capture inbox" />
+    ) : route.page === "collections" ? (
+      <PageTitle label="Collections" />
+    ) : route.trash ? (
+      <PageTitle label="Trash" />
+    ) : collectionName ? (
+      <PageTitle
+        label={collectionName}
+        parents={[{ label: "Library", onClick: route.goAll }]}
+        meta={searching ? undefined : `${totalCount}`}
+      />
+    ) : tagLabel ? (
+      <PageTitle
+        label={tagLabel}
+        parents={[{ label: "Library", onClick: route.goAll }]}
+        meta={searching ? undefined : `${totalCount}`}
+      />
+    ) : (
+      <PageTitle label="Library" meta={searching ? undefined : `${totalCount}`} />
+    );
+
+  const emptyTitle = route.trash
+    ? "Trash is empty"
+    : searching
+      ? index.status === "error"
+        ? "Search is unavailable"
+        : `No matches for “${query.trim()}”`
+      : filtersActive
+        ? "No resources match these filters"
+        : "No resources yet";
+
+  const emptyHint = searching
+    ? index.status === "error"
+      ? "The search index could not be built. Reload the app to try again."
+      : "Try fewer words or clear a filter."
+    : route.trash
+      ? "Items you remove are kept here until you purge them."
+      : filtersActive
+        ? "Clear the filters to see the whole library again."
+        : undefined;
+
+  const handleSelectionTrash = async () => {
+    const ids = [...selectedIds];
+    try {
+      for (const id of ids) await trashResource.mutateAsync(id);
+      setSelectedIds(new Set());
+      pushToast(ids.length === 1 ? "Moved to trash" : `Moved ${ids.length} items to trash`);
+    } catch {
+      pushToast("Could not move items to trash");
+    }
+  };
+
   return (
     <AppShell
+      width={route.page === "settings" || route.page === "inbox" ? "prose" : "wide"}
+      title={title}
       onOpenPalette={() => setPaletteOpen(true)}
+      onImport={() => setImportOpen(true)}
       headerSearch={
         <SearchInput
           value={query}
@@ -155,6 +242,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
           goTrash={route.goTrash}
           goInbox={route.goInbox}
           goSettings={route.goSettings}
+          goCollections={route.goCollections}
         />
       }
     >
@@ -168,18 +256,25 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
           goSettings: route.goSettings,
           selectCollection: (id) => route.updateView({ collection: id }, { trash: false }),
           selectTag: (name) => route.updateView({ tags: [name] }, { trash: false }),
-          newCollection: () => route.goAll(),
+          newCollection: () => route.goCollections(),
           newTag: () => route.goAll(),
           toggleTheme,
         }}
       />
+
       {lifecycle.status === "blocked" || lifecycle.status === "versionchange" ? (
-        <p role="alert" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+        <p
+          role="alert"
+          className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-ink"
+        >
           {lifecycle.message ?? "Database is being upgraded in another tab."}
         </p>
       ) : null}
       {integrity && !integrity.ok ? (
-        <p role="alert" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+        <p
+          role="alert"
+          className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-ink"
+        >
           Some records failed validation and were quarantined ({integrity.invalid.length} invalid,{" "}
           {integrity.orphanJoins.length} orphaned, {integrity.usageMismatches.length} tag-count
           mismatches). The rest of your library is usable.
@@ -193,6 +288,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         selectedIds={[...selectedIds]}
         initialScope={exportScope}
       />
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
 
       {route.page === "settings" ? (
         <SettingsPage
@@ -203,65 +299,44 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         />
       ) : route.page === "inbox" ? (
         <InboxPage />
+      ) : route.page === "collections" ? (
+        <CollectionsPage
+          onOpenCollection={(id) => route.updateView({ collection: id }, { trash: false })}
+        />
       ) : (
-        <>
+        <div className={selectionActive ? "pb-20" : undefined}>
           {route.trash ? null : (
-            <SearchFilters
-              view={route.view}
-              onChange={route.updateView}
-              onClear={clearFilters}
-              collections={collections.data ?? []}
-              tags={tags.data ?? []}
-              domains={domains.data ?? []}
-              counts={search.data?.facetCounts}
-            />
+            <>
+              <SearchFilters
+                view={route.view}
+                onChange={route.updateView}
+                onClear={clearFilters}
+                collections={collections.data ?? []}
+                tags={tags.data ?? []}
+                domains={domains.data ?? []}
+                counts={search.data?.facetCounts}
+                trailing={<LibraryToolbar viewMode={viewMode} onViewModeChange={setViewMode} />}
+              />
+              {searching ? (
+                <SearchStatus
+                  query={query}
+                  total={search.data?.total ?? 0}
+                  returned={search.data?.resources.length ?? 0}
+                  truncated={search.data?.truncated ?? false}
+                  truncatedCount={search.data?.truncatedCount ?? 0}
+                  partial={search.data?.partial ?? false}
+                  isLoading={search.isLoading}
+                  isError={search.isError}
+                  onRetry={() => void search.refetch()}
+                />
+              ) : null}
+            </>
           )}
-          {searching ? (
-            <SearchStatus
-              query={query}
-              total={search.data?.total ?? 0}
-              returned={search.data?.resources.length ?? 0}
-              truncated={search.data?.truncated ?? false}
-              truncatedCount={search.data?.truncatedCount ?? 0}
-              partial={search.data?.partial ?? false}
-              isLoading={search.isLoading}
-              isError={search.isError}
-              onRetry={() => void search.refetch()}
-            />
-          ) : null}
-          {!route.trash && selectedIds.size > 0 ? (
-            <div
-              role="group"
-              aria-label="Selected resources"
-              className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-2 text-sm dark:border-slate-700"
-            >
-              <p role="status" aria-live="polite">
-                {selectedIds.size} resource{selectedIds.size === 1 ? "" : "s"} selected
-              </p>
-              <button
-                type="button"
-                className="rounded-md border px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                Clear selection
-              </button>
-              <button
-                type="button"
-                className="rounded-md border px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-                onClick={() => {
-                  setExportScope("selected");
-                  setExportOpen(true);
-                }}
-              >
-                Export selected…
-              </button>
-            </div>
-          ) : null}
           <ResourceGrid
             resources={gridResources}
+            totalCount={totalCount}
             selectedIds={selectedIds}
             onSelectChange={route.trash ? undefined : toggleSelection}
-            totalCount={totalCount}
             isLoading={
               searching
                 ? indexBlocked
@@ -271,22 +346,13 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
             }
             isError={searching ? search.isError : resources.isError}
             trashed={route.trash}
-            emptyTitle={
-              route.trash
-                ? "Trash is empty"
-                : searching
-                  ? index.status === "error"
-                    ? "Search is unavailable"
-                    : `No matches for “${query.trim()}”`
-                  : "No resources yet"
-            }
-            emptyHint={
-              searching
-                ? index.status === "error"
-                  ? "The search index could not be built. Reload the app to try again."
-                  : "Try fewer words or clear a filter."
-                : undefined
-            }
+            viewMode={viewMode}
+            emptyTitle={emptyTitle}
+            emptyHint={emptyHint}
+            onClearFilters={filtersActive ? clearFilters : undefined}
+            onRetry={() => {
+              void (searching ? search.refetch() : resources.refetch());
+            }}
             onTrash={(id) => {
               trashResource.mutate(id, {
                 onSuccess: () => pushToast("Moved to trash"),
@@ -301,7 +367,46 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
             }}
             onOpen={(id) => markOpened.mutate(id)}
           />
-        </>
+          {selectionActive ? (
+            <SelectionBar
+              count={selectedIds.size}
+              collections={collections.data ?? []}
+              tags={tags.data ?? []}
+              onClear={() => setSelectedIds(new Set())}
+              onExport={() => {
+                setExportScope("selected");
+                setExportOpen(true);
+              }}
+              onTrash={() => void handleSelectionTrash()}
+              onMove={(collectionId) => {
+                const ids = [...selectedIds];
+                assignCollection.mutate(
+                  { ids, collectionId },
+                  {
+                    onSuccess: () =>
+                      pushToast(
+                        ids.length === 1 ? "Moved 1 resource" : `Moved ${ids.length} resources`,
+                      ),
+                    onError: () => pushToast("Could not move resources"),
+                  },
+                );
+              }}
+              onTag={(tagId) => {
+                const ids = [...selectedIds];
+                assignTag.mutate(
+                  { ids, tagId },
+                  {
+                    onSuccess: () =>
+                      pushToast(
+                        ids.length === 1 ? "Tagged 1 resource" : `Tagged ${ids.length} resources`,
+                      ),
+                    onError: () => pushToast("Could not tag resources"),
+                  },
+                );
+              }}
+            />
+          ) : null}
+        </div>
       )}
     </AppShell>
   );
