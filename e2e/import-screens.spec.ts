@@ -28,8 +28,9 @@ async function countResources(page: Page): Promise<number> {
 }
 
 async function openImport(page: Page) {
-  await page.goto("http://127.0.0.1:5199");
-  await page.getByRole("button", { name: "Settings" }).click();
+  // Below 768px the sidebar is a drawer, so the Settings surface is reached by
+  // URL here: these tests are about the import dialog, not about navigation.
+  await page.goto("http://127.0.0.1:5199/?view=settings");
   await page.getByRole("button", { name: "Import bookmarks" }).click();
   return page.getByRole("dialog", { name: "Import bookmarks" });
 }
