@@ -16,7 +16,6 @@ export type ViewMode = "grid" | "list";
 
 interface ShellContextValue {
   collapsed: boolean;
-  setCollapsed: (collapsed: boolean) => void;
   toggleCollapsed: () => void;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
@@ -49,13 +48,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setCollapsed = useCallback((next: boolean) => {
-    setCollapsedState(next);
-    void setPreference(db, "sidebarOpen", String(!next)).catch(() => undefined);
-  }, []);
-
   const toggleCollapsed = useCallback(() => {
     setCollapsedState((current) => {
+      // `sidebarOpen` is the inverse of `collapsed`, so the value to persist is
+      // the state as it was before this flip.
       void setPreference(db, "sidebarOpen", String(current)).catch(() => undefined);
       return !current;
     });
@@ -70,7 +66,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     <ShellContext.Provider
       value={{
         collapsed,
-        setCollapsed,
         toggleCollapsed,
         drawerOpen,
         setDrawerOpen,
