@@ -32,7 +32,11 @@ function render(app: React.ReactNode) {
             <DialogProvider>
               <ToastProvider>
                 {app}
-                <Toaster richColors={false} closeButton={false} />
+                <Toaster
+                  position="bottom-center"
+                  closeButton={false}
+                  toastOptions={{ className: "deck-toast" }}
+                />
               </ToastProvider>
             </DialogProvider>
           </ShellProvider>
@@ -72,14 +76,14 @@ async function bootstrap(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     render(
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 px-6">
-        <h1 className="text-2xl font-semibold">Database unavailable</h1>
-        <p role="alert" className="text-sm text-slate-600">
+        <h1 className="text-xl font-semibold tracking-[-0.01em]">Database unavailable</h1>
+        <p role="alert" className="text-sm text-ink-2">
           Fluid Deck could not open its local database ({message}). Your data has not been deleted.
           Free some storage space and reload, or restore from a JSON backup.
         </p>
         <button
           type="button"
-          className="rounded-md border px-3 py-1.5 text-sm"
+          className="inline-flex h-9 w-fit items-center rounded-control border border-line-strong bg-surface px-3 text-sm text-ink hover:bg-hover"
           onClick={() => window.location.reload()}
         >
           Reload
