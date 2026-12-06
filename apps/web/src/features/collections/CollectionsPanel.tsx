@@ -5,7 +5,8 @@
  * (U2: warn-only, never blocks).
  *
  * The drag handle is a separate control from the row: dragging a whole row made
- * every click a potential reorder.
+ * every click a potential reorder. The three collection dialogs live in
+ * `useCollectionDialogs`, shared with the collections page.
  */
 import { useState } from "react";
 import type { Collection } from "@fluid-deck/core";
@@ -22,52 +23,17 @@ import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@fluid-deck/ui";
 import { db } from "../../persistence/db.ts";
 import { useCollectionSummaries, useCollections } from "../../hooks/queries.ts";
-import { listCollectionMembers } from "../../repositories/relationships.ts";
-import { syncCollectionRename, syncResourcesBatch } from "../../services/search.ts";
-import {
-  createCollection,
-  deleteCollection,
-  getCollectionDepth,
-  listSiblings,
-  renameCollection,
-  reorderCollection,
-} from "../../repositories/collections.ts";
+import { listSiblings, reorderCollection } from "../../repositories/collections.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
-import { FormDialog } from "../../features/dialogs/FormDialog.tsx";
-import { ConfirmDialog } from "../../features/dialogs/ConfirmDialog.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "../../components/ui/Popover.tsx";
 import { isDepthWarning } from "@fluid-deck/core";
-
-interface Node {
-  collection: Collection;
-  children: Node[];
-  depth: number;
-}
-
-export function buildTree(collections: Collection[]): Node[] {
-  const childrenByParent = new Map<string | null, Collection[]>();
-  for (const c of collections) {
-    const key = c.parentId ?? null;
-    const list = childrenByParent.get(key) ?? [];
-    list.push(c);
-    childrenByParent.set(key, list);
-  }
-  for (const list of childrenByParent.values()) {
-    list.sort((a, b) => a.orderIndex - b.orderIndex);
-  }
-  const make = (parentId: string | null, depth: number): Node[] =>
-    (childrenByParent.get(parentId) ?? []).map((collection) => ({
-      collection,
-      depth,
-      children: make(collection.id, depth + 1),
-    }));
-  return make(null, 1);
-}
+import { buildTree, type TreeNode } from "./tree.ts";
+import { CollectionDialogs, useCollectionDialogs } from "./collection-dialogs.tsx";
 
 interface RowProps {
-  node: Node;
+  node: TreeNode;
   activeId: string | null;
   counts: Map<string, number>;
   openIds: ReadonlySet<string>;
@@ -223,28 +189,18 @@ function SortableNode({
   );
 }
 
-interface CollectionDialogState {
-  kind: "create" | "rename" | "delete";
-  parentId?: string | null;
-  collection?: Collection;
-}
-
 export function CollectionsPanel({
   activeId,
   onSelect,
-  collapsed = false,
 }: {
   activeId: string | null;
   onSelect: (id: string | null) => void;
-  collapsed?: boolean;
 }) {
   const collections = useCollections();
   const summaries = useCollectionSummaries();
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
-  const [dialog, setDialog] = useState<CollectionDialogState | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isPending, setIsPending] = useState(false);
+  const dialogs = useCollectionDialogs();
   const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const counts = new Map(
@@ -254,12 +210,6 @@ export function CollectionsPanel({
   const openIds = new Set(
     (collections.data ?? []).map((collection) => collection.id).filter((id) => !closedIds.has(id)),
   );
-
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-    void queryClient.invalidateQueries({ queryKey: ["resources"] });
-  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -273,7 +223,7 @@ export function CollectionsPanel({
       const moved = await db.collections.get(String(active.id));
       if (!moved) return;
       const siblings = await listSiblings(db, moved.parentId);
-      const ids = siblings.map((c) => c.id);
+      const ids = siblings.map((collection) => collection.id);
       const from = ids.indexOf(String(active.id));
       const to = ids.indexOf(String(over.id));
       if (from === -1 || to === -1) return;
@@ -284,62 +234,12 @@ export function CollectionsPanel({
         previousId: newIndex > 0 ? ids[newIndex - 1]! : null,
         nextId: newIndex < ids.length - 1 ? ids[newIndex + 1]! : null,
       });
-      invalidate();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
     } catch {
       pushToast("Could not reorder collection");
     }
   };
-
-  const handleDialogSubmit = async (value: string) => {
-    setIsPending(true);
-    setFormError(null);
-    try {
-      if (dialog?.kind === "create") {
-        const parentId = dialog.parentId ?? null;
-        if (parentId) {
-          const depth = await getCollectionDepth(db, parentId);
-          if (isDepthWarning(depth + 1)) {
-            setFormError(
-              `Depth warning: this collection will be at level ${depth + 1} (warn at 4). You can still create it.`,
-            );
-          }
-        }
-        await createCollection(db, { name: value.trim(), parentId });
-      } else if (dialog?.kind === "rename" && dialog.collection) {
-        await renameCollection(db, dialog.collection.id, value.trim());
-        void syncCollectionRename(db, dialog.collection.id);
-      }
-      invalidate();
-      setDialog(null);
-      pushToast("Saved");
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not save");
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!dialog?.collection) return;
-    setIsPending(true);
-    try {
-      const members = await listCollectionMembers(db, dialog.collection.id);
-      await deleteCollection(db, dialog.collection.id);
-      void syncResourcesBatch(
-        db,
-        members.map((r) => r.id),
-      );
-      invalidate();
-      setDialog(null);
-      pushToast("Collection deleted");
-    } catch {
-      setFormError("Could not delete collection");
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  if (collapsed) return null;
 
   const tree = buildTree(collections.data ?? []);
 
@@ -352,7 +252,7 @@ export function CollectionsPanel({
         <button
           type="button"
           aria-label="New collection"
-          onClick={() => setDialog({ kind: "create", parentId: null })}
+          onClick={() => dialogs.openCreate()}
           className="flex h-5 w-5 items-center justify-center rounded-[4px] text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
         >
           <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
@@ -366,7 +266,7 @@ export function CollectionsPanel({
       ) : (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <SortableContext
-            items={(collections.data ?? []).map((c) => c.id)}
+            items={(collections.data ?? []).map((collection) => collection.id)}
             strategy={verticalListSortingStrategy}
           >
             <ul className="space-y-px">
@@ -386,8 +286,8 @@ export function CollectionsPanel({
                     })
                   }
                   onSelect={onSelect}
-                  onRename={(collection) => setDialog({ kind: "rename", collection })}
-                  onDelete={(collection) => setDialog({ kind: "delete", collection })}
+                  onRename={dialogs.openRename}
+                  onDelete={dialogs.openDelete}
                 />
               ))}
             </ul>
@@ -395,29 +295,7 @@ export function CollectionsPanel({
         </DndContext>
       )}
 
-      <FormDialog
-        open={dialog?.kind === "create" || dialog?.kind === "rename"}
-        onOpenChange={(open) => {
-          if (!open) setDialog(null);
-        }}
-        title={dialog?.kind === "rename" ? "Rename collection" : "New collection"}
-        inputLabel="Name"
-        initialValue={dialog?.kind === "rename" ? (dialog.collection?.name ?? "") : ""}
-        error={formError}
-        isPending={isPending}
-        onSubmit={handleDialogSubmit}
-      />
-      <ConfirmDialog
-        open={dialog?.kind === "delete"}
-        onOpenChange={(open) => {
-          if (!open) setDialog(null);
-        }}
-        title={`Delete "${dialog?.collection?.name ?? ""}"?`}
-        description="Collections are deleted; resources are kept (they lose this membership)."
-        confirmLabel="Delete"
-        onConfirm={handleDelete}
-        isPending={isPending}
-      />
+      <CollectionDialogs controller={dialogs} />
     </div>
   );
 }
