@@ -7,6 +7,12 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+/** Facet controls live in the Filters panel; opening it is part of the flow. */
+async function openFilters(page: Page) {
+  const trigger = page.getByRole("button", { name: /^Filters/ });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+}
+
 async function seed(page: Page) {
   await page.goto("/");
   await page.evaluate(async () => {
@@ -64,7 +70,8 @@ test("facets and sort live in the URL and survive refresh, back and forward", as
   await input.fill("react");
   // A real click on a facet control moves focus, which commits the draft.
   await input.blur();
-  await page.getByLabel("Domain").selectOption("react.dev");
+  await openFilters(page);
+  await page.getByLabel("Domain", { exact: true }).selectOption("react.dev");
   await expect(page).toHaveURL(/domain=react.dev/);
   await expect(page.getByTestId("grid-count")).toContainText("of 1 resources");
 
@@ -75,7 +82,8 @@ test("facets and sort live in the URL and survive refresh, back and forward", as
   await page.reload();
   await expect(page).toHaveURL(filteredUrl);
   await expect(input).toHaveValue("react");
-  await expect(page.getByLabel("Domain")).toHaveValue("react.dev");
+  await openFilters(page);
+  await expect(page.getByLabel("Domain", { exact: true })).toHaveValue("react.dev");
   await expect(page.getByLabel("Sort")).toHaveValue("title-desc");
   await expect(page.getByTestId("grid-count")).toContainText("of 1 resources");
 
@@ -87,7 +95,8 @@ test("facets and sort live in the URL and survive refresh, back and forward", as
 
   await page.goBack();
   await expect(page).not.toHaveURL(/domain=/);
-  await expect(page.getByLabel("Domain")).toHaveValue("");
+  await openFilters(page);
+  await expect(page.getByLabel("Domain", { exact: true })).toHaveValue("");
   await expect(page.getByTestId("grid-count")).toContainText("of 2 resources");
 
   await page.goForward();
@@ -122,6 +131,8 @@ test("trash disables search and drops the query, and back restores it", async ({
 test("search input is reachable on a phone-width viewport", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 });
   await seed(page);
+  // At phone width the field sits in the header's search layer.
+  await page.getByRole("button", { name: "Open search" }).click();
   const input = page.getByLabel("Search resources");
   await expect(input).toBeVisible();
   await input.fill("css");
