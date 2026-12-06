@@ -18,7 +18,7 @@ import type { Collection, Tag, ViewState } from "@fluid-deck/core";
 import { RESOURCE_SOURCES, RESOURCE_TYPES, VIEW_SORT_OPTIONS } from "@fluid-deck/core";
 import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@fluid-deck/ui";
-import { buildTree } from "../collections/CollectionsPanel.tsx";
+import { collectionOptions } from "../collections/tree.ts";
 import type { FacetCounts } from "../../services/search.ts";
 import { Chip } from "../../components/ui/Chip.tsx";
 
@@ -42,25 +42,6 @@ interface SearchFiltersProps {
   counts?: FacetCounts;
   /** Rendered at the end of the toolbar row (the grid/list switch). */
   trailing?: ReactNode;
-}
-
-/** Depth-first flatten of the collection tree, so children are indented under parents. */
-export function collectionOptions(
-  collections: Collection[],
-): { id: string; label: string; name: string }[] {
-  const out: { id: string; label: string; name: string }[] = [];
-  const walk = (nodes: ReturnType<typeof buildTree>) => {
-    for (const node of nodes) {
-      out.push({
-        id: node.collection.id,
-        label: `${"— ".repeat(node.depth - 1)}${node.collection.name}`,
-        name: node.collection.name,
-      });
-      walk(node.children);
-    }
-  };
-  walk(buildTree(collections));
-  return out;
 }
 
 const selectClass =
