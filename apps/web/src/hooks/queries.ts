@@ -7,7 +7,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ViewState } from "@fluid-deck/core";
 import { db } from "../persistence/db.ts";
-import { getLibraryResources, viewDateBounds } from "../services/library.ts";
+import {
+  getCollectionSummaries,
+  getInboxCount,
+  getLibraryResources,
+  viewDateBounds,
+} from "../services/library.ts";
 import { searchFaceted, syncResource } from "../services/search.ts";
 import { listCollections } from "../repositories/collections.ts";
 import { listTags } from "../repositories/tags.ts";
@@ -17,13 +22,16 @@ import {
   restoreResource,
   softDeleteResource,
 } from "../repositories/resources.ts";
+import { addResourceToCollection, addTagToResource } from "../repositories/relationships.ts";
 
 export const queryKeys = {
   resources: (view: ViewState, trash: boolean) => ["resources", view, trash] as const,
   search: (view: ViewState) => ["search", view] as const,
   domains: ["domains"] as const,
   collections: ["collections"] as const,
+  collectionSummaries: ["collection-summaries"] as const,
   tags: ["tags"] as const,
+  inboxCount: ["inbox-count"] as const,
 };
 
 export function useResources(view: ViewState, trash: boolean, options: { enabled?: boolean } = {}) {
@@ -70,8 +78,20 @@ export function useCollections() {
   return useQuery({ queryKey: queryKeys.collections, queryFn: () => listCollections(db) });
 }
 
+/** Collection cards need counts and covers; both are derived from the join table. */
+export function useCollectionSummaries() {
+  return useQuery({
+    queryKey: queryKeys.collectionSummaries,
+    queryFn: () => getCollectionSummaries(db),
+  });
+}
+
 export function useTags() {
   return useQuery({ queryKey: queryKeys.tags, queryFn: () => listTags(db) });
+}
+
+export function useInboxCount() {
+  return useQuery({ queryKey: queryKeys.inboxCount, queryFn: () => getInboxCount(db) });
 }
 
 /**
@@ -116,6 +136,40 @@ export function useMarkOpened() {
     onSuccess: (_data, id) => {
       void invalidateResourceQueries(queryClient);
       void syncResource(db, id);
+    },
+  });
+}
+
+/**
+ * Selection-bar bulk actions. These reuse the existing relationship
+ * repositories one resource at a time, inside the same Dexie transactions they
+ * were written with; no bulk path is invented here.
+ */
+export function useAssignCollection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, collectionId }: { ids: readonly string[]; collectionId: string }) => {
+      for (const id of ids) await addResourceToCollection(db, id, collectionId);
+      return ids.length;
+    },
+    onSuccess: () => {
+      void invalidateResourceQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+    },
+  });
+}
+
+export function useAssignTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, tagId }: { ids: readonly string[]; tagId: string }) => {
+      for (const id of ids) await addTagToResource(db, id, tagId);
+      return ids.length;
+    },
+    onSuccess: () => {
+      void invalidateResourceQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
     },
   });
 }
