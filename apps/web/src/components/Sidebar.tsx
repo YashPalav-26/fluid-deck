@@ -1,14 +1,18 @@
 /**
- * UI-001 sidebar, upgraded for M5: navigation (All / Trash / Inbox /
- * Settings) plus UI-006 collections tree and UI-007 tag management.
+ * Sidebar navigation. Order is deliberate: the library itself first, then what
+ * needs filing (inbox, collections, tags), then the two destinations that are
+ * not part of the library at all, pinned to the bottom.
  *
- * Props keep the Sprint 3 surface; page navigation flows through
- * dedicated goInbox/goSettings callbacks.
+ * The drawer closes itself after a navigation; the desktop rail never does.
  */
+import { Archive, Inbox, Layers, Settings, Trash2 } from "lucide-react";
 import type { RouteState } from "../hooks/useViewState.ts";
 import { CollectionsPanel } from "../features/collections/CollectionsPanel.tsx";
 import { TagsPanel } from "../features/tags/TagsPanel.tsx";
+import { useInboxCount } from "../hooks/queries.ts";
 import { useShell } from "../contexts/shell.tsx";
+import { Brand } from "./Brand.tsx";
+import { NavItem } from "./NavItem.tsx";
 
 interface SidebarProps {
   route: RouteState;
@@ -17,6 +21,7 @@ interface SidebarProps {
   goTrash: () => void;
   goInbox: () => void;
   goSettings: () => void;
+  goCollections: () => void;
   onNavigate?: () => void;
 }
 
@@ -27,82 +32,72 @@ export function Sidebar({
   goTrash,
   goInbox,
   goSettings,
+  goCollections,
   onNavigate,
 }: SidebarProps) {
-  const { setSidebarOpen } = useShell();
+  const { collapsed, setDrawerOpen } = useShell();
+  const inboxCount = useInboxCount();
   const { view, trash, page } = route;
 
-  const linkClass = (active: boolean) =>
-    `block w-full rounded-md px-3 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 ${
-      active ? "bg-slate-100 font-medium dark:bg-slate-800" : ""
-    }`;
-
   const closeAfter = () => {
-    // Only collapse the overlay sidebar on small screens; on desktop the
-    // sidebar stays docked (AppShell renders it `md:static`).
+    // Only the overlay drawer closes on navigation; the docked rail stays.
     if (window.matchMedia?.("(max-width: 767px)").matches) {
-      setSidebarOpen(false);
+      setDrawerOpen(false);
     }
     onNavigate?.();
   };
 
+  const atLibraryRoot = !trash && page === null && !view.collection && view.tags.length === 0;
+
   return (
-    <nav aria-label="Library" className="flex h-full flex-col gap-6 overflow-auto p-4">
-      <div>
-        <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-          Library
-        </h2>
-        <button
-          type="button"
-          aria-current={
-            !trash && !page && !view.collection && view.tags.length === 0 ? "page" : undefined
-          }
-          className={linkClass(!trash && !page && !view.collection && view.tags.length === 0)}
+    <nav
+      aria-label="Library"
+      className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto px-2 py-3"
+    >
+      <div className={collapsed ? "px-0 pt-1" : "px-1 pt-1"}>
+        <Brand compact={collapsed} />
+      </div>
+
+      <div className="space-y-0.5">
+        <NavItem
+          label="All resources"
+          icon={Archive}
+          active={atLibraryRoot}
+          collapsed={collapsed}
           onClick={() => {
             goAll();
             closeAfter();
           }}
-        >
-          All resources
-        </button>
-        <button
-          type="button"
-          aria-current={page === "inbox" ? "page" : undefined}
-          className={linkClass(page === "inbox")}
+        />
+        <NavItem
+          label="Capture inbox"
+          icon={Inbox}
+          active={page === "inbox"}
+          count={inboxCount.data}
+          collapsed={collapsed}
           onClick={() => {
             goInbox();
             closeAfter();
           }}
-        >
-          Capture inbox
-        </button>
-        <button
-          type="button"
-          aria-current={trash ? "page" : undefined}
-          className={linkClass(trash)}
+        />
+        <NavItem
+          label="Collections"
+          icon={Layers}
+          active={page === "collections"}
+          collapsed={collapsed}
           onClick={() => {
-            goTrash();
+            goCollections();
             closeAfter();
           }}
-        >
-          Trash
-        </button>
-        <button
-          type="button"
-          aria-current={page === "settings" ? "page" : undefined}
-          className={linkClass(page === "settings")}
-          onClick={() => {
-            goSettings();
-            closeAfter();
-          }}
-        >
-          Settings
-        </button>
+        />
       </div>
 
-      <section aria-label="Collections">
+      {/* The tree and the tag cloud only exist in the expanded sidebar: a 56px
+          rail has no room for names, and hiding them beats truncating them. */}
+      <section aria-label="Collections" className={collapsed ? "hidden" : "min-h-0"}>
         <CollectionsPanel
           activeId={view.collection ?? null}
+          collapsed={collapsed}
           onSelect={(id) => {
             updateView({ collection: id ?? undefined }, { trash: false });
             closeAfter();
@@ -110,9 +105,10 @@ export function Sidebar({
         />
       </section>
 
-      <section aria-label="Tags">
+      <section aria-label="Tags" className={collapsed ? "hidden" : "min-h-0"}>
         <TagsPanel
           activeNames={view.tags}
+          collapsed={collapsed}
           onToggle={(normalizedName) => {
             updateView(
               {
@@ -126,6 +122,32 @@ export function Sidebar({
           }}
         />
       </section>
+
+      <div className="mt-auto space-y-0.5 border-t border-line pt-2">
+        <NavItem
+          label="Trash"
+          icon={Trash2}
+          active={trash}
+          collapsed={collapsed}
+          onClick={() => {
+            goTrash();
+            closeAfter();
+          }}
+        />
+        <NavItem
+          label="Settings"
+          icon={Settings}
+          active={page === "settings"}
+          collapsed={collapsed}
+          onClick={() => {
+            goSettings();
+            closeAfter();
+          }}
+        />
+        <p className={collapsed ? "sr-only" : "px-2.5 pt-1 font-mono text-[10px] text-ink-3"}>
+          Stored in this browser
+        </p>
+      </div>
     </nav>
   );
 }
