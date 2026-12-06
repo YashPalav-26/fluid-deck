@@ -3,8 +3,8 @@
  * new tag, rename/merge tag). Validates with the repo layer; the dialog
  * surfaces Zod errors textually, never silently.
  */
-import { useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { DialogShell } from "./DialogShell.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { Button } from "../../components/ui/Button.tsx";
@@ -19,7 +19,6 @@ interface FormDialogProps {
   error?: string | null;
   isPending?: boolean;
   onSubmit: (value: string) => void;
-  children?: ReactNode;
 }
 
 export function FormDialog({
@@ -32,9 +31,14 @@ export function FormDialog({
   error,
   isPending = false,
   onSubmit,
-  children,
 }: FormDialogProps) {
   const [value, setValue] = useState(initialValue);
+
+  // The dialog keeps its state while closed, so adopt the new initial value on
+  // each open instead of showing what the previous dialog left behind.
+  useEffect(() => {
+    if (open) setValue(initialValue);
+  }, [open, initialValue]);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -60,7 +64,6 @@ export function FormDialog({
             {error}
           </p>
         ) : null}
-        {children}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={isPending}>
             Cancel
