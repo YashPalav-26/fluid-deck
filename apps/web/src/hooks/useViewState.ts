@@ -4,24 +4,27 @@
  * every change is a history push and `popstate` re-reads the URL.
  * No router library for a single-view SPA.
  *
- * `view=trash` is the one param outside the core ViewState schema: the
- * sidebar Trash entry needs it, and folding it into ViewState is a
- * SEARCH/UI-004 concern. Everything else round-trips through core.
+ * `view=trash|inbox|settings|collections` are params outside the core
+ * ViewState schema: they select a surface, not a result set. Everything else
+ * round-trips through core.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { decodeViewState, encodeViewState, EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import type { ViewState } from "@fluid-deck/core";
 
+export type RoutePage = "inbox" | "settings" | "collections";
+
 export interface RouteState {
   view: ViewState;
   trash: boolean;
-  page: "inbox" | "settings" | null;
+  page: RoutePage | null;
 }
 
 export function parseRoute(search: string): RouteState {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const view = params.get("view");
-  const page = view === "inbox" || view === "settings" ? view : null;
+  const page =
+    view === "inbox" || view === "settings" || view === "collections" ? (view as RoutePage) : null;
   return { view: decodeViewState(search), trash: view === "trash", page };
 }
 
@@ -39,6 +42,7 @@ export function useViewState(): RouteState & {
   goTrash: () => void;
   goInbox: () => void;
   goSettings: () => void;
+  goCollections: () => void;
 } {
   const [route, setRoute] = useState<RouteState>(() => parseRoute(window.location.search));
   // Synchronous mirror of `route`. Two writes in the same tick (e.g. a pending
@@ -114,6 +118,10 @@ export function useViewState(): RouteState & {
     () => navigate({ view: routeRef.current.view, trash: false, page: "settings" }),
     [navigate],
   );
+  const goCollections = useCallback(
+    () => navigate({ view: routeRef.current.view, trash: false, page: "collections" }),
+    [navigate],
+  );
 
-  return { ...route, updateView, goAll, goTrash, goInbox, goSettings };
+  return { ...route, updateView, goAll, goTrash, goInbox, goSettings, goCollections };
 }
