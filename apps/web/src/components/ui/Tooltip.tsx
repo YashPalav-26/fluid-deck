@@ -8,21 +8,13 @@ import type { ReactNode } from "react";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 
-export function Tooltip({
-  label,
-  children,
-  side = "right",
-}: {
-  label: string;
-  children: ReactNode;
-  side?: "top" | "right" | "bottom" | "left";
-}) {
+export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
-          side={side}
+          side="right"
           sideOffset={8}
           className="z-50 rounded-control border border-line bg-raised px-2 py-1 text-xs text-ink shadow-popover"
         >
