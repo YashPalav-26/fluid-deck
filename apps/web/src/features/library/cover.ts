@@ -12,7 +12,7 @@ import { httpUrlSchema } from "@fluid-deck/core";
 /** Hues spread around the wheel but kept low-chroma: content, not decoration. */
 const HUES = [172, 196, 218, 254, 292, 326, 22, 44, 96];
 
-export function domainHue(domain: string): number {
+function domainHue(domain: string): number {
   let hash = 0;
   for (let index = 0; index < domain.length; index += 1) {
     hash = (hash * 31 + domain.charCodeAt(index)) % 100000;
