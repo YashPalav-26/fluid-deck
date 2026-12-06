@@ -1,6 +1,6 @@
 /**
  * List row — the same resource as `ResourceCard`, 52px tall. Columns line up
- * across rows (thumb, title, domain, type, date) so the list scans vertically
+ * across rows (thumb, title, domain, type, actions) so the list scans vertically
  * instead of reading as stacked cards.
  */
 import { memo } from "react";
