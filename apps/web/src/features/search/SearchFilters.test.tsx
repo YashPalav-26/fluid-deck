@@ -63,9 +63,18 @@ function renderFilters(patch: Record<string, unknown> = {}, onChange = vi.fn(), 
   return { onChange, onClear };
 }
 
+/**
+ * The facet controls live in the Filters panel now; the trigger opens it on
+ * pointer-down (Radix), so that is what a user's click produces.
+ */
+function openFilters() {
+  fireEvent.click(screen.getByRole("button", { name: /^filters/i }));
+}
+
 describe("SearchFilters", () => {
   it("reports type, source, domain and date as ViewState patches", () => {
     const { onChange } = renderFilters();
+    openFilters();
 
     fireEvent.change(screen.getByLabelText("Type"), { target: { value: "video" } });
     expect(onChange).toHaveBeenLastCalledWith({ type: "video" });
@@ -85,6 +94,7 @@ describe("SearchFilters", () => {
 
   it("indents descendant collections and reports the selected id", () => {
     const { onChange } = renderFilters();
+    openFilters();
     const select = screen.getByLabelText("Collection");
     const options = within(select).getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
@@ -99,6 +109,7 @@ describe("SearchFilters", () => {
 
   it("ORs tag checkboxes and toggles unorganized", () => {
     const { onChange } = renderFilters({ tags: ["react"] });
+    openFilters();
     fireEvent.click(screen.getByRole("checkbox", { name: /^CSS/ }));
     expect(onChange).toHaveBeenLastCalledWith({ tags: ["react", "css"] });
 
