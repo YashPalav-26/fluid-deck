@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Fluid Deck">
+  <rect width="32" height="32" rx="7" fill="#15171a" />
+  <g transform="rotate(-9 16 16)">
+    <rect x="8.5" y="9.5" width="12" height="15" rx="2.5" fill="#4b5157" />
+    <rect x="11" y="8" width="12" height="15" rx="2.5" fill="#9aa1a8" />
+    <rect x="13.5" y="6.5" width="12" height="15" rx="2.5" fill="#f4f5f6" />
+    <rect x="15.5" y="9.5" width="8" height="1.6" rx="0.8" fill="#15171a" opacity="0.55" />
+    <rect x="15.5" y="12.6" width="5.5" height="1.6" rx="0.8" fill="#15171a" opacity="0.3" />
+  </g>
+  <circle cx="23.6" cy="22.4" r="2.1" fill="#63c9b4" />
+</svg>
