@@ -13,7 +13,7 @@ import { cn } from "@fluid-deck/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { db } from "../../persistence/db.ts";
 import { queryKeys, useTags } from "../../hooks/queries.ts";
-import { createTag, deleteTag, listTags, mergeTags, renameTag } from "../../repositories/tags.ts";
+import { createTag, deleteTag, mergeTags, renameTag } from "../../repositories/tags.ts";
 import { listTaggedResources } from "../../repositories/relationships.ts";
 import { syncTagMerge, syncTagRename, syncResourcesBatch } from "../../services/search.ts";
 import { useToast } from "../../contexts/toast.tsx";
@@ -28,11 +28,9 @@ interface TagDialogState {
 export function TagsPanel({
   activeNames,
   onToggle,
-  collapsed = false,
 }: {
   activeNames: string[];
   onToggle: (normalizedName: string) => void;
-  collapsed?: boolean;
 }) {
   const tags = useTags();
   const queryClient = useQueryClient();
@@ -40,7 +38,6 @@ export function TagsPanel({
   const [dialog, setDialog] = useState<TagDialogState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
-  const [mergeTarget, setMergeTarget] = useState("");
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
@@ -58,17 +55,28 @@ export function TagsPanel({
         await renameTag(db, dialog.tag.id, value.trim());
         void syncTagRename(db, dialog.tag.id);
         pushToast("Tag renamed");
-      } else if (dialog?.kind === "merge" && dialog.tag) {
-        const targetId = mergeTarget;
-        if (!targetId) throw new Error("Choose a tag to merge into");
-        const count = await mergeTags(db, dialog.tag.id, targetId);
-        void syncTagMerge(db, targetId);
-        pushToast(`Merged ${count} resources`);
       }
       invalidate();
       setDialog(null);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Could not save tag");
+    } finally {
+      setIsPending(false);
+    }
+  };
+
+  const handleMerge = async (targetId: string) => {
+    if (dialog?.kind !== "merge" || !dialog.tag) return;
+    setIsPending(true);
+    setFormError(null);
+    try {
+      const count = await mergeTags(db, dialog.tag.id, targetId);
+      void syncTagMerge(db, targetId);
+      invalidate();
+      setDialog(null);
+      pushToast(`Merged ${count} resources`);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not merge tags");
     } finally {
       setIsPending(false);
     }
@@ -93,8 +101,6 @@ export function TagsPanel({
       setIsPending(false);
     }
   };
-
-  if (collapsed) return null;
 
   const tagList = tags.data ?? [];
 
@@ -198,16 +204,13 @@ export function TagsPanel({
         isPending={isPending}
         onSubmit={(value) => {
           const target = tagList.find(
-            (t) => t.normalizedName === value.trim().normalize("NFC").toLowerCase(),
+            (tagItem) => tagItem.normalizedName === value.trim().normalize("NFC").toLowerCase(),
           );
           if (!target) {
             setFormError("No tag with that name");
             return;
           }
-          void (async () => {
-            setMergeTarget(target.id);
-            await handleSubmit("");
-          })();
+          void handleMerge(target.id);
         }}
       />
       <ConfirmDialog
@@ -224,5 +227,3 @@ export function TagsPanel({
     </div>
   );
 }
-
-export { listTags };
