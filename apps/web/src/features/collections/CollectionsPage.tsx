@@ -3,90 +3,24 @@
  * of their own: the sidebar tree is for navigation, not for browsing covers or
  * seeing what is inside a collection before opening it.
  *
- * Create/rename/delete go through the same repository calls the sidebar panel
- * uses; nothing here is a second implementation of a collection rule.
+ * Create/rename/delete come from `useCollectionDialogs`, the same controller the
+ * sidebar uses; nothing here is a second implementation of a collection rule.
  */
-import { useState } from "react";
 import { Plus } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
-import type { Collection } from "@fluid-deck/core";
-import { db } from "../../persistence/db.ts";
-import { queryKeys, useCollectionSummaries } from "../../hooks/queries.ts";
-import { useToast } from "../../contexts/toast.tsx";
-import {
-  createCollection,
-  deleteCollection,
-  renameCollection,
-} from "../../repositories/collections.ts";
-import { listCollectionMembers } from "../../repositories/relationships.ts";
-import { syncCollectionRename, syncResourcesBatch } from "../../services/search.ts";
+import { useCollectionSummaries } from "../../hooks/queries.ts";
 import { Button } from "../../components/ui/Button.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
-import { FormDialog } from "../dialogs/FormDialog.tsx";
-import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { CollectionCard } from "./CollectionCard.tsx";
+import { CollectionDialogs, useCollectionDialogs } from "./collection-dialogs.tsx";
 
 interface CollectionsPageProps {
   onOpenCollection: (id: string) => void;
 }
 
-type DialogState = { kind: "create" | "rename" | "delete"; collection?: Collection } | null;
-
 export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
   const summaries = useCollectionSummaries();
-  const queryClient = useQueryClient();
-  const { pushToast } = useToast();
-  const [dialog, setDialog] = useState<DialogState>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isPending, setIsPending] = useState(false);
-
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-    void queryClient.invalidateQueries({ queryKey: ["resources"] });
-  };
-
-  const handleSubmit = async (value: string) => {
-    setIsPending(true);
-    setFormError(null);
-    try {
-      if (dialog?.kind === "create") {
-        await createCollection(db, { name: value.trim(), parentId: null });
-      } else if (dialog?.kind === "rename" && dialog.collection) {
-        await renameCollection(db, dialog.collection.id, value.trim());
-        void syncCollectionRename(db, dialog.collection.id);
-      }
-      invalidate();
-      setDialog(null);
-      pushToast("Saved");
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not save");
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!dialog?.collection) return;
-    setIsPending(true);
-    try {
-      const members = await listCollectionMembers(db, dialog.collection.id);
-      await deleteCollection(db, dialog.collection.id);
-      void syncResourcesBatch(
-        db,
-        members.map((r) => r.id),
-      );
-      invalidate();
-      setDialog(null);
-      pushToast("Collection deleted");
-    } catch {
-      setFormError("Could not delete collection");
-    } finally {
-      setIsPending(false);
-    }
-  };
-
+  const dialogs = useCollectionDialogs();
   const items = summaries.data ?? [];
 
   return (
@@ -99,7 +33,7 @@ export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
             {items.length === 1 ? "collection" : "collections"} in this library
           </p>
         </div>
-        <Button variant="primary" size="sm" onClick={() => setDialog({ kind: "create" })}>
+        <Button variant="primary" size="sm" onClick={() => dialogs.openCreate()}>
           <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           New collection
         </Button>
@@ -127,7 +61,7 @@ export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
           title="No collections yet"
           description="Collections group resources without moving them. Create one and add resources from the library."
           action={
-            <Button variant="primary" size="sm" onClick={() => setDialog({ kind: "create" })}>
+            <Button variant="primary" size="sm" onClick={() => dialogs.openCreate()}>
               New collection
             </Button>
           }
@@ -139,36 +73,14 @@ export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
               key={summary.collection.id}
               summary={summary}
               onOpen={() => onOpenCollection(summary.collection.id)}
-              onRename={() => setDialog({ kind: "rename", collection: summary.collection })}
-              onDelete={() => setDialog({ kind: "delete", collection: summary.collection })}
+              onRename={() => dialogs.openRename(summary.collection)}
+              onDelete={() => dialogs.openDelete(summary.collection)}
             />
           ))}
         </div>
       )}
 
-      <FormDialog
-        open={dialog?.kind === "create" || dialog?.kind === "rename"}
-        onOpenChange={(open) => {
-          if (!open) setDialog(null);
-        }}
-        title={dialog?.kind === "rename" ? "Rename collection" : "New collection"}
-        inputLabel="Name"
-        initialValue={dialog?.kind === "rename" ? (dialog.collection?.name ?? "") : ""}
-        error={formError}
-        isPending={isPending}
-        onSubmit={handleSubmit}
-      />
-      <ConfirmDialog
-        open={dialog?.kind === "delete"}
-        onOpenChange={(open) => {
-          if (!open) setDialog(null);
-        }}
-        title={`Delete "${dialog?.collection?.name ?? ""}"?`}
-        description="Collections are deleted; resources are kept (they lose this membership)."
-        confirmLabel="Delete"
-        onConfirm={handleDelete}
-        isPending={isPending}
-      />
+      <CollectionDialogs controller={dialogs} />
     </section>
   );
 }
