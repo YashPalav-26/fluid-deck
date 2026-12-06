@@ -53,7 +53,7 @@ function Section({
   );
 }
 
-export function SettingsPage({ onExport }: SettingsPageProps = {}) {
+export function SettingsPage({ onExport }: SettingsPageProps) {
   const { theme, setTheme } = useTheme();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
