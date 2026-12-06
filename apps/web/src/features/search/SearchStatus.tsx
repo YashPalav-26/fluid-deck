@@ -57,24 +57,27 @@ export function SearchStatus({
   return (
     <div data-testid="search-status" role="status" aria-live="polite" className="mb-3 text-sm">
       {isError ? (
-        <p role="alert" className="rounded-md border border-red-300 p-3 text-sm">
+        <p
+          role="alert"
+          className="rounded-card border border-danger/30 bg-danger-soft p-3 text-sm text-ink"
+        >
           Search failed. Your data is untouched.{" "}
-          <button type="button" className="underline" onClick={onRetry}>
+          <button type="button" className="underline underline-offset-2" onClick={onRetry}>
             Try again
           </button>
         </p>
       ) : (
         <>
-          <p className="text-slate-500">{message}</p>
+          <p className="text-xs text-ink-3">{message}</p>
           {truncated && !isLoading && !indexing ? (
-            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+            <p className="mt-1 text-xs text-warning">
               {truncatedCount.toLocaleString()} more matches are hidden by the{" "}
               {returned.toLocaleString()}-result limit. Narrow the search or add filters to see
               them.
             </p>
           ) : null}
           {partial && !indexing ? (
-            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+            <p className="mt-1 text-xs text-warning">
               The index was still updating, so this list may be incomplete.
             </p>
           ) : null}
