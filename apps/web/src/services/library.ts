@@ -7,10 +7,12 @@
  * SEARCH-002 / UI-004 (M7). Browse filters (type, collection, tags, date,
  * source, sort) come from the URL ViewState (FR-SRH-003).
  */
-import type { Resource, ViewState } from "@fluid-deck/core";
+import { httpUrlSchema, type Collection, type Resource, type ViewState } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources, listTrashedResources } from "../repositories/resources.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
+import { listCollections } from "../repositories/collections.ts";
+import { getDatedResources, getLinkedResources } from "./inbox.ts";
 
 /** UI-002 acceptance: grid never renders more than this many cards. */
 export const RESOURCE_GRID_CAP = 500;
@@ -134,4 +136,71 @@ export async function getLibraryResources(
   }
 
   return resources.slice(0, RESOURCE_GRID_CAP);
+}
+
+/**
+ * Everything the collection cards need, derived at read time — collections
+ * store no counts of their own, so this joins the membership rows and the
+ * members' thumbnails rather than adding a denormalised field.
+ */
+export interface CollectionSummary {
+  collection: Collection;
+  /** Live (non-trashed) member count. */
+  count: number;
+  childCount: number;
+  /** Up to four member thumbnails, newest first, for the mosaic cover. */
+  covers: string[];
+}
+
+export async function getCollectionSummaries(
+  database: FluidDeckDatabase,
+): Promise<CollectionSummary[]> {
+  const [collections, joins] = await Promise.all([
+    listCollections(database),
+    database.resourceCollections.toArray(),
+  ]);
+  const resources = await database.resources.bulkGet([
+    ...new Set(joins.map((join) => join.resourceId)),
+  ]);
+  const byId = new Map<string, Resource>();
+  for (const resource of resources) {
+    if (resource && resource.deletedAt === null) byId.set(resource.id, resource);
+  }
+
+  const members = new Map<string, Resource[]>();
+  for (const join of joins) {
+    const resource = byId.get(join.resourceId);
+    if (!resource) continue;
+    const list = members.get(join.collectionId) ?? [];
+    list.push(resource);
+    members.set(join.collectionId, list);
+  }
+
+  const children = new Map<string, number>();
+  for (const collection of collections) {
+    if (!collection.parentId) continue;
+    children.set(collection.parentId, (children.get(collection.parentId) ?? 0) + 1);
+  }
+
+  return collections.map((collection) => {
+    const list = (members.get(collection.id) ?? []).sort((a, b) => b.createdAt - a.createdAt);
+    return {
+      collection,
+      count: list.length,
+      childCount: children.get(collection.id) ?? 0,
+      covers: list
+        .map((resource) => resource.thumbnailUrl)
+        .filter((url) => httpUrlSchema.safeParse(url).success)
+        .slice(0, 4),
+    };
+  });
+}
+
+/** Sidebar badge: how many resources currently sit in the capture inbox. */
+export async function getInboxCount(database: FluidDeckDatabase): Promise<number> {
+  const [dated, linked] = await Promise.all([
+    getDatedResources(database),
+    getLinkedResources(database),
+  ]);
+  return new Set([...dated, ...linked].map((resource) => resource.id)).size;
 }
