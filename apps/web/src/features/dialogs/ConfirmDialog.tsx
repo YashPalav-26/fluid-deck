@@ -4,6 +4,7 @@
  * the user knows what will happen before committing.
  */
 import { DialogShell } from "./DialogShell.tsx";
+import { Button } from "../../components/ui/Button.tsx";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -27,22 +28,12 @@ export function ConfirmDialog({
   return (
     <DialogShell open={open} onOpenChange={onOpenChange} title={title} description={description}>
       <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          className="rounded-md border px-3 py-1.5 text-sm"
-          onClick={() => onOpenChange(false)}
-          disabled={isPending}
-        >
+        <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={isPending}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-          onClick={onConfirm}
-          disabled={isPending}
-        >
+        </Button>
+        <Button variant="danger" onClick={onConfirm} disabled={isPending}>
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </DialogShell>
   );
