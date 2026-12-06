@@ -45,7 +45,7 @@ describe("ResourceCard thumbnail", () => {
     expect(image).toHaveAttribute("loading", "lazy");
     expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(screen.queryByTestId("thumbnail-placeholder")).not.toBeInTheDocument();
-    expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-video");
+    expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-[16/10]");
   });
 
   it("uses the placeholder when there is no thumbnail URL", () => {
@@ -53,7 +53,7 @@ describe("ResourceCard thumbnail", () => {
 
     expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
     expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
-    expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-video");
+    expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-[16/10]");
   });
 
   it("rejects an unsafe thumbnail URL before rendering an image", () => {
@@ -72,7 +72,7 @@ describe("ResourceCard thumbnail", () => {
 
     expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
     expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
-    expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-video");
+    expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-[16/10]");
     expect(screen.getByRole("link", { name: "Example article" })).toHaveAttribute(
       "href",
       "https://example.com/article",
