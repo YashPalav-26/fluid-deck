@@ -9,17 +9,15 @@ interface ChipProps {
   label: string;
   value?: string;
   onRemove: () => void;
-  className?: string;
 }
 
-export function Chip({ label, value, onRemove, className }: ChipProps) {
+export function Chip({ label, value, onRemove }: ChipProps) {
   const text = value ? `${label}: ${value}` : label;
   return (
     <span
       className={cn(
         "inline-flex h-6 items-center gap-1 rounded-full border border-line-strong",
         "bg-surface pr-1 pl-2 text-xs text-ink-2",
-        className,
       )}
     >
       {text}
