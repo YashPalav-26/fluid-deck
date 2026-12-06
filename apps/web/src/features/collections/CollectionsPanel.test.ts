@@ -4,7 +4,7 @@
  * collections repository tests (Sprint 2, reorderCollection).
  */
 import { describe, expect, it } from "vitest";
-import { buildTree } from "./CollectionsPanel.tsx";
+import { buildTree } from "./tree.ts";
 import type { Collection } from "@fluid-deck/core";
 
 function make(c: Partial<Collection> & { id: string; name: string }): Collection {
