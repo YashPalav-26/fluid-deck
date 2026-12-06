@@ -1,1 +1,85 @@
+/**
+ * Tailwind entry point.
+ *
+ * Two things are easy to get wrong here:
+ * - Tailwind v4 defaults `dark:` to the media query, but this app toggles a
+ *   `.dark` class on <html>, so the variant is redefined below.
+ * - `@theme inline` emits `var()` references instead of resolved values, which
+ *   is what lets one set of utility classes follow the theme.
+ */
 @import "tailwindcss";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "./styles/tokens.css";
+@import "./styles/base.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Type scale: 12 / 13 / 14 / 16 / 20 / 28. Body is 14px (base.css). */
+  --text-2xs: 0.8125rem;
+  --text-2xs--line-height: 1.35;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-hover: var(--surface-hover);
+  --color-selected: var(--surface-selected);
+
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-secondary);
+  --color-ink-3: var(--text-tertiary);
+  --color-on-accent: var(--text-on-accent);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --radius-control: var(--r-control);
+  --radius-card: var(--r-card);
+  --radius-dialog: var(--r-dialog);
+
+  --shadow-popover: var(--shadow-pop);
+  --shadow-dialog: var(--shadow-modal);
+
+  --ease-deck: var(--ease-curve);
+
+  /*
+   * Compatibility ramp. `ImportDialog.tsx` still carries pre-redesign utility
+   * classes and is intentionally left byte-identical, so the ramp is re-hued
+   * to the product graphite rather than re-authored in that file. Values are
+   * absolute (not themed) exactly like Tailwind's defaults, so the dialog's
+   * `dark:` pairs keep their original light-on-dark intent.
+   */
+  --color-slate-50: oklch(0.978 0.002 250);
+  --color-slate-100: oklch(0.955 0.003 250);
+  --color-slate-200: oklch(0.917 0.004 250);
+  --color-slate-300: oklch(0.865 0.005 250);
+  --color-slate-400: oklch(0.705 0.007 250);
+  --color-slate-500: oklch(0.555 0.008 250);
+  --color-slate-600: oklch(0.45 0.009 250);
+  --color-slate-700: oklch(0.35 0.009 250);
+  --color-slate-800: oklch(0.26 0.008 250);
+  --color-slate-900: oklch(0.205 0.007 250);
+  --color-slate-950: oklch(0.15 0.006 250);
+
+  --color-amber-300: oklch(0.86 0.09 80);
+  --color-amber-700: oklch(0.5 0.1 75);
+  --color-amber-800: oklch(0.45 0.09 75);
+
+  --color-red-300: oklch(0.82 0.08 25);
+  --color-red-400: oklch(0.72 0.13 25);
+  --color-red-600: oklch(0.55 0.17 25);
+  --color-red-700: oklch(0.48 0.16 25);
+}
