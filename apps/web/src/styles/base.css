@@ -1,0 +1,87 @@
+/**
+ * Global base: one font stack, one focus treatment, no surprises.
+ * Nothing here carries a colour that is not a token.
+ */
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--canvas);
+    color: var(--text);
+    font-family:
+      "Geist Variable",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Focus is always visible and always the same: 2px accent, 2px offset. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-control);
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+  }
+
+  hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  /* Discipline on the page: no layout shift from long unbroken URLs. */
+  a,
+  p,
+  h1,
+  h2,
+  h3 {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Counts and other figures stay aligned in lists and toolbars. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Sonner renders outside React's tree, so its surface is styled here. */
+.deck-toast {
+  border-radius: var(--r-card) !important;
+  border: 1px solid var(--line-strong) !important;
+  background-color: var(--surface-raised) !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow-pop) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+}
+
+/* Dark cards are flat, with a single 4% top highlight to catch the edge. */
+@utility card-sheen {
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 4%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
