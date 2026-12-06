@@ -16,8 +16,6 @@ interface DialogShellProps {
   title: string;
   description?: string;
   children: ReactNode;
-  /** Wider surface for the dialogs that carry tables or previews. */
-  size?: "default" | "wide";
 }
 
 export function DialogShell({
@@ -26,7 +24,6 @@ export function DialogShell({
   title,
   description,
   children,
-  size = "default",
 }: DialogShellProps) {
   // These dialogs are opened by plain buttons, not by a Radix `Dialog.Trigger`,
   // so Radix has no trigger to restore focus to and the focus would fall back
@@ -60,7 +57,7 @@ export function DialogShell({
           className={[
             "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
             "overflow-auto rounded-dialog border border-line bg-surface p-6 shadow-dialog focus:outline-none",
-            size === "wide" ? "max-w-2xl" : "max-w-lg",
+            "max-w-lg",
             // Sheet: anchored to the bottom edge, full width, rounded top only.
             "max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-none max-md:h-[92dvh]",
             "max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0",
