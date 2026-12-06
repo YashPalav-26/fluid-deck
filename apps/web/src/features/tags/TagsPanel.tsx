@@ -1,22 +1,24 @@
 /**
- * UI-007 — sidebar tag management: create/rename/merge/delete using the
- * Sprint 2 repository ops. U6 free-form names (trim, 1–200 chars) are
- * the repository's authority (`normalizeTagName`); this UI only surfaces
- * errors textually. Rename propagation + merge membership are asserted
- * in TagsPanel.test.tsx against a real (fake-indexeddb) database.
+ * UI-007 — sidebar tags: create/rename/merge/delete using the Sprint 2
+ * repository ops. U6 free-form names (trim, 1–200 chars) are the repository's
+ * authority (`normalizeTagName`); this UI only surfaces errors textually.
+ *
+ * A tag is a pill, not a nav row: tags are many, dense, and often short. The
+ * selected state is the accent tint; the dot is the only other mark.
  */
 import { useState } from "react";
 import type { Tag } from "@fluid-deck/core";
+import { Plus } from "lucide-react";
+import { cn } from "@fluid-deck/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { db } from "../../persistence/db.ts";
 import { queryKeys, useTags } from "../../hooks/queries.ts";
 import { createTag, deleteTag, listTags, mergeTags, renameTag } from "../../repositories/tags.ts";
 import { listTaggedResources } from "../../repositories/relationships.ts";
-import { syncTagRename, syncTagMerge, syncResourcesBatch } from "../../services/search.ts";
+import { syncTagMerge, syncTagRename, syncResourcesBatch } from "../../services/search.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { FormDialog } from "../../features/dialogs/FormDialog.tsx";
 import { ConfirmDialog } from "../../features/dialogs/ConfirmDialog.tsx";
-import { EmptyState } from "../../features/dialogs/EmptyState.tsx";
 
 interface TagDialogState {
   kind: "create" | "rename" | "merge" | "delete";
@@ -26,9 +28,11 @@ interface TagDialogState {
 export function TagsPanel({
   activeNames,
   onToggle,
+  collapsed = false,
 }: {
   activeNames: string[];
   onToggle: (normalizedName: string) => void;
+  collapsed?: boolean;
 }) {
   const tags = useTags();
   const queryClient = useQueryClient();
@@ -90,84 +94,84 @@ export function TagsPanel({
     }
   };
 
-  if (tags.isLoading) return <p className="px-3 text-sm text-slate-500">Loading…</p>;
+  if (collapsed) return null;
+
   const tagList = tags.data ?? [];
 
-  if (!tagList.length) {
-    return (
-      <EmptyState
-        title="No tags yet"
-        description="Tag resources to find them quickly."
-        action={
-          <button
-            type="button"
-            className="rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => setDialog({ kind: "create" })}
-          >
-            New tag
-          </button>
-        }
-      />
-    );
-  }
-
   return (
-    <>
-      <div className="flex items-center justify-between px-3 pb-1">
-        <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Tags</span>
+    <div>
+      <div className="flex items-center justify-between px-2 pb-1.5">
+        <span className="text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase">Tags</span>
         <button
           type="button"
           aria-label="New tag"
-          className="rounded-md border px-2 py-0.5 text-xs"
           onClick={() => setDialog({ kind: "create" })}
+          className="flex h-5 w-5 items-center justify-center rounded-[4px] text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
         >
-          + Add
+          <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
         </button>
       </div>
-      <ul>
-        {tagList.map((tag) => {
-          const active = activeNames.includes(tag.normalizedName);
-          return (
-            <li key={tag.id} className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-current={active ? "page" : undefined}
-                className={`block w-full flex-1 rounded-md px-3 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 ${
-                  active ? "bg-slate-100 font-medium dark:bg-slate-800" : ""
-                }`}
-                onClick={() => onToggle(tag.normalizedName)}
-              >
-                {tag.name}
-                <span className="ml-1 text-xs text-slate-400">({tag.usageCount})</span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Rename tag ${tag.name}`}
-                className="text-xs text-slate-400 hover:text-slate-600"
-                onClick={() => setDialog({ kind: "rename", tag })}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                aria-label={`Merge tag ${tag.name}`}
-                className="text-xs text-slate-400 hover:text-slate-600"
-                onClick={() => setDialog({ kind: "merge", tag })}
-              >
-                Merge
-              </button>
-              <button
-                type="button"
-                aria-label={`Delete tag ${tag.name}`}
-                className="text-xs text-slate-400 hover:text-red-600"
-                onClick={() => setDialog({ kind: "delete", tag })}
-              >
-                Delete
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+
+      {tags.isLoading ? (
+        <p className="px-2 text-xs text-ink-3">Loading…</p>
+      ) : tagList.length === 0 ? (
+        <p className="px-2 text-xs text-ink-3">No tags yet — tag a resource to start.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-1 px-1">
+          {tagList.map((tag) => {
+            const active = activeNames.includes(tag.normalizedName);
+            return (
+              <li key={tag.id} className="group/tag flex items-center">
+                <button
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => onToggle(tag.normalizedName)}
+                  className={cn(
+                    "inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-xs",
+                    "transition-colors duration-[120ms] ease-deck",
+                    active
+                      ? "border-accent/50 bg-accent-soft text-ink"
+                      : "border-line-strong text-ink-2 hover:bg-hover hover:text-ink",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-accent" : "bg-ink-3")}
+                  />
+                  {tag.name}
+                  <span className="tnum text-[10px] text-ink-3">{tag.usageCount}</span>
+                </button>
+                <span className="flex w-0 overflow-hidden transition-[width] duration-[120ms] group-hover/tag:w-auto group-focus-within/tag:w-auto">
+                  <button
+                    type="button"
+                    aria-label={`Rename tag ${tag.name}`}
+                    onClick={() => setDialog({ kind: "rename", tag })}
+                    className="px-1 text-[10px] text-ink-3 hover:text-ink"
+                  >
+                    edit
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Merge tag ${tag.name}`}
+                    onClick={() => setDialog({ kind: "merge", tag })}
+                    className="px-1 text-[10px] text-ink-3 hover:text-ink"
+                  >
+                    merge
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete tag ${tag.name}`}
+                    onClick={() => setDialog({ kind: "delete", tag })}
+                    className="px-1 text-[10px] text-ink-3 hover:text-danger"
+                  >
+                    del
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <FormDialog
         open={dialog?.kind === "create" || dialog?.kind === "rename"}
@@ -217,7 +221,7 @@ export function TagsPanel({
         onConfirm={handleDelete}
         isPending={isPending}
       />
-    </>
+    </div>
   );
 }
 
