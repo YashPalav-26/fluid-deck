@@ -39,7 +39,6 @@ import {
   useSearchResults,
   useTags,
   useTrashResource,
-  queryKeys,
 } from "./hooks/queries.ts";
 import { useToast } from "./contexts/toast.tsx";
 import { useTheme } from "./contexts/theme.tsx";
@@ -411,4 +410,3 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     </AppShell>
   );
 }
-export { queryKeys };
