@@ -8,16 +8,14 @@ import { cn } from "@fluid-deck/ui";
 interface BadgeProps {
   children: ReactNode;
   className?: string;
-  tone?: "neutral" | "accent";
 }
 
-export function Badge({ children, className, tone = "neutral" }: BadgeProps) {
+export function Badge({ children, className }: BadgeProps) {
   return (
     <span
       className={cn(
         "inline-flex items-center rounded-[4px] px-1.5 py-0.5 font-mono text-[11px] tracking-wide uppercase",
-        tone === "neutral" && "bg-hover text-ink-2",
-        tone === "accent" && "bg-accent-soft text-accent",
+        "bg-hover text-ink-2",
         className,
       )}
     >
