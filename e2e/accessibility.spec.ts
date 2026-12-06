@@ -106,8 +106,10 @@ test.describe("M9 WS-A accessibility", () => {
     await expect(status).toHaveAttribute("role", "status");
     await expect(status).toHaveAttribute("aria-live", "polite");
 
-    // Every interactive control has an accessible name.
+    // Every interactive control has an accessible name. The facet controls live
+    // behind the Filters trigger, so open it the way a keyboard user would.
     await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
+    await page.getByRole("button", { name: /^Filters/ }).click();
     await expect(page.getByLabel("Type")).toBeVisible();
     await expect(page.getByLabel("Sort")).toBeVisible();
 
@@ -154,7 +156,15 @@ test.describe("M9 WS-A accessibility", () => {
       await seed(page);
       await page.setViewportSize({ width: zoom.width, height: zoom.height });
 
-      // The search box stays visible and inside the viewport.
+      // The search box stays visible and inside the viewport. Below 768px it
+      // lives in the header's search layer, opened from its icon.
+      const searchToggle = page.getByRole("button", { name: "Open search" });
+      if (await searchToggle.isVisible()) {
+        await searchToggle.click();
+        // The header swaps layouts on the same resize that this loop performs,
+        // so the first click can land before the narrow layout exists.
+        if ((await page.getByLabel("Search resources").count()) === 0) await searchToggle.click();
+      }
       const input = page.getByLabel("Search resources");
       await expect(input).toBeVisible();
       const box = await input.boundingBox();
@@ -162,8 +172,10 @@ test.describe("M9 WS-A accessibility", () => {
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(zoom.width + 1);
 
-      // The filter controls wrap instead of being clipped.
+      // The filter controls wrap instead of being clipped: the trigger stays in
+      // the row and the panel opens inside the same region.
       const filters = page.getByRole("region", { name: "Search filters" });
+      await filters.getByRole("button", { name: /^Filters/ }).click();
       await expect(filters.getByLabel("Type")).toBeVisible();
       await expect(filters.getByLabel("Sort")).toBeVisible();
 
@@ -178,8 +190,8 @@ test.describe("M9 WS-A accessibility", () => {
   test("the import dialog reflows at 200%, 300% and 400% zoom", async ({ page }) => {
     for (const zoom of ZOOM_WIDTHS) {
       await page.setViewportSize({ width: zoom.width, height: zoom.height });
-      await page.goto("/");
-      await page.getByRole("button", { name: "Settings" }).click();
+      // The sidebar is a drawer below 768px; the surface itself is the subject here.
+      await page.goto("/?view=settings");
       await page.getByRole("button", { name: "Import bookmarks" }).click();
       const dialog = page.getByRole("dialog", { name: "Import bookmarks" });
       await expect(dialog).toBeVisible();
