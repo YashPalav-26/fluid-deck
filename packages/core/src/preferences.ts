@@ -10,6 +10,7 @@ export const PREFERENCE_KEYS = [
   "layout",
   "sort",
   "sidebarOpen",
+  "viewMode",
   "purgeRetentionDays",
   "onboardingSeen",
   "searchSchemaVersion",
@@ -24,6 +25,9 @@ export const DEFAULT_PREFERENCES: Readonly<Record<PreferenceKey, string>> = {
   layout: "masonry",
   sort: "newest",
   sidebarOpen: "true",
+  // Grid | list is a view preference, not part of ViewState: it never belongs
+  // in a shared URL, and it must survive a reload.
+  viewMode: "grid",
   purgeRetentionDays: String(DEFAULT_PURGE_RETENTION_DAYS),
   onboardingSeen: "false",
   searchSchemaVersion: "1",
@@ -32,3 +36,4 @@ export const DEFAULT_PREFERENCES: Readonly<Record<PreferenceKey, string>> = {
 export const THEME_VALUES = ["light", "dark"] as const;
 export const DENSITY_VALUES = ["comfortable", "compact"] as const;
 export const LAYOUT_VALUES = ["masonry", "uniform"] as const;
+export const VIEW_MODE_VALUES = ["grid", "list"] as const;
