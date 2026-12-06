@@ -11,7 +11,7 @@
  */
 import { memo, useState } from "react";
 import { Trash2, Undo2 } from "lucide-react";
-import { httpUrlSchema, type Resource } from "@fluid-deck/core";
+import type { Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
@@ -27,11 +27,6 @@ interface ResourceCardProps {
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
-}
-
-/** Runtime guard: only absolute http(s) thumbnails reach the DOM. */
-function safeThumbnailUrl(raw: string): string | undefined {
-  return raw && httpUrlSchema.safeParse(raw).success ? raw : undefined;
 }
 
 function formatDay(createdAt: number): string {
@@ -53,7 +48,7 @@ export const ResourceCard = memo(function ResourceCard({
   onRestore,
   onOpen,
 }: ResourceCardProps) {
-  const thumbnailUrl = safeThumbnailUrl(resource.thumbnailUrl);
+  const thumbnailUrl = safeImageUrl(resource.thumbnailUrl);
   const faviconUrl = safeImageUrl(resource.faviconUrl);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = thumbnailUrl !== undefined && failedUrl !== thumbnailUrl;
