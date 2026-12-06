@@ -1,75 +1,84 @@
 /**
- * UI-001 - app shell: sidebar + header + main (Phase 2.5 §1). One layout,
- * one route; dialogs and toasts are overlays, not pages. Below 768px the
- * sidebar becomes an overlay panel toggled from the header.
+ * UI-001 app shell: sidebar + 52px header + main.
+ *
+ * Desktop sidebar is 248px and collapses to a 56px rail (persisted); below
+ * 768px it becomes a Radix-based drawer, which buys the focus trap, escape and
+ * focus restore that a hand-rolled overlay would have to reimplement. Content
+ * is capped at 1440px for the library and 720px for reading-width surfaces.
  */
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
-import { APP_NAME } from "@fluid-deck/core";
+import { cn } from "@fluid-deck/ui";
 import { useShell } from "../contexts/shell.tsx";
-import { useTheme } from "../contexts/theme.tsx";
+import { Header } from "./Header.tsx";
+import { TooltipProvider } from "./ui/Tooltip.tsx";
 
 interface AppShellProps {
   sidebar: ReactNode;
   children: ReactNode;
+  title?: ReactNode;
   onOpenPalette?: () => void;
-  /** UI-004: persistent header search, rendered between the title and the actions. */
+  onImport?: () => void;
+  /** UI-004: persistent header search. */
   headerSearch?: ReactNode;
+  /** `prose` caps the content column at 720px (settings, forms, inbox). */
+  width?: "wide" | "prose";
 }
 
-export function AppShell({ sidebar, children, onOpenPalette, headerSearch }: AppShellProps) {
-  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useShell();
-  const { theme, toggleTheme } = useTheme();
+export function AppShell({
+  sidebar,
+  children,
+  title,
+  onOpenPalette,
+  onImport,
+  headerSearch,
+  width = "wide",
+}: AppShellProps) {
+  const { collapsed, drawerOpen, setDrawerOpen } = useShell();
 
   return (
-    <div className="flex min-h-dvh bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <button
-        type="button"
-        aria-label="Toggle navigation"
-        aria-expanded={sidebarOpen}
-        className="fixed top-3 left-3 z-40 rounded-md border bg-white px-2 py-1 text-sm dark:bg-slate-900 md:hidden"
-        onClick={toggleSidebar}
-      >
-        ☰
-      </button>
-
-      {sidebarOpen ? (
-        <aside className="fixed inset-y-0 left-0 z-30 w-64 border-r bg-white dark:border-slate-800 dark:bg-slate-950 md:static md:z-auto">
+    <TooltipProvider delayDuration={400}>
+      <div className="flex min-h-dvh bg-canvas text-ink">
+        <aside
+          className={cn(
+            "sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface md:block",
+            "transition-[width] duration-[240ms] ease-deck",
+            collapsed ? "w-14" : "w-62",
+          )}
+        >
           {sidebar}
         </aside>
-      ) : null}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-4 border-b px-4 py-3 pl-12 md:pl-4 dark:border-slate-800">
-          <h1 className="shrink-0 text-lg font-semibold tracking-tight">{APP_NAME}</h1>
-          {headerSearch}
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              aria-label="⌘K — open command palette"
-              className="rounded-md border px-2 py-1 text-sm"
-              onClick={onOpenPalette}
+        <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/45 md:hidden" />
+            <DialogPrimitive.Content
+              aria-describedby={undefined}
+              className="fixed inset-y-0 left-0 z-50 flex w-[288px] max-w-[85vw] flex-col border-r border-line bg-canvas shadow-dialog focus:outline-none md:hidden"
             >
-              ⌘K
-            </button>
-            <button
-              type="button"
-              className="hidden rounded-md border px-2 py-1 text-sm md:block"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-            >
-              {sidebarOpen ? "Hide" : "Show"} sidebar
-            </button>
-            <button
-              type="button"
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-              className="rounded-md border px-2 py-1 text-sm"
-              onClick={toggleTheme}
-            >
-              {theme === "dark" ? "☀" : "☾"}
-            </button>
-          </div>
-        </header>
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+              <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
+              {sidebar}
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Header
+            title={title}
+            search={headerSearch}
+            onOpenPalette={onOpenPalette}
+            onImport={onImport}
+          />
+          <main
+            className={cn(
+              "min-w-0 flex-1 px-4 py-5 md:px-6 md:py-6",
+              width === "wide" ? "mx-auto w-full max-w-[1440px]" : "mx-auto w-full max-w-[720px]",
+            )}
+          >
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
