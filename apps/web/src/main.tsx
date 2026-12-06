@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { App } from "./App.tsx";
+import { Button } from "./components/ui/Button.tsx";
 import { ThemeProvider } from "./contexts/theme.tsx";
 import { ShellProvider } from "./contexts/shell.tsx";
 import { DialogProvider } from "./contexts/dialog.tsx";
@@ -81,13 +82,9 @@ async function bootstrap(): Promise<void> {
           Fluid Deck could not open its local database ({message}). Your data has not been deleted.
           Free some storage space and reload, or restore from a JSON backup.
         </p>
-        <button
-          type="button"
-          className="inline-flex h-9 w-fit items-center rounded-control border border-line-strong bg-surface px-3 text-sm text-ink hover:bg-hover"
-          onClick={() => window.location.reload()}
-        >
+        <Button variant="secondary" className="w-fit" onClick={() => window.location.reload()}>
           Reload
-        </button>
+        </Button>
       </main>,
     );
   }
