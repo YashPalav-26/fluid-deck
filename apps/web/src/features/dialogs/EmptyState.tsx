@@ -2,11 +2,8 @@
  * UI-009 / Phase 1 — the shared empty state, with one piece of product art:
  * a fanned deck drawn in CSS, lit by a single accent glow. No stock images, and
  * the art is `aria-hidden` because the text already says everything.
- *
- * `compact` drops the art for the sidebar, where a 3-card fan would be noise.
  */
 import type { ReactNode } from "react";
-import { cn } from "@fluid-deck/ui";
 
 interface EmptyStateProps {
   title: string;
@@ -14,7 +11,6 @@ interface EmptyStateProps {
   action?: ReactNode;
   /** The single accent glow in the product is allowed on one empty library. */
   glow?: boolean;
-  compact?: boolean;
 }
 
 function DeckArt() {
@@ -29,20 +25,11 @@ function DeckArt() {
   );
 }
 
-export function EmptyState({
-  title,
-  description,
-  action,
-  glow = false,
-  compact = false,
-}: EmptyStateProps) {
+export function EmptyState({ title, description, action, glow = false }: EmptyStateProps) {
   return (
     <div
       data-testid="empty-state"
-      className={cn(
-        "relative overflow-hidden rounded-card border border-line text-center",
-        compact ? "px-3 py-5" : "border-dashed px-6 py-12",
-      )}
+      className="relative overflow-hidden rounded-card border border-dashed border-line px-6 py-12 text-center"
     >
       {glow ? (
         <span
@@ -54,12 +41,10 @@ export function EmptyState({
         />
       ) : null}
       <div className="relative">
-        {compact ? null : <DeckArt />}
-        <h2 className={cn("font-medium text-ink", compact ? "text-xs" : "text-base")}>{title}</h2>
+        <DeckArt />
+        <h2 className="text-base font-medium text-ink">{title}</h2>
         {description ? (
-          <p className={cn("mx-auto mt-1 text-ink-2", compact ? "text-xs" : "max-w-sm text-sm")}>
-            {description}
-          </p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">{description}</p>
         ) : null}
         {action ? <div className="mt-4 flex justify-center gap-2">{action}</div> : null}
       </div>
