@@ -159,13 +159,17 @@ test.describe("M9 WS-A accessibility", () => {
       // The search box stays visible and inside the viewport. Below 768px it
       // lives in the header's search layer, opened from its icon.
       const searchToggle = page.getByRole("button", { name: "Open search" });
-      if (await searchToggle.isVisible()) {
-        await searchToggle.click();
-        // The header swaps layouts on the same resize that this loop performs,
-        // so the first click can land before the narrow layout exists.
-        if ((await page.getByLabel("Search resources").count()) === 0) await searchToggle.click();
-      }
       const input = page.getByLabel("Search resources");
+      if (await searchToggle.isVisible()) {
+        // The header swaps layouts on the same resize this loop performs, so a
+        // click can land before the narrow layout exists and do nothing — and a
+        // blind second click would close a layer that just opened. Re-read the
+        // state and click only while the field is still absent.
+        await expect(async () => {
+          if (!(await input.isVisible())) await searchToggle.click();
+          await expect(input).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 15_000 });
+      }
       await expect(input).toBeVisible();
       const box = await input.boundingBox();
       expect(box).not.toBeNull();
