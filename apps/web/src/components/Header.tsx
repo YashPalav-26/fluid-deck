@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Menu, PanelLeft, Plus, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useShell } from "../contexts/shell.tsx";
+import { Button } from "./ui/Button.tsx";
 import { IconButton } from "./ui/IconButton.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "./ui/Popover.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
@@ -85,23 +86,20 @@ export function Header({ title, search, onOpenPalette, onImport }: HeaderProps) 
               )}
             </IconButton>
           )}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-label="⌘K — open command palette"
             onClick={onOpenPalette}
-            className="hidden h-8 items-center gap-1 rounded-control px-1.5 text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink lg:flex"
+            className="hidden h-8 px-1.5 lg:inline-flex"
           >
             <Kbd>⌘K</Kbd>
-          </button>
+          </Button>
           <PopoverRoot>
             <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="inline-flex h-8 items-center gap-1 rounded-control bg-accent px-2.5 text-sm font-medium text-canvas transition-colors duration-[120ms] ease-deck hover:bg-accent-hover"
-              >
+              <Button variant="primary" className="h-8 px-2.5">
                 <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
                 Add
-              </button>
+              </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-56">
               <p className="px-1 pb-1.5 text-xs text-ink-3">Bring resources in</p>
