@@ -1,13 +1,26 @@
 /**
- * UI-004 - facet + sort controls. Dumb: every control writes ViewState
- * through `onChange`, so the URL stays the single source of truth and the
- * search/browse services do all filtering. Facet option lists are
- * database-driven (collections, tags, domains passed in from Query).
+ * UI-004 - facet + sort controls.
+ *
+ * The controls still write ViewState through `onChange`, so the URL stays the
+ * single source of truth and the services do all filtering. What changed in
+ * Phase 1 is the surface: one `Filters` trigger opens a grouped panel instead of
+ * six selects stretched across the content, and whatever is applied is echoed
+ * back as removable chips underneath.
+ *
+ * The panel is a small controlled disclosure rather than a positioned popover:
+ * it renders inside the "Search filters" region (so it stays inside that
+ * landmark), and it needs exactly three behaviours — click to toggle, Escape to
+ * close, click-away to close — none of which require a positioning library.
  */
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { Collection, Tag, ViewState } from "@fluid-deck/core";
 import { RESOURCE_SOURCES, RESOURCE_TYPES, VIEW_SORT_OPTIONS } from "@fluid-deck/core";
+import { SlidersHorizontal } from "lucide-react";
+import { cn } from "@fluid-deck/ui";
 import { buildTree } from "../collections/CollectionsPanel.tsx";
 import type { FacetCounts } from "../../services/search.ts";
+import { Chip } from "../../components/ui/Chip.tsx";
 
 const SORT_LABELS: Record<(typeof VIEW_SORT_OPTIONS)[number], string> = {
   newest: "Newest first",
@@ -27,16 +40,21 @@ interface SearchFiltersProps {
   tags: Tag[];
   domains: string[];
   counts?: FacetCounts;
+  /** Rendered at the end of the toolbar row (the grid/list switch). */
+  trailing?: ReactNode;
 }
 
 /** Depth-first flatten of the collection tree, so children are indented under parents. */
-function collectionOptions(collections: Collection[]): { id: string; label: string }[] {
-  const out: { id: string; label: string }[] = [];
+export function collectionOptions(
+  collections: Collection[],
+): { id: string; label: string; name: string }[] {
+  const out: { id: string; label: string; name: string }[] = [];
   const walk = (nodes: ReturnType<typeof buildTree>) => {
     for (const node of nodes) {
       out.push({
         id: node.collection.id,
         label: `${"— ".repeat(node.depth - 1)}${node.collection.name}`,
+        name: node.collection.name,
       });
       walk(node.children);
     }
@@ -45,8 +63,17 @@ function collectionOptions(collections: Collection[]): { id: string; label: stri
   return out;
 }
 
-const controlClass =
-  "rounded-md border px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-slate-700 dark:bg-slate-900";
+const selectClass =
+  "h-8 w-full rounded-control border border-line-strong bg-surface px-2 text-sm text-ink";
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-xs font-medium text-ink-3">
+      {label}
+      {children}
+    </label>
+  );
+}
 
 export function SearchFilters({
   view,
@@ -56,15 +83,40 @@ export function SearchFilters({
   tags,
   domains,
   counts,
+  trailing,
 }: SearchFiltersProps) {
-  const hasFilters =
-    view.type !== undefined ||
-    view.source !== undefined ||
-    view.domain !== undefined ||
-    view.date !== undefined ||
-    view.collection !== undefined ||
-    view.tags.length > 0 ||
-    view.unorganized;
+  const [open, setOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const activeCount =
+    (view.type !== undefined ? 1 : 0) +
+    (view.source !== undefined ? 1 : 0) +
+    (view.domain !== undefined ? 1 : 0) +
+    (view.date !== undefined ? 1 : 0) +
+    (view.collection !== undefined ? 1 : 0) +
+    view.tags.length +
+    (view.unorganized ? 1 : 0);
 
   const toggleTag = (normalizedName: string) => {
     const next = view.tags.includes(normalizedName)
@@ -74,108 +126,210 @@ export function SearchFilters({
   };
 
   const customDate = view.date?.startsWith("custom:") === true;
+  const collectionName = collections.find((item) => item.id === view.collection)?.name;
 
   return (
-    <section
-      aria-label="Search filters"
-      className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border p-3 dark:border-slate-800"
-    >
-      <label className="flex flex-col gap-1 text-xs text-slate-500">
-        Type
-        <select
-          className={controlClass}
-          value={view.type ?? ""}
-          onChange={(event) =>
-            onChange({ type: (event.target.value || undefined) as ViewState["type"] })
-          }
+    <section aria-label="Search filters" className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="relative">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={open}
+          aria-controls="search-filter-panel"
+          onClick={() => setOpen((current) => !current)}
+          className={cn(
+            "inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-sm",
+            "transition-colors duration-[120ms] ease-deck",
+            open || activeCount > 0
+              ? "border-line-strong bg-raised text-ink"
+              : "border-line-strong bg-surface text-ink-2 hover:bg-hover hover:text-ink",
+          )}
         >
-          <option value="">Any type</option>
-          {RESOURCE_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {type}
-              {counts ? ` (${counts.type[type] ?? 0})` : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="flex flex-col gap-1 text-xs text-slate-500">
-        Source
-        <select
-          className={controlClass}
-          value={view.source ?? ""}
-          onChange={(event) =>
-            onChange({ source: (event.target.value || undefined) as ViewState["source"] })
-          }
-        >
-          <option value="">Any source</option>
-          {RESOURCE_SOURCES.map((source) => (
-            <option key={source} value={source}>
-              {source}
-              {counts ? ` (${counts.source[source] ?? 0})` : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="flex flex-col gap-1 text-xs text-slate-500">
-        Date
-        <select
-          className={controlClass}
-          value={customDate ? "custom" : (view.date ?? "")}
-          onChange={(event) =>
-            onChange({ date: (event.target.value || undefined) as ViewState["date"] })
-          }
-        >
-          <option value="">Any date</option>
-          <option value="week">Past week</option>
-          <option value="month">Past month</option>
-          <option value="year">Past year</option>
-          {customDate ? (
-            <option value="custom" disabled>
-              Custom range
-            </option>
+          <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Filters
+          {activeCount > 0 ? (
+            <span className="tnum rounded-full bg-accent px-1.5 text-[10px] leading-4 text-canvas">
+              {activeCount}
+            </span>
           ) : null}
-        </select>
+        </button>
+
+        {open ? (
+          <div
+            id="search-filter-panel"
+            ref={panelRef}
+            className="absolute top-full left-0 z-40 mt-1.5 max-h-[70vh] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-card border border-line bg-surface p-3 shadow-popover"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Type">
+                <select
+                  aria-label="Type"
+                  className={selectClass}
+                  value={view.type ?? ""}
+                  onChange={(event) =>
+                    onChange({ type: (event.target.value || undefined) as ViewState["type"] })
+                  }
+                >
+                  <option value="">Any type</option>
+                  {RESOURCE_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                      {counts ? ` (${counts.type[type] ?? 0})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label="Source">
+                <select
+                  aria-label="Source"
+                  className={selectClass}
+                  value={view.source ?? ""}
+                  onChange={(event) =>
+                    onChange({ source: (event.target.value || undefined) as ViewState["source"] })
+                  }
+                >
+                  <option value="">Any source</option>
+                  {RESOURCE_SOURCES.map((source) => (
+                    <option key={source} value={source}>
+                      {source}
+                      {counts ? ` (${counts.source[source] ?? 0})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label="Date">
+                <select
+                  aria-label="Date"
+                  className={selectClass}
+                  value={customDate ? "custom" : (view.date ?? "")}
+                  onChange={(event) =>
+                    onChange({ date: (event.target.value || undefined) as ViewState["date"] })
+                  }
+                >
+                  <option value="">Any date</option>
+                  <option value="week">Past week</option>
+                  <option value="month">Past month</option>
+                  <option value="year">Past year</option>
+                  {customDate ? (
+                    <option value="custom" disabled>
+                      Custom range
+                    </option>
+                  ) : null}
+                </select>
+              </Field>
+
+              <Field label="Domain">
+                <select
+                  aria-label="Domain"
+                  className={selectClass}
+                  value={view.domain ?? ""}
+                  onChange={(event) => onChange({ domain: event.target.value || undefined })}
+                >
+                  <option value="">Any domain</option>
+                  {domains.map((domain) => (
+                    <option key={domain} value={domain}>
+                      {domain}
+                      {counts ? ` (${counts.domain[domain] ?? 0})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <div className="col-span-2">
+                <Field label="Collection">
+                  <select
+                    aria-label="Collection"
+                    className={selectClass}
+                    value={view.collection ?? ""}
+                    onChange={(event) => onChange({ collection: event.target.value || undefined })}
+                  >
+                    <option value="">Any collection</option>
+                    {collectionOptions(collections).map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </div>
+
+            <fieldset className="mt-4">
+              <legend className="mb-1.5 text-xs font-medium text-ink-3">
+                Tags{view.tags.length > 0 ? ` (${view.tags.length} selected)` : ""}
+              </legend>
+              <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                {tags.length === 0 ? (
+                  <p className="text-xs text-ink-3">No tags yet.</p>
+                ) : (
+                  tags.map((tag) => {
+                    const active = view.tags.includes(tag.normalizedName);
+                    return (
+                      <label
+                        key={tag.id}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-xs",
+                          "transition-colors duration-[120ms]",
+                          active
+                            ? "border-accent/50 bg-accent-soft text-ink"
+                            : "border-line-strong text-ink-2 hover:bg-hover",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-3 w-3 accent-[var(--accent)]"
+                          checked={active}
+                          onChange={() => toggleTag(tag.normalizedName)}
+                        />
+                        {tag.name}
+                        <span className="tnum text-ink-3">
+                          {counts ? (counts.tag[tag.id] ?? 0) : tag.usageCount}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </fieldset>
+          </div>
+        ) : null}
+      </div>
+
+      <label
+        className={cn(
+          "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-xs",
+          "transition-colors duration-[120ms] ease-deck",
+          view.unorganized
+            ? "border-accent/50 bg-accent-soft text-ink"
+            : "border-line-strong text-ink-2 hover:bg-hover",
+        )}
+      >
+        <input
+          type="checkbox"
+          className="h-3 w-3 accent-[var(--accent)]"
+          checked={view.unorganized}
+          onChange={(event) => onChange({ unorganized: event.target.checked })}
+        />
+        Unorganized
+        {counts ? <span className="tnum text-ink-3">({counts.unorganized})</span> : null}
       </label>
 
-      <label className="flex flex-col gap-1 text-xs text-slate-500">
-        Domain
-        <select
-          className={`${controlClass} max-w-40`}
-          value={view.domain ?? ""}
-          onChange={(event) => onChange({ domain: event.target.value || undefined })}
-        >
-          <option value="">Any domain</option>
-          {domains.map((domain) => (
-            <option key={domain} value={domain}>
-              {domain}
-              {counts ? ` (${counts.domain[domain] ?? 0})` : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <button
+        type="button"
+        className="text-xs text-ink-3 underline decoration-line-strong underline-offset-2 transition-colors duration-[120ms] hover:text-ink disabled:pointer-events-none disabled:no-underline disabled:opacity-45"
+        disabled={activeCount === 0}
+        onClick={onClear}
+      >
+        Clear filters
+      </button>
 
-      <label className="flex flex-col gap-1 text-xs text-slate-500">
-        Collection
-        <select
-          className={`${controlClass} max-w-44`}
-          value={view.collection ?? ""}
-          onChange={(event) => onChange({ collection: event.target.value || undefined })}
-        >
-          <option value="">Any collection</option>
-          {collectionOptions(collections).map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="flex flex-col gap-1 text-xs text-slate-500">
+      <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-ink-3">
         Sort
         <select
-          className={controlClass}
+          aria-label="Sort"
+          className={cn(selectClass, "w-auto")}
           value={view.sort}
           onChange={(event) => onChange({ sort: event.target.value as ViewState["sort"] })}
         >
@@ -189,54 +343,50 @@ export function SearchFilters({
         </select>
       </label>
 
-      <label className="flex items-center gap-2 py-1.5 text-sm">
-        <input
-          type="checkbox"
-          checked={view.unorganized}
-          onChange={(event) => onChange({ unorganized: event.target.checked })}
-        />
-        Unorganized
-        {counts ? (
-          <span className="text-xs text-slate-500 dark:text-slate-400">({counts.unorganized})</span>
-        ) : null}
-      </label>
+      {trailing}
 
-      <details className="basis-full">
-        <summary className="cursor-pointer text-xs text-slate-500">
-          Tags{view.tags.length > 0 ? ` (${view.tags.length} selected)` : ""}
-        </summary>
-        <fieldset className="mt-2 flex max-h-40 flex-wrap gap-x-4 gap-y-1 overflow-y-auto">
-          <legend className="sr-only">Filter by tags (any of the selected tags)</legend>
-          {tags.length === 0 ? (
-            <p className="text-xs text-slate-500">No tags yet.</p>
-          ) : (
-            tags.map((tag) => (
-              <label key={tag.id} className="flex items-center gap-1.5 text-sm">
-                <input
-                  type="checkbox"
-                  checked={view.tags.includes(tag.normalizedName)}
-                  onChange={() => toggleTag(tag.normalizedName)}
-                />
-                {tag.name}
-                {counts ? (
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    ({counts.tag[tag.id] ?? 0})
-                  </span>
-                ) : null}
-              </label>
-            ))
-          )}
-        </fieldset>
-      </details>
-
-      <button
-        type="button"
-        className="rounded-md border px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:border-slate-700"
-        disabled={!hasFilters}
-        onClick={onClear}
-      >
-        Clear filters
-      </button>
+      {activeCount > 0 ? (
+        <div className="flex w-full flex-wrap items-center gap-1.5">
+          {view.type ? (
+            <Chip label="Type" value={view.type} onRemove={() => onChange({ type: undefined })} />
+          ) : null}
+          {view.source ? (
+            <Chip
+              label="Source"
+              value={view.source}
+              onRemove={() => onChange({ source: undefined })}
+            />
+          ) : null}
+          {view.date ? (
+            <Chip label="Date" value={view.date} onRemove={() => onChange({ date: undefined })} />
+          ) : null}
+          {view.domain ? (
+            <Chip
+              label="Domain"
+              value={view.domain}
+              onRemove={() => onChange({ domain: undefined })}
+            />
+          ) : null}
+          {view.collection ? (
+            <Chip
+              label="Collection"
+              value={collectionName ?? view.collection}
+              onRemove={() => onChange({ collection: undefined })}
+            />
+          ) : null}
+          {view.tags.map((name) => (
+            <Chip
+              key={name}
+              label="Tag"
+              value={name}
+              onRemove={() => onChange({ tags: view.tags.filter((tag) => tag !== name) })}
+            />
+          ))}
+          {view.unorganized ? (
+            <Chip label="Unorganized" onRemove={() => onChange({ unorganized: false })} />
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }
