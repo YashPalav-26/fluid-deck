@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Search, X } from "lucide-react";
+import { Kbd } from "../../components/ui/Kbd.tsx";
 
 const DEBOUNCE_MS = 150;
 
@@ -71,14 +72,14 @@ export function SearchInput({
   );
 
   return (
-    <div role="search" className="min-w-0 flex-1 md:max-w-md">
+    <div role="search" className="min-w-0">
       <label htmlFor="shell-search" className="sr-only">
         Search resources
       </label>
       <div className="relative">
         <Search
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-ink-3"
         />
         <input
           id="shell-search"
@@ -107,21 +108,28 @@ export function SearchInput({
               emitNow(draft);
             }
           }}
-          className="w-full rounded-md border py-1.5 pr-8 pl-8 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:bg-slate-100 dark:bg-slate-900 dark:disabled:bg-slate-800"
+          className="h-9 w-full rounded-control border border-line-strong bg-surface pr-16 pl-8 text-sm text-ink placeholder:text-ink-3 transition-colors duration-[120ms] ease-deck focus-visible:border-accent disabled:cursor-not-allowed disabled:bg-raised disabled:text-ink-3 max-sm:h-11"
         />
+        {draft === "" && !disabled ? (
+          <span className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 items-center gap-1 sm:flex">
+            <Kbd>/</Kbd>
+          </span>
+        ) : null}
         {draft !== "" && !disabled ? (
           <button
             type="button"
             aria-label="Clear search"
-            className="absolute top-1/2 right-1 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:text-slate-100"
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-ink-3 transition-colors duration-[120ms] hover:text-ink"
             onClick={() => emitNow("")}
           >
             <X aria-hidden="true" className="h-3.5 w-3.5" />
           </button>
         ) : null}
       </div>
+      {/* Described, not printed: the header is a fixed 52px and the hint would
+          push it taller than the rest of the chrome. */}
       {disabled && disabledHint ? (
-        <p id="shell-search-hint" className="mt-1 text-xs text-slate-500">
+        <p id="shell-search-hint" className="sr-only">
           {disabledHint}
         </p>
       ) : null}
