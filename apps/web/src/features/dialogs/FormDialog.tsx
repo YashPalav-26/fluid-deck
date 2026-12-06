@@ -6,6 +6,8 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { DialogShell } from "./DialogShell.tsx";
+import { Input } from "../../components/ui/Input.tsx";
+import { Button } from "../../components/ui/Button.tsx";
 
 interface FormDialogProps {
   open: boolean;
@@ -43,38 +45,29 @@ export function FormDialog({
     <DialogShell open={open} onOpenChange={onOpenChange} title={title} description={description}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <label className="block">
-          <span className="text-sm font-medium">{inputLabel}</span>
-          <input
+          <span className="text-xs font-medium text-ink-3">{inputLabel}</span>
+          <Input
             type="text"
             value={value}
             onChange={(event) => setValue(event.target.value)}
             required
             autoFocus
-            className="mt-1 w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="mt-1"
           />
         </label>
         {error ? (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}
         {children}
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            className="rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-          >
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={isPending}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
-            disabled={isPending}
-          >
+          </Button>
+          <Button type="submit" variant="primary" disabled={isPending}>
             Save
-          </button>
+          </Button>
         </div>
       </form>
     </DialogShell>
