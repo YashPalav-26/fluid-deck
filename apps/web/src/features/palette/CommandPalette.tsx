@@ -1,8 +1,11 @@
 /**
- * UI-005 / K1 — command palette. `cmdk` filters its item list (it is not
- * a search index; keyword retrieval is M7 / SEARCH-002). Every action
- * mutates Dexie and then invalidates TanStack queries post-commit,
- * or navigates by setting URL view state.
+ * UI-005 / K1 — command palette. `cmdk` filters its item list (it is not a
+ * search index; keyword retrieval is M7 / SEARCH-002). Every action mutates
+ * Dexie and then invalidates TanStack queries post-commit, or navigates by
+ * setting URL view state.
+ *
+ * Styling only: `cmdk` keeps its own keyboard model (roving selection, type to
+ * filter), which is the reason not to rebuild this on a menu primitive.
  */
 import { Command } from "cmdk";
 import { useCollectionItems, useTagItems } from "./palette-items.ts";
@@ -25,6 +28,16 @@ interface CommandPaletteProps {
   actions: PaletteActions;
 }
 
+const itemClass =
+  "flex cursor-pointer items-center rounded-control px-2 py-1.5 text-sm text-ink " +
+  "data-[selected=true]:bg-raised data-[selected=true]:text-ink";
+
+const groupClass =
+  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 " +
+  "[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium " +
+  "[&_[cmdk-group-heading]]:tracking-[0.08em] [&_[cmdk-group-heading]]:text-ink-3 " +
+  "[&_[cmdk-group-heading]]:uppercase";
+
 export function CommandPalette({ open, onOpenChange, actions }: CommandPaletteProps) {
   const collections = useCollectionItems();
   const tags = useTagItems();
@@ -39,53 +52,74 @@ export function CommandPalette({ open, onOpenChange, actions }: CommandPalettePr
       open={open}
       onOpenChange={onOpenChange}
       label="Command palette"
-      className="fixed top-[20%] left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 overflow-hidden rounded-lg border bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+      className="fixed top-[20%] left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 overflow-hidden rounded-dialog border border-line bg-surface shadow-dialog"
     >
       <Command.Input
         autoFocus
         placeholder="Type a command or navigate…"
-        className="w-full border-b px-4 py-3 text-sm outline-none dark:border-slate-700"
+        className="w-full border-b border-line bg-transparent px-4 py-3 text-sm text-ink outline-none placeholder:text-ink-3"
         aria-label="Command palette"
       />
-      <Command.List className="max-h-64 overflow-auto py-2" aria-label="Commands">
-        <Command.Empty className="px-4 py-3 text-sm text-slate-500">
+      <Command.List className="max-h-72 overflow-auto p-2" aria-label="Commands">
+        <Command.Empty className="px-2 py-3 text-sm text-ink-3">
           No matching commands.
         </Command.Empty>
 
-        <Command.Group heading="Navigate">
-          <Command.Item value="Go to all resources" onSelect={run(actions.goAll)}>
+        <Command.Group heading="Navigate" className={groupClass}>
+          <Command.Item
+            value="Go to all resources"
+            onSelect={run(actions.goAll)}
+            className={itemClass}
+          >
             Go to all resources
           </Command.Item>
-          <Command.Item value="Go to trash" onSelect={run(actions.goTrash)}>
+          <Command.Item value="Go to trash" onSelect={run(actions.goTrash)} className={itemClass}>
             Go to trash
           </Command.Item>
-          <Command.Item value="Open capture inbox" onSelect={run(actions.goInbox)}>
+          <Command.Item
+            value="Open capture inbox"
+            onSelect={run(actions.goInbox)}
+            className={itemClass}
+          >
             Open capture inbox
           </Command.Item>
-          <Command.Item value="Open settings" onSelect={run(actions.goSettings)}>
+          <Command.Item
+            value="Open settings"
+            onSelect={run(actions.goSettings)}
+            className={itemClass}
+          >
             Open settings
           </Command.Item>
         </Command.Group>
 
-        <Command.Group heading="Create">
-          <Command.Item value="New collection" onSelect={run(actions.newCollection)}>
+        <Command.Group heading="Create" className={groupClass}>
+          <Command.Item
+            value="New collection"
+            onSelect={run(actions.newCollection)}
+            className={itemClass}
+          >
             New collection
           </Command.Item>
-          <Command.Item value="New tag" onSelect={run(actions.newTag)}>
+          <Command.Item value="New tag" onSelect={run(actions.newTag)} className={itemClass}>
             New tag
           </Command.Item>
-          <Command.Item value="Toggle theme" onSelect={run(actions.toggleTheme)}>
+          <Command.Item
+            value="Toggle theme"
+            onSelect={run(actions.toggleTheme)}
+            className={itemClass}
+          >
             Toggle theme
           </Command.Item>
         </Command.Group>
 
         {collections.length > 0 ? (
-          <Command.Group heading="Collections">
+          <Command.Group heading="Collections" className={groupClass}>
             {collections.map((collection) => (
               <Command.Item
                 key={collection.id}
                 value={`collection ${collection.name}`}
                 onSelect={run(() => actions.selectCollection(collection.id))}
+                className={itemClass}
               >
                 {collection.name}
               </Command.Item>
@@ -94,12 +128,13 @@ export function CommandPalette({ open, onOpenChange, actions }: CommandPalettePr
         ) : null}
 
         {tags.length > 0 ? (
-          <Command.Group heading="Tags">
+          <Command.Group heading="Tags" className={groupClass}>
             {tags.map((tag) => (
               <Command.Item
                 key={tag.id}
                 value={`tag ${tag.name}`}
                 onSelect={run(() => actions.selectTag(tag.normalizedName))}
+                className={itemClass}
               >
                 {tag.name}
               </Command.Item>
