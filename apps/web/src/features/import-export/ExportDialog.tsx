@@ -19,6 +19,7 @@ import type { ExportFile, ExportScope } from "../../export/source.ts";
 import { downloadExport } from "../../export/source.ts";
 import { listCollections } from "../../repositories/collections.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
+import { Button } from "../../components/ui/Button.tsx";
 
 type ScopeKind = "all" | "filter" | "selected" | "collection";
 type Format = "json" | "html" | "markdown" | "csv";
@@ -296,22 +297,20 @@ export function ExportDialog({
         </div>
 
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            className="inline-flex h-9 items-center rounded-control border border-line-strong bg-surface px-3 text-sm text-ink transition-colors duration-[120ms] ease-deck hover:bg-hover disabled:opacity-45"
+          <Button
+            variant="secondary"
             onClick={() => handleOpenChange(false)}
             disabled={run.isPending}
           >
             Cancel
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-9 items-center rounded-control bg-accent px-3 text-sm font-medium text-canvas transition-colors duration-[120ms] ease-deck hover:bg-accent-hover disabled:opacity-45"
+          </Button>
+          <Button
+            variant="primary"
             onClick={() => run.mutate()}
             disabled={run.isPending || scopeBlocked}
           >
             {run.isPending ? "Exporting." : "Export file"}
-          </button>
+          </Button>
         </div>
       </div>
     </DialogShell>
