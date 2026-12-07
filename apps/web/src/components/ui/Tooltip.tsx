@@ -16,7 +16,7 @@ export function Tooltip({ label, children }: { label: string; children: ReactNod
         <TooltipPrimitive.Content
           side="right"
           sideOffset={8}
-          className="z-50 rounded-control border border-line bg-raised px-2 py-1 text-xs text-ink shadow-popover"
+          className="deck-pop z-50 rounded-control border border-line bg-raised px-2 py-1 text-xs text-ink shadow-popover"
         >
           {label}
         </TooltipPrimitive.Content>
