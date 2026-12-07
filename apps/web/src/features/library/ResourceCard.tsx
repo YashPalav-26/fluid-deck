@@ -8,17 +8,39 @@
  * EXT-003: the media slot always exists (16:10), so a missing, unsafe, or
  * failed thumbnail swaps to the deterministic cover instead of collapsing the
  * card or showing a broken-image glyph.
+ *
+ * Phase 2: the card tilts and lights up under the pointer. Both are driven by
+ * `useMotionValue` + `useSpring`, so a pointer move writes a transform and a
+ * background gradient — it never sets React state and never re-renders the
+ * grid. Tilt is capped at ±4deg so a card cannot read as broken, and the
+ * spotlight is a low-alpha Verdigris wash inside the 5% accent budget.
  */
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { Trash2, Undo2 } from "lucide-react";
+import {
+  useMotionTemplate,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "motion/react";
+import * as m from "motion/react-m";
 import type { Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
+import { cascadeItem, quickActionVariants, SPRING_CONTROL } from "../../motion/presets.ts";
 import { coverStyle, monogramFor, safeImageUrl } from "./cover.ts";
+
+/** Half the total tilt: -4deg … +4deg. */
+const TILT_RANGE = 4;
 
 interface ResourceCardProps {
   resource: Resource;
+  /** Position in the window; feeds the cascade delay. */
+  index?: number;
   trashed?: boolean;
   selected?: boolean;
   /** True while any card is selected: checkboxes stay put, nothing flickers. */
@@ -40,6 +62,7 @@ function formatDay(createdAt: number): string {
 
 export const ResourceCard = memo(function ResourceCard({
   resource,
+  index = 0,
   trashed = false,
   selected = false,
   selectionActive = false,
@@ -53,10 +76,56 @@ export const ResourceCard = memo(function ResourceCard({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = thumbnailUrl !== undefined && failedUrl !== thumbnailUrl;
 
+  const reducedMotion = useReducedMotion();
+  // Raw pointer position (0–1) and the springs that soften it. The spotlight
+  // reads the raw value so it tracks the cursor exactly; only the tilt lags.
+  const pointerX = useMotionValue(0.5);
+  const pointerY = useMotionValue(0.5);
+  const rotateX = useSpring(0, SPRING_CONTROL);
+  const rotateY = useSpring(0, SPRING_CONTROL);
+  const spotlightX = useTransform(pointerX, (value) => `${value * 100}%`);
+  const spotlightY = useTransform(pointerY, (value) => `${value * 100}%`);
+  const spotlight = useMotionTemplate`radial-gradient(220px circle at ${spotlightX} ${spotlightY}, oklch(0.8 0.11 172 / 16%), transparent 68%)`;
+  // React's CSS types take a string, not a motion value, so the gradient is
+  // written straight to the node. It still never touches React state.
+  const spotlightRef = useRef<HTMLSpanElement>(null);
+  const paintSpotlight = (value: string) => {
+    spotlightRef.current?.style.setProperty("background-image", value);
+  };
+  useMotionValueEvent(spotlight, "change", paintSpotlight);
+  useEffect(() => paintSpotlight(spotlight.get()), [spotlight]);
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    if (reducedMotion || event.pointerType === "touch") return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    pointerX.set(x);
+    pointerY.set(y);
+    rotateY.set((x - 0.5) * TILT_RANGE * 2);
+    rotateX.set((0.5 - y) * TILT_RANGE * 2);
+  };
+
+  const handlePointerLeave = () => {
+    pointerX.set(0.5);
+    pointerY.set(0.5);
+    rotateX.set(0);
+    rotateY.set(0);
+  };
+
   return (
-    <article
+    <m.article
       data-testid="resource-card"
       data-selected={selected ? "" : undefined}
+      variants={cascadeItem}
+      custom={index}
+      layout="position"
+      whileHover="hover"
+      initial="rest"
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      style={{ rotateX, rotateY, transformPerspective: 900 }}
       className={cn(
         "group relative flex flex-col overflow-hidden rounded-card border bg-surface",
         "transition-colors duration-[120ms] ease-deck hover:border-line-strong",
@@ -75,7 +144,7 @@ export const ResourceCard = memo(function ResourceCard({
             alt=""
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="h-full w-full object-cover transition-transform duration-[120ms] ease-deck group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition-transform duration-[180ms] ease-deck group-hover:scale-[1.05]"
             onError={() => setFailedUrl(thumbnailUrl)}
           />
         ) : (
@@ -90,6 +159,12 @@ export const ResourceCard = memo(function ResourceCard({
             </span>
           </div>
         )}
+
+        <span
+          ref={spotlightRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-[180ms] ease-deck group-hover:opacity-100"
+        />
 
         {onSelectChange ? (
           <label
@@ -110,7 +185,8 @@ export const ResourceCard = memo(function ResourceCard({
           </label>
         ) : null}
 
-        <div
+        <m.div
+          variants={quickActionVariants}
           className={cn(
             "absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded-control",
             "bg-surface/95 px-0.5 shadow-popover transition-opacity duration-[120ms] ease-deck",
@@ -134,7 +210,7 @@ export const ResourceCard = memo(function ResourceCard({
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             </IconButton>
           ) : null}
-        </div>
+        </m.div>
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 p-3">
@@ -180,6 +256,6 @@ export const ResourceCard = memo(function ResourceCard({
 
         <p className="tnum mt-auto text-xs text-ink-3">{formatDay(resource.createdAt)}</p>
       </div>
-    </article>
+    </m.article>
   );
 });
