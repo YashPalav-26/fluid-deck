@@ -5,12 +5,21 @@
  * 50-item window that grows on scroll, so DOM size stays bounded without a
  * virtualization library. Skeletons reuse the card's geometry so the page does
  * not jump when data arrives.
+ *
+ * Phase 2: the window cascades in (25ms between neighbours, delay stops after
+ * the twelfth item) and every card slides to its new slot when the filter set
+ * changes. There is deliberately no `AnimatePresence` here: an exit animation
+ * on `resource-card` would keep removed nodes in the DOM and make
+ * `toHaveCount` assertions racy.
  */
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
+import { LayoutGroup } from "motion/react";
+import * as m from "motion/react-m";
 import type { Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { GRID_WINDOW_SIZE, nextWindowSize, windowedResources } from "../../services/library.ts";
+import { cascadeContainer } from "../../motion/presets.ts";
 import { Button } from "../../components/ui/Button.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
@@ -154,45 +163,57 @@ export function ResourceGrid({
   const visible = windowedResources(resources, visibleCount);
   const selectionActive = (selectedIds?.size ?? 0) > 0;
 
+  // `key={viewMode}` remounts the list on a view switch, so grid and list both
+  // play their cascade instead of morphing twenty cards into twenty rows.
+  const cascade = { variants: cascadeContainer, initial: "hidden", animate: "show" } as const;
+
   return (
     <div>
       <p data-testid="grid-count" className="mb-3 text-xs text-ink-3">
         Showing {visible.length} of {totalCount} resources
       </p>
 
-      {viewMode === "grid" ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-          {visible.map((resource) => (
-            <ResourceCard
-              key={resource.id}
-              resource={resource}
-              trashed={trashed}
-              selected={selectedIds?.has(resource.id) ?? false}
-              selectionActive={selectionActive}
-              onSelectChange={onSelectChange}
-              onTrash={onTrash}
-              onRestore={onRestore}
-              onOpen={onOpen}
-            />
-          ))}
-        </div>
-      ) : (
-        <ul className="-mx-2 space-y-0.5">
-          {visible.map((resource) => (
-            <ResourceRow
-              key={resource.id}
-              resource={resource}
-              trashed={trashed}
-              selected={selectedIds?.has(resource.id) ?? false}
-              selectionActive={selectionActive}
-              onSelectChange={onSelectChange}
-              onTrash={onTrash}
-              onRestore={onRestore}
-              onOpen={onOpen}
-            />
-          ))}
-        </ul>
-      )}
+      <LayoutGroup>
+        {viewMode === "grid" ? (
+          <m.div
+            key={viewMode}
+            {...cascade}
+            className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
+          >
+            {visible.map((resource, index) => (
+              <ResourceCard
+                key={resource.id}
+                resource={resource}
+                index={index}
+                trashed={trashed}
+                selected={selectedIds?.has(resource.id) ?? false}
+                selectionActive={selectionActive}
+                onSelectChange={onSelectChange}
+                onTrash={onTrash}
+                onRestore={onRestore}
+                onOpen={onOpen}
+              />
+            ))}
+          </m.div>
+        ) : (
+          <m.ul key={viewMode} {...cascade} className="-mx-2 space-y-0.5">
+            {visible.map((resource, index) => (
+              <ResourceRow
+                key={resource.id}
+                resource={resource}
+                index={index}
+                trashed={trashed}
+                selected={selectedIds?.has(resource.id) ?? false}
+                selectionActive={selectionActive}
+                onSelectChange={onSelectChange}
+                onTrash={onTrash}
+                onRestore={onRestore}
+                onOpen={onOpen}
+              />
+            ))}
+          </m.ul>
+        )}
+      </LayoutGroup>
 
       {visible.length < resources.length ? <div ref={sentinelRef} aria-hidden="true" /> : null}
       {totalCount > resources.length ? (
