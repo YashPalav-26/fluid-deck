@@ -24,7 +24,7 @@ export function PopoverContent({ children, align = "start", className }: Popover
         sideOffset={6}
         collisionPadding={12}
         className={cn(
-          "z-50 w-64 rounded-card border border-line bg-surface p-3 shadow-popover",
+          "deck-pop z-50 w-64 rounded-card border border-line bg-surface p-3 shadow-popover",
           "max-sm:w-[calc(100vw-2rem)]",
           className,
         )}
