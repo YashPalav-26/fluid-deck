@@ -8,6 +8,7 @@ import { ThemeProvider } from "./contexts/theme.tsx";
 import { ShellProvider } from "./contexts/shell.tsx";
 import { DialogProvider } from "./contexts/dialog.tsx";
 import { ToastProvider } from "./contexts/toast.tsx";
+import { MotionRoot } from "./motion/MotionRoot.tsx";
 import { db, openDatabase } from "./persistence/db.ts";
 import { checkIntegrity } from "./persistence/integrity.ts";
 import type { IntegrityReport } from "./persistence/integrity.ts";
@@ -28,20 +29,22 @@ function render(app: React.ReactNode) {
   createRoot(appRoot).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <ShellProvider>
-            <DialogProvider>
-              <ToastProvider>
-                {app}
-                <Toaster
-                  position="bottom-center"
-                  closeButton={false}
-                  toastOptions={{ className: "deck-toast" }}
-                />
-              </ToastProvider>
-            </DialogProvider>
-          </ShellProvider>
-        </ThemeProvider>
+        <MotionRoot>
+          <ThemeProvider>
+            <ShellProvider>
+              <DialogProvider>
+                <ToastProvider>
+                  {app}
+                  <Toaster
+                    position="bottom-center"
+                    closeButton={false}
+                    toastOptions={{ className: "deck-toast" }}
+                  />
+                </ToastProvider>
+              </DialogProvider>
+            </ShellProvider>
+          </ThemeProvider>
+        </MotionRoot>
       </QueryClientProvider>
     </StrictMode>,
   );
