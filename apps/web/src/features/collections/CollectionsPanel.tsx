@@ -93,7 +93,10 @@ function SortableNode({
           >
             <ChevronRight
               aria-hidden="true"
-              className={cn("h-3 w-3 transition-transform duration-[120ms]", open && "rotate-90")}
+              className={cn(
+                "h-3 w-3 transition-transform duration-[120ms] ease-deck",
+                open && "rotate-90",
+              )}
               strokeWidth={2}
             />
           </button>
@@ -168,22 +171,33 @@ function SortableNode({
         </PopoverRoot>
       </div>
 
-      {children.length > 0 && open ? (
-        <ul className="ml-4 border-l border-line pl-1">
-          {children.map((child) => (
-            <SortableNode
-              key={child.collection.id}
-              node={child}
-              activeId={activeId}
-              counts={counts}
-              openIds={openIds}
-              onToggleOpen={onToggleOpen}
-              onSelect={onSelect}
-              onRename={onRename}
-              onDelete={onDelete}
-            />
-          ))}
-        </ul>
+      {children.length > 0 ? (
+        <div
+          className="grid transition-[grid-template-rows,opacity] duration-[240ms] ease-deck motion-reduce:transition-none"
+          style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <ul
+              className="ml-4 border-l border-line pl-1"
+              inert={open ? undefined : true}
+              aria-hidden={open ? undefined : true}
+            >
+              {children.map((child) => (
+                <SortableNode
+                  key={child.collection.id}
+                  node={child}
+                  activeId={activeId}
+                  counts={counts}
+                  openIds={openIds}
+                  onToggleOpen={onToggleOpen}
+                  onSelect={onSelect}
+                  onRename={onRename}
+                  onDelete={onDelete}
+                />
+              ))}
+            </ul>
+          </div>
+        </div>
       ) : null}
     </li>
   );
