@@ -8,6 +8,7 @@
  */
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
+import { LayoutGroup } from "motion/react";
 import { cn } from "@fluid-deck/ui";
 import { useShell } from "../contexts/shell.tsx";
 import { Header } from "./Header.tsx";
@@ -46,18 +47,21 @@ export function AppShell({
             collapsed ? "w-14" : "w-62",
           )}
         >
-          {sidebar}
+          {/* One layout namespace per sidebar: the rail stays mounted behind the
+              drawer, so an unscoped `layoutId` would try to morph a hidden
+              marker into the drawer's. */}
+          <LayoutGroup id="nav-rail">{sidebar}</LayoutGroup>
         </aside>
 
         <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
           <DialogPrimitive.Portal>
-            <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/45 md:hidden" />
+            <DialogPrimitive.Overlay className="deck-overlay fixed inset-0 z-40 bg-black/45 md:hidden" />
             <DialogPrimitive.Content
               aria-describedby={undefined}
-              className="fixed inset-y-0 left-0 z-50 flex w-[288px] max-w-[85vw] flex-col border-r border-line bg-canvas shadow-dialog focus:outline-none md:hidden"
+              className="deck-drawer fixed inset-y-0 left-0 z-50 flex w-[288px] max-w-[85vw] flex-col border-r border-line bg-canvas shadow-dialog focus:outline-none md:hidden"
             >
               <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
-              {sidebar}
+              <LayoutGroup id="nav-drawer">{sidebar}</LayoutGroup>
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>
         </DialogPrimitive.Root>
@@ -71,7 +75,8 @@ export function AppShell({
           />
           <main
             className={cn(
-              "min-w-0 flex-1 px-4 py-5 md:px-6 md:py-6",
+              // 3D tilt and spring overshoot must never widen the page.
+              "min-w-0 flex-1 overflow-x-clip px-4 py-5 md:px-6 md:py-6",
               width === "wide" ? "mx-auto w-full max-w-[1440px]" : "mx-auto w-full max-w-[720px]",
             )}
           >
