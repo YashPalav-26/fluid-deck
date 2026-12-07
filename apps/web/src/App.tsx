@@ -366,45 +366,44 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
             }}
             onOpen={(id) => markOpened.mutate(id)}
           />
-          {selectionActive ? (
-            <SelectionBar
-              count={selectedIds.size}
-              collections={collections.data ?? []}
-              tags={tags.data ?? []}
-              onClear={() => setSelectedIds(new Set())}
-              onExport={() => {
-                setExportScope("selected");
-                setExportOpen(true);
-              }}
-              onTrash={() => void handleSelectionTrash()}
-              onMove={(collectionId) => {
-                const ids = [...selectedIds];
-                assignCollection.mutate(
-                  { ids, collectionId },
-                  {
-                    onSuccess: () =>
-                      pushToast(
-                        ids.length === 1 ? "Moved 1 resource" : `Moved ${ids.length} resources`,
-                      ),
-                    onError: () => pushToast("Could not move resources"),
-                  },
-                );
-              }}
-              onTag={(tagId) => {
-                const ids = [...selectedIds];
-                assignTag.mutate(
-                  { ids, tagId },
-                  {
-                    onSuccess: () =>
-                      pushToast(
-                        ids.length === 1 ? "Tagged 1 resource" : `Tagged ${ids.length} resources`,
-                      ),
-                    onError: () => pushToast("Could not tag resources"),
-                  },
-                );
-              }}
-            />
-          ) : null}
+          <SelectionBar
+            open={selectionActive}
+            count={selectedIds.size}
+            collections={collections.data ?? []}
+            tags={tags.data ?? []}
+            onClear={() => setSelectedIds(new Set())}
+            onExport={() => {
+              setExportScope("selected");
+              setExportOpen(true);
+            }}
+            onTrash={() => void handleSelectionTrash()}
+            onMove={(collectionId) => {
+              const ids = [...selectedIds];
+              assignCollection.mutate(
+                { ids, collectionId },
+                {
+                  onSuccess: () =>
+                    pushToast(
+                      ids.length === 1 ? "Moved 1 resource" : `Moved ${ids.length} resources`,
+                    ),
+                  onError: () => pushToast("Could not move resources"),
+                },
+              );
+            }}
+            onTag={(tagId) => {
+              const ids = [...selectedIds];
+              assignTag.mutate(
+                { ids, tagId },
+                {
+                  onSuccess: () =>
+                    pushToast(
+                      ids.length === 1 ? "Tagged 1 resource" : `Tagged ${ids.length} resources`,
+                    ),
+                  onError: () => pushToast("Could not tag resources"),
+                },
+              );
+            }}
+          />
         </div>
       )}
     </AppShell>
