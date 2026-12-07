@@ -44,7 +44,7 @@ export function DialogShell({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]" />
+        <DialogPrimitive.Overlay className="deck-overlay fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]" />
         <DialogPrimitive.Content
           aria-label={title}
           onCloseAutoFocus={(event) => {
@@ -55,6 +55,7 @@ export function DialogShell({
             }
           }}
           className={[
+            "deck-dialog",
             "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
             "overflow-auto rounded-dialog border border-line bg-surface p-6 shadow-dialog focus:outline-none",
             "max-w-lg",
