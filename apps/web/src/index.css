@@ -54,6 +54,9 @@
   --shadow-dialog: var(--shadow-modal);
 
   --ease-deck: var(--ease-curve);
+  --duration-fast: var(--dur-fast);
+  --duration-base: var(--dur-base);
+  --duration-slow: var(--dur-slow);
 
   /*
    * Compatibility ramp. `ImportDialog.tsx` still carries pre-redesign utility
@@ -82,4 +85,214 @@
   --color-red-400: oklch(0.72 0.13 25);
   --color-red-600: oklch(0.55 0.17 25);
   --color-red-700: oklch(0.48 0.16 25);
+}
+
+/*
+ * Shared enter/exit motion for the Radix surfaces.
+ *
+ * Radix only waits for an exit before unmounting when the animation sits on the
+ * element it removes, so the class belongs on the Overlay/Content itself and the
+ * keyframes are keyed off `data-state` rather than a utility class.
+ *
+ * Only opacity and scale/translate move: nothing bounces, nothing springs, and
+ * every duration comes from the three tokens in tokens.css.
+ */
+@keyframes deck-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes deck-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes deck-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes deck-pop-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+/* Popovers only: the longhand `translate` keeps Radix's own transform intact. */
+@keyframes deck-pop-up-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes deck-pop-up-out {
+  from {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 6px;
+  }
+}
+
+/* The empty-state deck drifts a couple of pixels so the art never looks frozen. */
+@keyframes deck-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes deck-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes deck-sheet-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes deck-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes deck-drawer-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.deck-overlay[data-state="open"] {
+  animation: deck-fade-in var(--dur-base) var(--ease-curve);
+}
+
+.deck-overlay[data-state="closed"] {
+  animation: deck-fade-out var(--dur-fast) var(--ease-curve);
+}
+
+.deck-pop[data-state="open"] {
+  animation: deck-pop-up-in var(--dur-base) var(--ease-curve);
+}
+
+.deck-pop[data-state="closed"] {
+  animation: deck-pop-up-out var(--dur-fast) var(--ease-curve);
+}
+
+.deck-dialog[data-state="open"] {
+  animation: deck-pop-in var(--dur-base) var(--ease-curve);
+}
+
+.deck-dialog[data-state="closed"] {
+  animation: deck-pop-out var(--dur-fast) var(--ease-curve);
+}
+
+.deck-drawer[data-state="open"] {
+  animation: deck-drawer-in var(--dur-slow) var(--ease-curve);
+}
+
+.deck-drawer[data-state="closed"] {
+  animation: deck-drawer-out var(--dur-base) var(--ease-curve);
+}
+
+/* The bottom sheet slides instead of scaling: same dialog, different geometry. */
+@media (max-width: 767px) {
+  .deck-dialog[data-state="open"] {
+    animation: deck-sheet-in var(--dur-slow) var(--ease-curve);
+  }
+
+  .deck-dialog[data-state="closed"] {
+    animation: deck-sheet-out var(--dur-base) var(--ease-curve);
+  }
+}
+
+/* cmdk renders its own Radix dialog and does not expose the class props. */
+[cmdk-overlay][data-state="open"],
+[cmdk-dialog][data-state="open"] {
+  animation: deck-fade-in var(--dur-base) var(--ease-curve);
+}
+
+[cmdk-overlay][data-state="closed"],
+[cmdk-dialog][data-state="closed"] {
+  animation: deck-fade-out var(--dur-fast) var(--ease-curve);
+}
+
+/*
+ * cmdk keeps the dialog content in a static wrapper, so the scale runs on the
+ * command surface inside it while the wrapper owns the exit lifetime.
+ */
+[cmdk-dialog][data-state="open"] .deck-palette {
+  animation: deck-pop-in var(--dur-base) var(--ease-curve);
+}
+
+[cmdk-dialog][data-state="closed"] .deck-palette {
+  animation: deck-pop-out var(--dur-fast) var(--ease-curve);
+}
+
+/*
+ * The OS preference wins over every deck animation, including the ones Radix
+ * plays on exit: nothing above is allowed to move, fade or scale.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .deck-overlay,
+  .deck-pop,
+  .deck-dialog,
+  .deck-drawer,
+  .deck-palette,
+  [cmdk-overlay],
+  [cmdk-dialog] {
+    animation: none !important;
+  }
 }
