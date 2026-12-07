@@ -3,9 +3,16 @@
  * marker at the leading edge; nothing else in the row is coloured.
  * Collapsed, the row becomes an icon and gains a tooltip: the label is never
  * simply dropped.
+ *
+ * The marker is a shared element (`layoutId`): navigating slides it from the
+ * old row to the new one instead of blinking out and in. Each Sidebar instance
+ * is wrapped in its own `LayoutGroup` by `AppShell`, so the docked rail and the
+ * mobile drawer never animate into each other.
  */
 import type { LucideIcon } from "lucide-react";
+import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
+import { SPRING_CONTROL } from "../motion/presets.ts";
 import { Tooltip } from "./ui/Tooltip.tsx";
 
 interface NavItemProps {
@@ -40,8 +47,10 @@ export function NavItem({
       )}
     >
       {active ? (
-        <span
+        <m.span
           aria-hidden="true"
+          layoutId="nav-active-marker"
+          transition={SPRING_CONTROL}
           className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-accent"
         />
       ) : null}
