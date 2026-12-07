@@ -2,17 +2,25 @@
  * List row — the same resource as `ResourceCard`, 52px tall. Columns line up
  * across rows (thumb, title, domain, type, actions) so the list scans vertically
  * instead of reading as stacked cards.
+ *
+ * Phase 2: rows join the same cascade as the grid (one variant, one delay rule)
+ * and carry `layout="position"` so filtering slides the survivors instead of
+ * redrawing the list from the top.
  */
 import { memo } from "react";
 import { Trash2, Undo2 } from "lucide-react";
+import * as m from "motion/react-m";
 import type { Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
+import { cascadeItem } from "../../motion/presets.ts";
 import { safeImageUrl } from "./cover.ts";
 
 interface ResourceRowProps {
   resource: Resource;
+  /** Position in the window; feeds the cascade delay. */
+  index?: number;
   trashed?: boolean;
   selected?: boolean;
   selectionActive?: boolean;
@@ -24,6 +32,7 @@ interface ResourceRowProps {
 
 export const ResourceRow = memo(function ResourceRow({
   resource,
+  index = 0,
   trashed = false,
   selected = false,
   selectionActive = false,
@@ -36,9 +45,12 @@ export const ResourceRow = memo(function ResourceRow({
   const faviconUrl = safeImageUrl(resource.faviconUrl);
 
   return (
-    <li
+    <m.li
       data-testid="resource-card"
       data-selected={selected ? "" : undefined}
+      variants={cascadeItem}
+      custom={index}
+      layout="position"
       className={cn(
         "group flex h-13 items-center gap-3 rounded-control px-2",
         "transition-colors duration-[120ms] ease-deck hover:bg-hover",
@@ -123,13 +135,13 @@ export const ResourceRow = memo(function ResourceRow({
           <IconButton
             aria-label={`Move ${resource.title} to trash`}
             tone="danger"
-            className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100"
+            className="opacity-0 transition-opacity duration-[120ms] ease-deck group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100"
             onClick={() => onTrash(resource.id)}
           >
             <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
           </IconButton>
         ) : null}
       </span>
-    </li>
+    </m.li>
   );
 });
