@@ -17,10 +17,25 @@ import type { ReactNode } from "react";
 import type { Collection, Tag, ViewState } from "@fluid-deck/core";
 import { RESOURCE_SOURCES, RESOURCE_TYPES, VIEW_SORT_OPTIONS } from "@fluid-deck/core";
 import { SlidersHorizontal } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
 import { collectionOptions } from "../collections/tree.ts";
 import type { FacetCounts } from "../../services/search.ts";
 import { Chip } from "../../components/ui/Chip.tsx";
+import { SPRING_CONTROL } from "../../motion/presets.ts";
+
+/**
+ * Chips are keyed by facet, so applying one pops it in while the rest reflow;
+ * removing one leaves the row in place (`popLayout`) instead of snapping.
+ */
+const CHIP_MOTION = {
+  layout: true,
+  initial: { opacity: 0, scale: 0.8 },
+  animate: { opacity: 1, scale: 1 },
+  exit: { opacity: 0, scale: 0.8 },
+  transition: SPRING_CONTROL,
+} as const;
 
 const SORT_LABELS: Record<(typeof VIEW_SORT_OPTIONS)[number], string> = {
   newest: "Newest first",
@@ -135,147 +150,155 @@ export function SearchFilters({
           ) : null}
         </button>
 
-        {open ? (
-          <div
-            id="search-filter-panel"
-            ref={panelRef}
-            className="absolute top-full left-0 z-40 mt-1.5 max-h-[70vh] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-card border border-line bg-surface p-3 shadow-popover"
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Type">
-                <select
-                  aria-label="Type"
-                  className={selectClass}
-                  value={view.type ?? ""}
-                  onChange={(event) =>
-                    onChange({ type: (event.target.value || undefined) as ViewState["type"] })
-                  }
-                >
-                  <option value="">Any type</option>
-                  {RESOURCE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                      {counts ? ` (${counts.type[type] ?? 0})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Source">
-                <select
-                  aria-label="Source"
-                  className={selectClass}
-                  value={view.source ?? ""}
-                  onChange={(event) =>
-                    onChange({ source: (event.target.value || undefined) as ViewState["source"] })
-                  }
-                >
-                  <option value="">Any source</option>
-                  {RESOURCE_SOURCES.map((source) => (
-                    <option key={source} value={source}>
-                      {source}
-                      {counts ? ` (${counts.source[source] ?? 0})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Date">
-                <select
-                  aria-label="Date"
-                  className={selectClass}
-                  value={customDate ? "custom" : (view.date ?? "")}
-                  onChange={(event) =>
-                    onChange({ date: (event.target.value || undefined) as ViewState["date"] })
-                  }
-                >
-                  <option value="">Any date</option>
-                  <option value="week">Past week</option>
-                  <option value="month">Past month</option>
-                  <option value="year">Past year</option>
-                  {customDate ? (
-                    <option value="custom" disabled>
-                      Custom range
-                    </option>
-                  ) : null}
-                </select>
-              </Field>
-
-              <Field label="Domain">
-                <select
-                  aria-label="Domain"
-                  className={selectClass}
-                  value={view.domain ?? ""}
-                  onChange={(event) => onChange({ domain: event.target.value || undefined })}
-                >
-                  <option value="">Any domain</option>
-                  {domains.map((domain) => (
-                    <option key={domain} value={domain}>
-                      {domain}
-                      {counts ? ` (${counts.domain[domain] ?? 0})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <div className="col-span-2">
-                <Field label="Collection">
+        <AnimatePresence>
+          {open ? (
+            <m.div
+              id="search-filter-panel"
+              ref={panelRef}
+              initial={{ opacity: 0, scale: 0.96, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={SPRING_CONTROL}
+              className="absolute top-full left-0 z-40 mt-1.5 max-h-[70vh] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-card border border-line bg-surface p-3 shadow-popover"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Type">
                   <select
-                    aria-label="Collection"
+                    aria-label="Type"
                     className={selectClass}
-                    value={view.collection ?? ""}
-                    onChange={(event) => onChange({ collection: event.target.value || undefined })}
+                    value={view.type ?? ""}
+                    onChange={(event) =>
+                      onChange({ type: (event.target.value || undefined) as ViewState["type"] })
+                    }
                   >
-                    <option value="">Any collection</option>
-                    {collectionOptions(collections).map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
+                    <option value="">Any type</option>
+                    {RESOURCE_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                        {counts ? ` (${counts.type[type] ?? 0})` : ""}
                       </option>
                     ))}
                   </select>
                 </Field>
-              </div>
-            </div>
 
-            <fieldset className="mt-4">
-              <legend className="mb-1.5 text-xs font-medium text-ink-3">
-                Tags{view.tags.length > 0 ? ` (${view.tags.length} selected)` : ""}
-              </legend>
-              <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-                {tags.length === 0 ? (
-                  <p className="text-xs text-ink-3">No tags yet.</p>
-                ) : (
-                  tags.map((tag) => {
-                    const active = view.tags.includes(tag.normalizedName);
-                    return (
-                      <label
-                        key={tag.id}
-                        className={cn(
-                          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-xs",
-                          "transition-colors duration-[120ms]",
-                          active
-                            ? "border-accent/50 bg-accent-soft text-ink"
-                            : "border-line-strong text-ink-2 hover:bg-hover",
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          className="h-3 w-3 accent-[var(--accent)]"
-                          checked={active}
-                          onChange={() => toggleTag(tag.normalizedName)}
-                        />
-                        {tag.name}
-                        <span className="tnum text-ink-3">
-                          {counts ? (counts.tag[tag.id] ?? 0) : tag.usageCount}
-                        </span>
-                      </label>
-                    );
-                  })
-                )}
+                <Field label="Source">
+                  <select
+                    aria-label="Source"
+                    className={selectClass}
+                    value={view.source ?? ""}
+                    onChange={(event) =>
+                      onChange({ source: (event.target.value || undefined) as ViewState["source"] })
+                    }
+                  >
+                    <option value="">Any source</option>
+                    {RESOURCE_SOURCES.map((source) => (
+                      <option key={source} value={source}>
+                        {source}
+                        {counts ? ` (${counts.source[source] ?? 0})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field label="Date">
+                  <select
+                    aria-label="Date"
+                    className={selectClass}
+                    value={customDate ? "custom" : (view.date ?? "")}
+                    onChange={(event) =>
+                      onChange({ date: (event.target.value || undefined) as ViewState["date"] })
+                    }
+                  >
+                    <option value="">Any date</option>
+                    <option value="week">Past week</option>
+                    <option value="month">Past month</option>
+                    <option value="year">Past year</option>
+                    {customDate ? (
+                      <option value="custom" disabled>
+                        Custom range
+                      </option>
+                    ) : null}
+                  </select>
+                </Field>
+
+                <Field label="Domain">
+                  <select
+                    aria-label="Domain"
+                    className={selectClass}
+                    value={view.domain ?? ""}
+                    onChange={(event) => onChange({ domain: event.target.value || undefined })}
+                  >
+                    <option value="">Any domain</option>
+                    {domains.map((domain) => (
+                      <option key={domain} value={domain}>
+                        {domain}
+                        {counts ? ` (${counts.domain[domain] ?? 0})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <div className="col-span-2">
+                  <Field label="Collection">
+                    <select
+                      aria-label="Collection"
+                      className={selectClass}
+                      value={view.collection ?? ""}
+                      onChange={(event) =>
+                        onChange({ collection: event.target.value || undefined })
+                      }
+                    >
+                      <option value="">Any collection</option>
+                      {collectionOptions(collections).map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
               </div>
-            </fieldset>
-          </div>
-        ) : null}
+
+              <fieldset className="mt-4">
+                <legend className="mb-1.5 text-xs font-medium text-ink-3">
+                  Tags{view.tags.length > 0 ? ` (${view.tags.length} selected)` : ""}
+                </legend>
+                <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                  {tags.length === 0 ? (
+                    <p className="text-xs text-ink-3">No tags yet.</p>
+                  ) : (
+                    tags.map((tag) => {
+                      const active = view.tags.includes(tag.normalizedName);
+                      return (
+                        <label
+                          key={tag.id}
+                          className={cn(
+                            "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-xs",
+                            "transition-colors duration-[120ms]",
+                            active
+                              ? "border-accent/50 bg-accent-soft text-ink"
+                              : "border-line-strong text-ink-2 hover:bg-hover",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-3 w-3 accent-[var(--accent)]"
+                            checked={active}
+                            onChange={() => toggleTag(tag.normalizedName)}
+                          />
+                          {tag.name}
+                          <span className="tnum text-ink-3">
+                            {counts ? (counts.tag[tag.id] ?? 0) : tag.usageCount}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </fieldset>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
       </div>
 
       <label
@@ -326,48 +349,80 @@ export function SearchFilters({
 
       {trailing}
 
-      {activeCount > 0 ? (
-        <div className="flex w-full flex-wrap items-center gap-1.5">
-          {view.type ? (
-            <Chip label="Type" value={view.type} onRemove={() => onChange({ type: undefined })} />
-          ) : null}
-          {view.source ? (
-            <Chip
-              label="Source"
-              value={view.source}
-              onRemove={() => onChange({ source: undefined })}
-            />
-          ) : null}
-          {view.date ? (
-            <Chip label="Date" value={view.date} onRemove={() => onChange({ date: undefined })} />
-          ) : null}
-          {view.domain ? (
-            <Chip
-              label="Domain"
-              value={view.domain}
-              onRemove={() => onChange({ domain: undefined })}
-            />
-          ) : null}
-          {view.collection ? (
-            <Chip
-              label="Collection"
-              value={collectionName ?? view.collection}
-              onRemove={() => onChange({ collection: undefined })}
-            />
-          ) : null}
-          {view.tags.map((name) => (
-            <Chip
-              key={name}
-              label="Tag"
-              value={name}
-              onRemove={() => onChange({ tags: view.tags.filter((tag) => tag !== name) })}
-            />
-          ))}
-          {view.unorganized ? (
-            <Chip label="Unorganized" onRemove={() => onChange({ unorganized: false })} />
-          ) : null}
-        </div>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {activeCount > 0 ? (
+          <m.div
+            key="chips"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={SPRING_CONTROL}
+            className="flex w-full flex-wrap items-center gap-1.5"
+          >
+            <AnimatePresence mode="popLayout" initial={false}>
+              {view.type ? (
+                <m.span key="type" className="inline-flex" {...CHIP_MOTION}>
+                  <Chip
+                    label="Type"
+                    value={view.type}
+                    onRemove={() => onChange({ type: undefined })}
+                  />
+                </m.span>
+              ) : null}
+              {view.source ? (
+                <m.span key="source" className="inline-flex" {...CHIP_MOTION}>
+                  <Chip
+                    label="Source"
+                    value={view.source}
+                    onRemove={() => onChange({ source: undefined })}
+                  />
+                </m.span>
+              ) : null}
+              {view.date ? (
+                <m.span key="date" className="inline-flex" {...CHIP_MOTION}>
+                  <Chip
+                    label="Date"
+                    value={view.date}
+                    onRemove={() => onChange({ date: undefined })}
+                  />
+                </m.span>
+              ) : null}
+              {view.domain ? (
+                <m.span key="domain" className="inline-flex" {...CHIP_MOTION}>
+                  <Chip
+                    label="Domain"
+                    value={view.domain}
+                    onRemove={() => onChange({ domain: undefined })}
+                  />
+                </m.span>
+              ) : null}
+              {view.collection ? (
+                <m.span key="collection" className="inline-flex" {...CHIP_MOTION}>
+                  <Chip
+                    label="Collection"
+                    value={collectionName ?? view.collection}
+                    onRemove={() => onChange({ collection: undefined })}
+                  />
+                </m.span>
+              ) : null}
+              {view.tags.map((name) => (
+                <m.span key={`tag-${name}`} className="inline-flex" {...CHIP_MOTION}>
+                  <Chip
+                    label="Tag"
+                    value={name}
+                    onRemove={() => onChange({ tags: view.tags.filter((tag) => tag !== name) })}
+                  />
+                </m.span>
+              ))}
+              {view.unorganized ? (
+                <m.span key="unorganized" className="inline-flex" {...CHIP_MOTION}>
+                  <Chip label="Unorganized" onRemove={() => onChange({ unorganized: false })} />
+                </m.span>
+              ) : null}
+            </AnimatePresence>
+          </m.div>
+        ) : null}
+      </AnimatePresence>
     </section>
   );
 }
