@@ -50,8 +50,15 @@
   --shadow-pop: 0 1px 2px oklch(0 0 0 / 6%), 0 8px 24px oklch(0 0 0 / 8%);
   --shadow-modal: 0 2px 6px oklch(0 0 0 / 6%), 0 24px 64px oklch(0 0 0 / 14%);
 
-  /* Motion — one easing curve, three durations. */
+  /*
+   * Motion — one easing curve, three durations.
+   * 120 = hover/press, 180 = popovers/dialogs/chips, 240 = layout (rail, drawer,
+   * tree disclosure). Nothing interactive runs longer than 250ms.
+   */
   --ease-curve: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 240ms;
 }
 
 .dark {
