@@ -3,16 +3,25 @@
  * `primary` is the single accent-filled action on a surface, `secondary`
  * is the default chrome button, `ghost` is chrome-free, `danger` is
  * destructive. Nothing here invents a colour outside the tokens.
+ *
+ * Phase 2: the press is a spring rather than a CSS `scale`, so releasing a
+ * button settles instead of snapping. Colour changes stay in CSS (120ms), and
+ * only the primary action lifts on hover — a page of secondary buttons that all
+ * float reads as noise.
  */
 import type { ButtonHTMLAttributes } from "react";
+import type { HTMLMotionProps } from "motion/react";
+import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
+import { SPRING_CONTROL } from "../../motion/presets.ts";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md";
 
 const BASE =
   "inline-flex items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap " +
-  "transition-colors duration-[120ms] ease-deck disabled:pointer-events-none disabled:opacity-45";
+  "transition-[color,background-color,border-color] duration-[120ms] ease-deck " +
+  "disabled:pointer-events-none disabled:opacity-45";
 
 const SIZES: Record<ButtonSize, string> = {
   sm: "h-8 px-2.5 text-2xs",
@@ -41,10 +50,15 @@ export function Button({
   ...props
 }: ButtonProps) {
   return (
-    <button
+    <m.button
       type={type}
+      whileTap={{ scale: 0.95 }}
+      whileHover={variant === "primary" ? { y: -1 } : undefined}
+      transition={SPRING_CONTROL}
       className={cn(BASE, SIZES[size], VARIANTS[variant], className)}
-      {...props}
+      // Motion's drag handlers have a different signature than React's; the
+      // rest of the button surface is identical.
+      {...(props as HTMLMotionProps<"button">)}
     />
   );
 }
