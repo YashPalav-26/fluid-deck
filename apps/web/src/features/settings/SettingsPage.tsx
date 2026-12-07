@@ -8,7 +8,10 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
 import { Moon, Sun } from "lucide-react";
+import { LayoutGroup } from "motion/react";
+import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
+import { SPRING_CONTROL } from "../../motion/presets.ts";
 import { db } from "../../persistence/db.ts";
 import { getPreference, setPreference } from "../../repositories/preferences.ts";
 import { listTrashedResources, purgeDeletedResources } from "../../repositories/resources.ts";
@@ -116,25 +119,35 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
             aria-label="Theme"
             className="inline-flex rounded-control border border-line-strong p-0.5"
           >
-            {[
-              { value: "light" as const, label: "Light", icon: Sun },
-              { value: "dark" as const, label: "Dark", icon: Moon },
-            ].map(({ value, label, icon: Icon }) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={theme === value}
-                onClick={() => mutatePrefs.mutate({ theme: value })}
-                className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm",
-                  "transition-colors duration-[120ms] ease-deck",
-                  theme === value ? "bg-raised font-medium text-ink" : "text-ink-3 hover:text-ink",
-                )}
-              >
-                <Icon aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {label}
-              </button>
-            ))}
+            <LayoutGroup id="theme">
+              {[
+                { value: "light" as const, label: "Light", icon: Sun },
+                { value: "dark" as const, label: "Dark", icon: Moon },
+              ].map(({ value, label, icon: Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={theme === value}
+                  onClick={() => mutatePrefs.mutate({ theme: value })}
+                  className={cn(
+                    "relative inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm",
+                    "transition-colors duration-[120ms] ease-deck",
+                    theme === value ? "font-medium text-ink" : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  {theme === value ? (
+                    <m.span
+                      aria-hidden="true"
+                      layoutId="theme-indicator"
+                      transition={SPRING_CONTROL}
+                      className="absolute inset-0 rounded-[4px] bg-raised"
+                    />
+                  ) : null}
+                  <Icon aria-hidden="true" className="relative h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span className="relative">{label}</span>
+                </button>
+              ))}
+            </LayoutGroup>
           </div>
         </Section>
 
