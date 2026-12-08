@@ -48,6 +48,8 @@ describe("shared protocol seam", () => {
       "capture.ack",
       "capture.nack",
       "capture.ready",
+      "library.removed",
+      "library.verify",
     ]);
     expect(PERMANENT_NACK_CODES).toEqual([
       "version",
