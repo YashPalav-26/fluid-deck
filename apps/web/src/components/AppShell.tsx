@@ -24,8 +24,12 @@ interface AppShellProps {
   onNewCollection?: () => void;
   /** UI-004: persistent header search. */
   headerSearch?: ReactNode;
-  /** `prose` caps the content column at 720px (settings, forms, inbox). */
-  width?: "wide" | "prose";
+  /**
+   * `prose` caps the content column at 720px and centres it (settings).
+   * `inbox` keeps a narrower column than the library but leaves it on the
+   * workspace's left axis instead of floating it 236px in.
+   */
+  width?: "wide" | "prose" | "inbox";
 }
 
 export function AppShell({
@@ -44,18 +48,23 @@ export function AppShell({
   return (
     <TooltipProvider delayDuration={400}>
       <div className="flex min-h-dvh bg-canvas text-ink">
-        <aside
+        <div
           className={cn(
-            "sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface md:block",
-            "transition-[width] duration-[240ms] ease-deck",
-            collapsed ? "w-14" : "w-62",
+            "sticky top-0 hidden h-dvh shrink-0 bg-surface md:grid",
+            "grid-rows-[minmax(0,1fr)]",
+            // Animating the track instead of the box: the rail's width is the
+            // grid column, so collapsing it no longer transitions `width`.
+            "transition-[grid-template-columns] duration-[240ms] ease-deck",
+            collapsed ? "grid-cols-[56px]" : "grid-cols-[248px]",
           )}
         >
           {/* One layout namespace per sidebar: the rail stays mounted behind the
               drawer, so an unscoped `layoutId` would try to morph a hidden
               marker into the drawer's. */}
-          <LayoutGroup id="nav-rail">{sidebar}</LayoutGroup>
-        </aside>
+          <aside className="h-full min-h-0 overflow-hidden border-r border-line">
+            <LayoutGroup id="nav-rail">{sidebar}</LayoutGroup>
+          </aside>
+        </div>
 
         <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
           <DialogPrimitive.Portal>
@@ -83,7 +92,11 @@ export function AppShell({
             className={cn(
               // 3D tilt and spring overshoot must never widen the page.
               "min-w-0 flex-1 overflow-x-clip px-4 py-5 md:px-6 md:py-6",
-              width === "wide" ? "mx-auto w-full max-w-[1440px]" : "mx-auto w-full max-w-[720px]",
+              width === "wide"
+                ? "mx-auto w-full max-w-[1440px]"
+                : width === "prose"
+                  ? "mx-auto w-full max-w-[720px]"
+                  : "w-full max-w-[960px]",
             )}
           >
             {children}
