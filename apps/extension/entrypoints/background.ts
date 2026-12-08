@@ -32,6 +32,7 @@ import type {
   SavedCaptureEntry,
 } from "@fluid-deck/extension-core";
 import { APP_URL_PATTERNS } from "../src/bridge-config.ts";
+import { capturePageThumbnail } from "../src/capture-screenshot.ts";
 
 /**
  * EXT-001 + EXT-004 — MV3 lifecycle and the production bridge transport.
@@ -200,8 +201,36 @@ export const SAVE_COMMAND = "save-current-tab";
  * `extractMetadata(url)` cannot parse here); the draft is the canonical shared
  * schema; `outbox.enqueue` is the accepted boundary.
  */
+/**
+ * EXT-008 thumbnail for a capture. `windowId` is needed by
+ * `captureVisibleTab`, which only captures the active tab of a given window. A
+ * throw anywhere (including the tab already gone) means "no thumbnail", never a
+ * failed save.
+ */
+async function captureThumbnailFor(target: {
+  url: string;
+  tabId?: number;
+}): Promise<string | undefined> {
+  if (target.tabId === undefined) return undefined;
+  try {
+    const tab = await browser.tabs.get(target.tabId);
+    return await capturePageThumbnail(
+      { tabId: target.tabId, windowId: tab.windowId },
+      {
+        captureVisibleTab: (windowId, options) =>
+          browser.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: options.quality }),
+        sendToTab: (tabId, message) => browser.tabs.sendMessage(tabId, message),
+      },
+    );
+  } catch (error) {
+    console.info("[Fluid Deck] thumbnail: capture skipped %o", error);
+    return undefined;
+  }
+}
+
 const captureService = createCaptureService({
   extract: extractForCapture,
+  captureThumbnail: captureThumbnailFor,
   enqueue: (entry) => outbox.enqueue(entry),
   queueDepth: () => outbox.queue().length,
 });
