@@ -17,6 +17,7 @@ import { IconButton } from "../../components/ui/IconButton.tsx";
 import { cascadeItem } from "../../motion/presets.ts";
 import { safeImageUrl } from "./cover.ts";
 import { Thumbnail } from "./Thumbnail.tsx";
+import { CollectionPopover } from "./CollectionPopover.tsx";
 
 interface ResourceRowProps {
   resource: Resource;
@@ -111,7 +112,8 @@ export const ResourceRow = memo(function ResourceRow({
       </span>
       <Badge className="hidden shrink-0 sm:inline-flex">{resource.type}</Badge>
 
-      <span className="flex w-16 shrink-0 justify-end">
+      <span className="flex w-24 shrink-0 justify-end gap-0.5">
+        {!trashed ? <CollectionPopover resourceId={resource.id} title={resource.title} /> : null}
         {trashed && onRestore ? (
           <IconButton
             aria-label={`Restore ${resource.title}`}
