@@ -60,7 +60,7 @@ interface SearchFiltersProps {
 }
 
 const selectClass =
-  "h-8 w-full rounded-control border border-line-strong bg-surface px-2 text-sm text-ink";
+  "h-8 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -322,7 +322,7 @@ export function SearchFilters({
 
       <button
         type="button"
-        className="text-xs text-ink-3 underline decoration-line-strong underline-offset-2 transition-colors duration-[120ms] hover:text-ink disabled:pointer-events-none disabled:no-underline disabled:opacity-45"
+        className="relative text-xs text-ink-3 underline decoration-line-strong underline-offset-2 transition-colors duration-[120ms] after:absolute after:inset-x-[-6px] after:inset-y-[-14px] after:content-[''] hover:text-ink disabled:pointer-events-none disabled:no-underline disabled:opacity-45"
         disabled={activeCount === 0}
         onClick={onClear}
       >
