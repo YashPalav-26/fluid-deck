@@ -12,6 +12,7 @@ import { getDatedResources, getLinkedResources } from "../../services/inbox.ts";
 import { useMarkOpened } from "../../hooks/queries.ts";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
+import { Thumbnail } from "../library/Thumbnail.tsx";
 
 type InboxTab = "dated" | "linked";
 
@@ -75,6 +76,13 @@ export function InboxPage() {
         <ul className="divide-y divide-line">
           {resources.map((resource) => (
             <li key={resource.id} className="group flex h-13 items-center gap-3">
+              {/* The capture is the proof of what was saved: show it first. */}
+              <Thumbnail
+                layout="compact"
+                thumbnail={resource.thumbnail}
+                thumbnailUrl={resource.thumbnailUrl}
+                domain={resource.domain}
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink">{resource.title}</p>
                 <p className="truncate font-mono text-xs text-ink-3">{resource.domain}</p>
