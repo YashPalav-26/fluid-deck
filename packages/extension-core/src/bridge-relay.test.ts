@@ -49,6 +49,19 @@ function ackEnvelope(id: string, nonce: string, overrides: Record<string, unknow
   };
 }
 
+function removedEnvelope(nonce: string, urls = ["https://example.com/a"]) {
+  return {
+    protocol: PROTOCOL,
+    protocolVersion: PROTOCOL_VERSION,
+    type: "library.removed",
+    messageId: crypto.randomUUID(),
+    captureId: crypto.randomUUID(),
+    senderRole: "webapp",
+    payload: { urls },
+    meta: { nonce },
+  };
+}
+
 function deliverEnvelope(id: string, overrides: Record<string, unknown> = {}) {
   return {
     protocol: PROTOCOL,
@@ -130,6 +143,25 @@ describe("bridge relay", () => {
     });
   });
 
+  it("forwards a library.verify request with the nonce injected", () => {
+    const { relay, posted } = setup("nonce-1");
+    expect(
+      relay.handleBackgroundMessage({
+        protocol: PROTOCOL,
+        protocolVersion: PROTOCOL_VERSION,
+        type: "library.verify",
+        messageId: crypto.randomUUID(),
+        captureId: crypto.randomUUID(),
+        senderRole: "extension",
+        payload: { urls: ["https://example.com/a"] },
+      }),
+    ).toBe(true);
+    expect(posted[0]).toMatchObject({
+      targetOrigin: ORIGIN,
+      message: { type: "library.verify", meta: { nonce: "nonce-1" } },
+    });
+  });
+
   it("rejects a deliver with the wrong role or version", () => {
     const { relay, posted } = setup("nonce-1");
     expect(
@@ -158,6 +190,29 @@ describe("bridge relay", () => {
         origin: ORIGIN,
         source: PAGE_WINDOW,
         data: ackEnvelope(id, nonce),
+      }),
+    ).toBe(true);
+    expect(forwarded).toHaveLength(1);
+  });
+
+  it("forwards a library.removed notice only with the current nonce", () => {
+    const nonce = crypto.randomUUID();
+    const { relay, forwarded } = setup(nonce);
+
+    expect(
+      relay.handlePageMessage({
+        origin: ORIGIN,
+        source: PAGE_WINDOW,
+        data: removedEnvelope("stale-nonce"),
+      }),
+    ).toBe(false);
+    expect(forwarded).toEqual([]);
+
+    expect(
+      relay.handlePageMessage({
+        origin: ORIGIN,
+        source: PAGE_WINDOW,
+        data: removedEnvelope(nonce),
       }),
     ).toBe(true);
     expect(forwarded).toHaveLength(1);
