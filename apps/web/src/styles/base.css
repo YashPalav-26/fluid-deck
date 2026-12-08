@@ -14,13 +14,7 @@
     min-height: 100dvh;
     background-color: var(--canvas);
     color: var(--text);
-    font-family:
-      "Geist Variable",
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      "Segoe UI",
-      sans-serif;
+    font-family: var(--font-stack);
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -73,6 +67,24 @@
 /* Dark cards are flat, with a single 4% top highlight to catch the edge. */
 @utility card-sheen {
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 4%);
+}
+
+/*
+ * Grows a control's pointer target to at least 44px without changing the box it
+ * renders in. The ::after is transparent, out of flow and sized off the
+ * control, so nothing shifts and no margin needs compensating. The control must
+ * already be positioned: `relative` unless it is absolute already.
+ */
+@utility hit-target {
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    translate: -50% -50%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
