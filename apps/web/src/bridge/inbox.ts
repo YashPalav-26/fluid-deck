@@ -16,10 +16,10 @@
  * Not here: retry loops, queue state, thumbnail probing, or metadata
  * extraction. Those belong to the extension core and the resource card.
  */
-import { httpUrlSchema, isThumbnailDataUrl } from "@fluid-deck/core";
+import { canonicalizeUrl, httpUrlSchema, isThumbnailDataUrl } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
-import { createResourceWithMembers } from "../repositories/resources.ts";
+import { createResourceWithMembers, restoreResource } from "../repositories/resources.ts";
 import { syncResource } from "../services/search.ts";
 import { RepositoryError } from "../repositories/errors.ts";
 import {
@@ -28,6 +28,7 @@ import {
   PROTOCOL,
   PROTOCOL_VERSION,
   isSupportedVersion,
+  libraryVerifyPayloadSchema,
   parseCaptureDraft,
   parseEnvelope,
   type CaptureDraft,
@@ -38,6 +39,9 @@ import {
 
 /** Per-tab-load binding. sessionStorage survives reloads, matching the relay. */
 export const NONCE_STORAGE_KEY = "fluid-deck:bridge-nonce";
+
+/** Matches `libraryRemovedPayloadSchema`; a batch larger than this is trimmed. */
+const MAX_REMOVED_URLS = 20;
 
 /** Structural view of the browser window; lets tests inject a fake surface. */
 export interface InboxWindow {
@@ -88,6 +92,67 @@ function serializedBytes(value: unknown): number | null {
 
 function safeOptionalUrl(value: string | undefined): string {
   return value !== undefined && httpUrlSchema.safeParse(value).success ? value : "";
+}
+
+/**
+ * Builds one outbound envelope. `meta.nonce` binds it to this tab load; the
+ * relay drops anything without the nonce it installed from `capture.ready`.
+ */
+function buildEnvelope(
+  type: MessageType,
+  captureId: string,
+  payload: Record<string, unknown>,
+  nonce: string,
+  sentAt: number,
+): Envelope {
+  return {
+    protocol: PROTOCOL,
+    protocolVersion: PROTOCOL_VERSION,
+    type,
+    messageId: crypto.randomUUID(),
+    captureId,
+    sentAt,
+    senderRole: "webapp",
+    payload,
+    meta: { nonce },
+  };
+}
+
+export interface NotifyLibraryRemovedOptions {
+  windowRef?: InboxWindow;
+  sessionStorageRef?: NonceStorage | null;
+  now?: () => number;
+}
+
+/**
+ * Tells the extension that these pages are no longer in the library, so its
+ * popup stops reporting them as "Saved". Best effort: without a relay nonce
+ * (this tab load never announced readiness, or no extension is installed) the
+ * message is simply not posted — the library itself is already updated.
+ */
+export function notifyLibraryRemoved(
+  urls: readonly string[],
+  options: NotifyLibraryRemovedOptions = {},
+): boolean {
+  const targets = urls.filter((url) => url !== "").slice(0, MAX_REMOVED_URLS);
+  if (targets.length === 0) return false;
+  const windowRef = options.windowRef ?? defaultWindow();
+  const storage =
+    options.sessionStorageRef === undefined ? defaultSessionStorage() : options.sessionStorageRef;
+  let nonce = "";
+  try {
+    nonce = storage?.getItem(NONCE_STORAGE_KEY) ?? "";
+  } catch {
+    // Privacy mode: no shared nonce, so nothing can be forwarded.
+    nonce = "";
+  }
+  if (nonce === "") return false;
+  const now = options.now ?? (() => Date.now());
+  windowRef.postMessage(
+    buildEnvelope("library.removed", crypto.randomUUID(), { urls: targets }, nonce, now()),
+    windowRef.location.origin,
+  );
+  return true;
 }
 
 /**
@@ -171,18 +236,7 @@ export function startInbox(options: InboxOptions): InboxHandle {
       ));
 
   const post = (type: MessageType, captureId: string, payload: Record<string, unknown>) => {
-    const envelope: Envelope = {
-      protocol: PROTOCOL,
-      protocolVersion: PROTOCOL_VERSION,
-      type,
-      messageId: crypto.randomUUID(),
-      captureId,
-      sentAt: now(),
-      senderRole: "webapp",
-      payload,
-      meta: { nonce },
-    };
-    windowRef.postMessage(envelope, origin);
+    windowRef.postMessage(buildEnvelope(type, captureId, payload, nonce, now()), origin);
   };
 
   // Acks/nacks are statements about a database state, so the code travels in
@@ -195,17 +249,46 @@ export function startInbox(options: InboxOptions): InboxHandle {
     });
   };
 
+  /**
+   * Answers the extension's "are these pages still in your library?" question
+   * with the same notice a deletion produces, so a stale "Saved" note heals on
+   * the next app load instead of persisting until the page is deleted again.
+   */
+  const verifyLibrary = async (payload: Record<string, unknown>) => {
+    const parsed = libraryVerifyPayloadSchema.safeParse(payload);
+    if (!parsed.success) return;
+    const gone: string[] = [];
+    for (const url of parsed.data.urls) {
+      let canonical: string;
+      try {
+        canonical = canonicalizeUrl(url);
+      } catch {
+        continue;
+      }
+      const row = await options.database.resources.where("canonicalUrl").equals(canonical).first();
+      if (!row || row.deletedAt !== null) gone.push(url);
+    }
+    if (gone.length > 0) post("library.removed", crypto.randomUUID(), { urls: gone });
+  };
+
   const commit = async (captureId: string, draft: CaptureDraft) => {
     try {
       const result = await persist(draft);
+      // A trashed bookmark still owns its canonical URL, so a re-capture of
+      // the same page resolves to it. Saving a page means it is in the library
+      // again, so the trashed row is restored instead of staying hidden.
+      const resource =
+        result.duplicate && result.resource.deletedAt !== null
+          ? await restoreResource(options.database, result.resource.id)
+          : result.resource;
       post("capture.ack", captureId, {
         captureId,
         outcome: result.duplicate ? "duplicate" : "created",
-        resourceId: result.resource.id,
-        ...(result.duplicate ? { duplicateOf: result.resource.id } : {}),
+        resourceId: resource.id,
+        ...(result.duplicate ? { duplicateOf: resource.id } : {}),
       });
       options.onCommitted?.(result);
-      void syncResource(options.database, result.resource);
+      void syncResource(options.database, resource);
     } catch (error) {
       // Never ack a failed write: the extension keeps the draft and retries.
       nack(captureId, classifyFailure(error));
@@ -220,13 +303,19 @@ export function startInbox(options: InboxOptions): InboxHandle {
       const envelope = parseEnvelope(event.data);
       if (!envelope.success) return;
       const message = envelope.data;
-      if (message.type !== "capture.deliver") return;
       if (message.senderRole !== "extension") return;
+      if (message.type !== "capture.deliver" && message.type !== "library.verify") return;
       // No nonce, no reply: an unbound message is untrusted, not merely invalid.
       if (nonce === "" || message.meta?.nonce !== nonce) return;
 
       if (!isSupportedVersion(message.protocolVersion)) {
-        nack(message.captureId, "version");
+        // A version mismatch is only a capture failure; a verify just expires.
+        if (message.type === "capture.deliver") nack(message.captureId, "version");
+        return;
+      }
+
+      if (message.type === "library.verify") {
+        void verifyLibrary(message.payload);
         return;
       }
 
