@@ -227,7 +227,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
 
   return (
     <AppShell
-      width={route.page === "settings" || route.page === "inbox" ? "prose" : "wide"}
+      width={route.page === "settings" ? "prose" : route.page === "inbox" ? "inbox" : "wide"}
       title={title}
       onOpenPalette={() => setPaletteOpen(true)}
       onImport={() => setImportOpen(true)}
