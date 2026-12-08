@@ -12,6 +12,13 @@
 :root {
   color-scheme: light;
 
+  /*
+   * Type - the single place the body stack is written. `--font-sans` in
+   * index.css maps to this token and base.css reads it directly, so the
+   * Tailwind utility and the body rule cannot drift apart.
+   */
+  --font-stack: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
   /* Surfaces — warm neutral canvas, pure white cards. */
   --canvas: oklch(0.985 0.003 90);
   --surface: oklch(1 0 0);
@@ -28,6 +35,12 @@
   /* Hairlines — lightness does the separating, these only sharpen edges. */
   --line: oklch(0 0 0 / 8%);
   --line-strong: oklch(0 0 0 / 14%);
+  /*
+   * Field boundaries get their own token: WCAG 1.4.11 wants 3:1 and a hairline
+   * is nowhere near it. Scoped to inputs and selects on purpose, because
+   * darkening --line-strong would restyle every card and chip edge too.
+   */
+  --line-field: oklch(0.62 0.006 250);
 
   /* Accent: verdigris. 0.47 L keeps ~5:1 on white. */
   --accent: oklch(0.47 0.1 172);
@@ -77,6 +90,8 @@
 
   --line: oklch(1 0 0 / 6%);
   --line-strong: oklch(1 0 0 / 10%);
+  /* 3.1:1 against the dark surface. */
+  --line-field: oklch(0.5 0.006 250);
 
   --accent: oklch(0.8 0.11 172);
   --accent-hover: oklch(0.86 0.1 172);
