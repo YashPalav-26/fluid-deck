@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import type { Collection } from "@fluid-deck/core";
-import { ChevronRight, GripVertical, Plus, Trash2, Pencil } from "lucide-react";
+import { AlertTriangle, ChevronRight, GripVertical, Plus, Trash2, Pencil } from "lucide-react";
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import {
@@ -121,9 +121,9 @@ function SortableNode({
               role="note"
               aria-label={`Depth warning: ${collection.name} is at level ${depth}`}
               title={`Depth warning: nesting reaches ${depth} levels (U2)`}
-              className="text-xs text-warning"
+              className="inline-flex text-warning"
             >
-              ⚠
+              <AlertTriangle aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
             </span>
           ) : null}
         </button>
@@ -260,14 +260,12 @@ export function CollectionsPanel({
   return (
     <div>
       <div className="flex items-center justify-between px-2 pb-1">
-        <span className="text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase">
-          Collections
-        </span>
+        <span className="text-xs font-medium text-ink-3">Collections</span>
         <button
           type="button"
           aria-label="New collection"
           onClick={() => dialogs.openCreate()}
-          className="flex h-5 w-5 items-center justify-center rounded-[4px] text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
+          className="hit-target relative flex h-6 w-6 items-center justify-center rounded-[4px] text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
         >
           <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
         </button>
@@ -276,7 +274,7 @@ export function CollectionsPanel({
       {collections.isLoading ? (
         <p className="px-2 text-xs text-ink-3">Loading…</p>
       ) : tree.length === 0 ? (
-        <p className="px-2 pb-1 text-xs text-ink-3">None yet — create one to start grouping.</p>
+        <p className="px-2 pb-1 text-xs text-ink-3">None yet. Create one to start grouping.</p>
       ) : (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <SortableContext
