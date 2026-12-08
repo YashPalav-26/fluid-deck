@@ -1,0 +1,259 @@
+/**
+ * Manual "Add resource" — a URL typed by hand, filed into a collection with
+ * tags, at creation.
+ *
+ * Writes go through `useCreateResource`, which is `createResourceWithMembers`:
+ * resource, membership rows and tag usage counts commit in one transaction.
+ * A URL that already exists is not an error — the repository returns the
+ * existing row, and the dialog files that row into the chosen collection
+ * instead of pretending it added a second copy.
+ */
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { RESOURCE_TYPES, type ResourceType } from "@fluid-deck/core";
+import {
+  useAssignCollection,
+  useCollections,
+  useCreateCollection,
+  useCreateResource,
+} from "../../hooks/queries.ts";
+import { useToast } from "../../contexts/toast.tsx";
+import { collectionOptions } from "../collections/tree.ts";
+import { planQuickCreate } from "../collections/collection-picker.ts";
+import { summarizeAssignment } from "../../services/assignments.ts";
+import { DialogShell } from "../dialogs/DialogShell.tsx";
+import { Button } from "../../components/ui/Button.tsx";
+import { Input } from "../../components/ui/Input.tsx";
+import {
+  buildResourceDraft,
+  EMPTY_RESOURCE_FORM,
+  NEW_COLLECTION,
+  resolveCollectionId,
+  type ResourceFormValues,
+} from "./manualResource.ts";
+
+const SELECT_CLASS =
+  "h-9 w-full rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink max-sm:h-11";
+const FIELD_CLASS = "mt-1";
+
+interface AddResourceDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps) {
+  const collections = useCollections();
+  const createResource = useCreateResource();
+  const createCollection = useCreateCollection();
+  const assign = useAssignCollection();
+  const { pushToast } = useToast();
+  const [values, setValues] = useState<ResourceFormValues>(EMPTY_RESOURCE_FORM);
+  const [collectionChoice, setCollectionChoice] = useState("");
+  const [newCollectionName, setNewCollectionName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  // The dialog keeps its state while closed; adopt a clean form on each open.
+  useEffect(() => {
+    if (!open) return;
+    setValues(EMPTY_RESOURCE_FORM);
+    setCollectionChoice("");
+    setNewCollectionName("");
+    setError(null);
+    setPending(false);
+  }, [open]);
+
+  const update = <K extends keyof ResourceFormValues>(key: K, value: ResourceFormValues[K]) => {
+    setValues((current) => ({ ...current, [key]: value }));
+    if (error) setError(null);
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const draft = buildResourceDraft(values);
+    if ("error" in draft) {
+      setError(draft.error);
+      return;
+    }
+
+    setPending(true);
+    setError(null);
+    try {
+      let createdId: string | null = null;
+      if (collectionChoice === NEW_COLLECTION) {
+        const plan = planQuickCreate(newCollectionName, collections.data ?? []);
+        if (plan.kind === "empty") {
+          setError("Name the new collection, or pick an existing one.");
+          return;
+        }
+        createdId =
+          plan.kind === "reuse"
+            ? plan.collection.id
+            : (await createCollection.mutateAsync({ name: plan.name })).collection.id;
+      }
+
+      const collectionId = resolveCollectionId(collectionChoice, createdId);
+      const collectionName = collectionId
+        ? (collections.data ?? []).find((collection) => collection.id === collectionId)?.name
+        : undefined;
+      const label = collectionName ?? newCollectionName.trim();
+
+      const result = await createResource.mutateAsync({
+        input: draft.input,
+        collectionIds: collectionId ? [collectionId] : [],
+        tagNames: draft.tagNames,
+      });
+
+      if (result.duplicate) {
+        if (collectionId) {
+          const results = await assign.mutateAsync({
+            ids: [result.resource.id],
+            collectionId,
+            mode: "add",
+          });
+          pushToast(summarizeAssignment(results, label || "the collection"));
+        } else {
+          pushToast("That URL is already in your library");
+        }
+      } else {
+        pushToast(
+          label
+            ? `Added “${result.resource.title}” to “${label}”`
+            : `Added “${result.resource.title}”`,
+        );
+      }
+      onOpenChange(false);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not add the resource");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Add resource"
+      description="Paste a link to file it yourself, without the extension."
+    >
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
+        <label className="block">
+          <span className="text-xs font-medium text-ink-3">URL</span>
+          <Input
+            type="url"
+            value={values.url}
+            onChange={(event) => update("url", event.target.value)}
+            placeholder="https://example.com/page"
+            required
+            autoFocus
+            className={`${FIELD_CLASS} placeholder:text-ink-3`}
+            disabled={pending}
+          />
+        </label>
+
+        <label className="block">
+          <span className="text-xs font-medium text-ink-3">Title</span>
+          <Input
+            type="text"
+            value={values.title}
+            onChange={(event) => update("title", event.target.value)}
+            placeholder="Defaults to the URL"
+            className={FIELD_CLASS}
+            disabled={pending}
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-xs font-medium text-ink-3">Type</span>
+            <select
+              aria-label="Type"
+              value={values.type}
+              onChange={(event) => update("type", event.target.value as ResourceType)}
+              className={`${SELECT_CLASS} ${FIELD_CLASS}`}
+              disabled={pending}
+            >
+              {RESOURCE_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-medium text-ink-3">Collection</span>
+            <select
+              aria-label="Collection"
+              value={collectionChoice}
+              onChange={(event) => setCollectionChoice(event.target.value)}
+              className={`${SELECT_CLASS} ${FIELD_CLASS}`}
+              disabled={pending}
+            >
+              <option value="">None</option>
+              {collectionOptions(collections.data ?? []).map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+              <option value={NEW_COLLECTION}>New collection…</option>
+            </select>
+          </label>
+        </div>
+
+        {collectionChoice === NEW_COLLECTION ? (
+          <label className="block">
+            <span className="text-xs font-medium text-ink-3">New collection name</span>
+            <Input
+              type="text"
+              value={newCollectionName}
+              onChange={(event) => setNewCollectionName(event.target.value)}
+              placeholder="AI Tools"
+              className={FIELD_CLASS}
+              disabled={pending}
+            />
+          </label>
+        ) : null}
+
+        <label className="block">
+          <span className="text-xs font-medium text-ink-3">Tags</span>
+          <Input
+            type="text"
+            value={values.tags}
+            onChange={(event) => update("tags", event.target.value)}
+            placeholder="Comma separated"
+            className={FIELD_CLASS}
+            disabled={pending}
+          />
+        </label>
+
+        <label className="block">
+          <span className="text-xs font-medium text-ink-3">Notes</span>
+          <textarea
+            value={values.notes}
+            onChange={(event) => update("notes", event.target.value)}
+            rows={2}
+            className="mt-1 w-full rounded-control border border-line-strong bg-surface px-2.5 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:bg-raised"
+            disabled={pending}
+          />
+        </label>
+
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={pending}>
+            {pending ? "Adding…" : "Add resource"}
+          </Button>
+        </div>
+      </form>
+    </DialogShell>
+  );
+}
