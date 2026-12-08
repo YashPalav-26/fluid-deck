@@ -3,7 +3,12 @@
  * Browser-independent: imports nothing but zod + core. No chrome.* here.
  */
 import { z } from "zod";
-import { RESOURCE_TYPES, httpUrlSchema } from "@fluid-deck/core";
+import {
+  RESOURCE_TYPES,
+  httpUrlSchema,
+  sanitizeThumbnail,
+  thumbnailSchema,
+} from "@fluid-deck/core";
 import type { CaptureMetadata } from "./metadata.ts";
 
 export const PROTOCOL = "fluiddeck.capture";
@@ -63,6 +68,13 @@ export const captureDraftSchema = z.object({
   source: z.literal("extension"),
   description: shortString.optional(),
   thumbnailUrl: shortString.optional(),
+  /**
+   * Captured viewport thumbnail (base64 data URL, bounded by the shared
+   * budget). Optional: a capture without one is still a complete capture, and a
+   * malformed one is dropped here instead of failing the whole draft — the
+   * bookmark always lands.
+   */
+  thumbnail: z.preprocess((value) => sanitizeThumbnail(value), thumbnailSchema.optional()),
   faviconUrl: shortString.optional(),
   type: z.enum(RESOURCE_TYPES).optional(),
   collectionIds: z.array(z.uuid()).optional(),
@@ -101,6 +113,7 @@ export * from "./popup-status.ts";
 export * from "./alarm-driver.ts";
 export * from "./metadata.ts";
 export * from "./thumbnail.ts";
+export * from "./thumbnail-capture.ts";
 export * from "./bridge-transport.ts";
 export * from "./bridge-relay.ts";
 
@@ -110,7 +123,12 @@ export function createCaptureDraft(input: {
   metadata: CaptureMetadata;
   captureId: string;
   capturedAt: number;
+  /** Encoded 640×400 thumbnail, when the viewport capture succeeded. */
+  thumbnail?: string;
 }): CaptureDraft {
+  // The thumbnail is a bonus, never a precondition: an invalid or oversized
+  // string is dropped here so the draft (and the bookmark) still lands.
+  const thumbnail = sanitizeThumbnail(input.thumbnail);
   return captureDraftSchema.parse({
     captureId: input.captureId,
     url: input.url,
@@ -121,5 +139,6 @@ export function createCaptureDraft(input: {
     thumbnailUrl: input.metadata.imageUrl,
     faviconUrl: input.metadata.faviconUrl,
     canonicalUrlHint: input.metadata.canonicalUrl,
+    ...(thumbnail === undefined ? {} : { thumbnail }),
   });
 }
