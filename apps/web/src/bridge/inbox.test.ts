@@ -290,6 +290,34 @@ describe("capture inbox", () => {
     expect(posted.filter((entry) => entry.message.type !== "capture.ready")).toEqual([]);
   });
 
+  it("stores a captured thumbnail and drops one that failed validation", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const thumbnail = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+    const withThumbnail = crypto.randomUUID();
+    emit(deliverEnvelope(withThumbnail, handle.nonce, draftInput(withThumbnail, { thumbnail })));
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect((await getResource(db, withThumbnail))?.thumbnail).toBe(thumbnail);
+
+    // An SVG data URL is markup, not a picture: dropped, bookmark kept.
+    const withBadThumbnail = crypto.randomUUID();
+    emit(
+      deliverEnvelope(
+        withBadThumbnail,
+        handle.nonce,
+        draftInput(withBadThumbnail, {
+          url: "https://example.com/second",
+          thumbnail: "data:image/svg+xml;base64,PHN2Zy8+",
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(2));
+    const stored = await getResource(db, withBadThumbnail);
+    expect(stored?.title).toBe("Bridge capture");
+    expect(stored?.thumbnail).toBe("");
+  });
+
   it("resolves tag names and drops unknown collection ids", async () => {
     const { win, posted, emit } = createWindow();
     const handle = start(win, { createNonce: () => "n" });
