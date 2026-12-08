@@ -80,7 +80,13 @@ export class FluidDeckDatabase extends Dexie {
 
   constructor(name: string = DB_NAME) {
     super(name);
-    this.version(SCHEMA_VERSION).stores(SCHEMA_V1);
+    // v1 is the released shape; v2 (DB-007) adds no store and no index.
+    // `resources.thumbnail` is an optional property, which IndexedDB stores
+    // without a schema change, so the v2 upgrade deliberately backfills nothing.
+    this.version(1).stores(SCHEMA_V1);
+    this.version(SCHEMA_VERSION)
+      .stores(SCHEMA_V1)
+      .upgrade(() => undefined);
 
     this.on("ready", () => setLifecycle({ status: "open" }));
     this.on("blocked", () => {
