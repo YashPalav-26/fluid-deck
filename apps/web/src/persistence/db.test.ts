@@ -167,7 +167,7 @@ describe("DB-005 guarded full delete", () => {
   it("deletes everything and recreates the v1 schema when confirmed", async () => {
     await database.resources.add({ ...resource });
     await resetDatabase(database, { confirmation: "delete-all-data" });
-    expect(database.verno).toBe(1);
+    expect(database.verno).toBe(SCHEMA_VERSION);
     expect(await database.resources.count()).toBe(0);
     expect(database.tables.length).toBe(7);
   });
