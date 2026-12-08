@@ -68,6 +68,12 @@ export type CaptureResult =
 export interface CaptureServiceOptions {
   /** EXT-002 metadata for the target (live DOM via the content script). */
   extract: (target: { url: string; tabId?: number }) => Promise<CaptureMetadata>;
+  /**
+   * EXT-008 viewport thumbnail. Injected so this module stays browser-free; it
+   * must resolve (never throw) and is started alongside extraction, while the
+   * tab is still active. A miss simply means the bookmark has no captured image.
+   */
+  captureThumbnail?: (target: { url: string; tabId?: number }) => Promise<string | undefined>;
   /** EXT-001 durable enqueue; resolves only after the record is persisted. */
   enqueue: (entry: OutboxEntry) => Promise<void>;
   /** Current durable queue depth, for truthful feedback. */
@@ -105,6 +111,7 @@ export function isCaptureMetadata(value: unknown): value is CaptureMetadata {
 export function createCaptureService(options: CaptureServiceOptions): CaptureService {
   const {
     extract,
+    captureThumbnail,
     enqueue,
     queueDepth = () => 0,
     now = Date.now,
@@ -119,6 +126,13 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
         return { status: "rejected", trigger, reason: "unsupported-url", url: candidate };
       }
 
+      // Started before the metadata round-trip: the viewport has to be
+      // screenshotted while this tab is still the active one.
+      const thumbnailPromise =
+        captureThumbnail === undefined
+          ? Promise.resolve(undefined)
+          : captureThumbnail({ url: candidate, tabId }).catch(() => undefined);
+
       // The extractor never throws by contract; a throw here still degrades
       // rather than dropping an otherwise valid capture.
       let metadata: CaptureMetadata;
@@ -127,6 +141,7 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
       } catch {
         metadata = fallbackMetadata(candidate);
       }
+      const thumbnail = await thumbnailPromise;
 
       const captureId = createId();
       const draft = createCaptureDraft({
@@ -134,6 +149,7 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
         metadata,
         captureId,
         capturedAt: now(),
+        thumbnail,
       });
 
       try {
