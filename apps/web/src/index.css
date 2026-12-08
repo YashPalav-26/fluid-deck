@@ -16,7 +16,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-stack);
   --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", monospace;
 
   /* Type scale: 12 / 13 / 14 / 16 / 20 / 28. Body is 14px (base.css). */
@@ -36,6 +36,7 @@
 
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-line-field: var(--line-field);
 
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
