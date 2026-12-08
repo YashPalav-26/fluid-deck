@@ -74,10 +74,7 @@ function DeckArt() {
 
 export function EmptyState({ title, description, action, glow = false }: EmptyStateProps) {
   return (
-    <div
-      data-testid="empty-state"
-      className="relative overflow-hidden rounded-card border border-dashed border-line px-6 py-12 text-center"
-    >
+    <div data-testid="empty-state" className="relative overflow-hidden px-6 py-12 text-center">
       {glow ? (
         <span
           aria-hidden="true"
