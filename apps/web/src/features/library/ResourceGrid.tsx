@@ -245,7 +245,7 @@ export function ResourceGrid({
       {visible.length < resources.length ? <div ref={sentinelRef} aria-hidden="true" /> : null}
       {totalCount > resources.length ? (
         <p className="mt-4 text-center text-xs text-ink-3">
-          Grid shows the first {resources.length} of {totalCount} — narrow the view to see more.
+          Grid shows the first {resources.length} of {totalCount}. Narrow the view to see more.
         </p>
       ) : null}
     </div>
