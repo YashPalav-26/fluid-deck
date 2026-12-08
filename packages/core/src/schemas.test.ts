@@ -12,6 +12,7 @@ import {
   savedSearchSchema,
   tagSchema,
 } from "./schemas.ts";
+import { THUMBNAIL_MAX_CHARS } from "./thumbnail.ts";
 
 const resource = {
   id: "6f1c2c9a-6f2b-4c0f-9a1e-1c2b3a4d5e6f",
@@ -66,6 +67,7 @@ describe("resource schema", () => {
       title: "",
       description: "",
       thumbnailUrl: "",
+      thumbnail: "",
       faviconUrl: "",
       type: "other",
       source: "extension",
@@ -77,6 +79,27 @@ describe("resource schema", () => {
       false,
     );
     expect(resourceInputSchema.safeParse({ url: "ftp://example.com" }).success).toBe(false);
+  });
+
+  it("accepts only a bounded base64 WebP/JPEG thumbnail", () => {
+    const captured = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+    expect(resourceSchema.safeParse({ ...resource, thumbnail: captured }).success).toBe(true);
+    expect(resourceSchema.safeParse({ ...resource, thumbnail: "" }).success).toBe(true);
+    // Rows written before v2 simply have no thumbnail property.
+    expect(resourceSchema.safeParse({ ...resource, thumbnail: undefined }).success).toBe(true);
+
+    for (const thumbnail of [
+      "data:image/svg+xml;base64,PHN2Zy8+",
+      "data:text/html;base64,PGI+",
+      "https://cdn.example.com/og.jpg",
+      "data:image/webp;base64,not valid!base64",
+      `data:image/webp;base64,${"A".repeat(THUMBNAIL_MAX_CHARS)}`,
+    ]) {
+      expect(
+        resourceSchema.safeParse({ ...resource, thumbnail }).success,
+        thumbnail.slice(0, 40),
+      ).toBe(false);
+    }
   });
 
   it("allows user-editable patches only", () => {
