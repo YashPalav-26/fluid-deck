@@ -23,6 +23,7 @@ import {
   softDeleteResource,
 } from "../repositories/resources.ts";
 import { addResourceToCollection, addTagToResource } from "../repositories/relationships.ts";
+import { notifyLibraryRemoved } from "../bridge/inbox.ts";
 
 export const queryKeys = {
   resources: (view: ViewState, trash: boolean) => ["resources", view, trash] as const,
@@ -114,6 +115,9 @@ export function useTrashResource() {
     onSuccess: (resource) => {
       void invalidateResourceQueries(queryClient);
       void syncResource(db, resource);
+      // The extension keeps its own "saved" note per page; without this it
+      // would keep reporting a deleted bookmark as saved in the popup.
+      notifyLibraryRemoved([resource.canonicalUrl]);
     },
   });
 }
