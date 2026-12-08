@@ -202,6 +202,66 @@ describe("metadata reuse", () => {
   });
 });
 
+describe("captured viewport thumbnail", () => {
+  const THUMBNAIL = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+  it("carries the encoded thumbnail into the draft alongside the page fields", async () => {
+    const { service, entries } = setup({ captureThumbnail: async () => THUMBNAIL });
+
+    accepted(await service.capture({ url: PAGE, tabId: 7, trigger: "command" }));
+
+    expect(entries[0]?.payload).toMatchObject({
+      url: PAGE,
+      title: "Fixture title",
+      thumbnailUrl: "https://cdn.example.com/thumb.png",
+      thumbnail: THUMBNAIL,
+    });
+    expect(captureDraftSchema.parse(entries[0]?.payload).thumbnail).toBe(THUMBNAIL);
+  });
+
+  it("starts the screenshot before the metadata round-trip", async () => {
+    const calls: string[] = [];
+    const { service } = setup({
+      extract: async () => {
+        calls.push("extract");
+        return metadata();
+      },
+      captureThumbnail: async () => {
+        calls.push("thumbnail");
+        return THUMBNAIL;
+      },
+    });
+
+    await service.capture({ url: PAGE, tabId: 9, trigger: "command" });
+
+    expect(calls).toEqual(["thumbnail", "extract"]);
+  });
+
+  it.each([
+    [
+      "a provider that throws",
+      async () => {
+        throw new Error("captureVisibleTab failed");
+      },
+    ],
+    ["a provider that returns nothing", async () => undefined],
+    ["a provider that returns a malformed URL", async () => "data:text/html;base64,PGI+"],
+    [
+      "a provider that returns an oversized image",
+      async () => `data:image/webp;base64,${"A".repeat(50_000)}`,
+    ],
+  ])("keeps the capture when the thumbnail comes from %s", async (_label, captureThumbnail) => {
+    const { service, entries } = setup({ captureThumbnail });
+
+    const result = accepted(await service.capture({ url: PAGE, tabId: 7, trigger: "popup" }));
+
+    expect(result.url).toBe(PAGE);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.payload.thumbnail).toBeUndefined();
+    expect(entries[0]?.payload.title).toBe("Fixture title");
+  });
+});
+
 describe("live metadata response validation", () => {
   it("accepts a structurally valid capture metadata object", () => {
     expect(isCaptureMetadata(metadata())).toBe(true);
