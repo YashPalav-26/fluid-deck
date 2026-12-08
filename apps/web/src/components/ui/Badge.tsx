@@ -14,7 +14,7 @@ export function Badge({ children, className }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-[4px] px-1.5 py-0.5 font-mono text-[11px] tracking-wide uppercase",
+        "inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-xs",
         "bg-hover text-ink-2",
         className,
       )}
