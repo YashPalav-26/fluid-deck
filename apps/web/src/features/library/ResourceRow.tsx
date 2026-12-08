@@ -16,6 +16,7 @@ import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { cascadeItem } from "../../motion/presets.ts";
 import { safeImageUrl } from "./cover.ts";
+import { Thumbnail } from "./Thumbnail.tsx";
 
 interface ResourceRowProps {
   resource: Resource;
@@ -41,7 +42,6 @@ export const ResourceRow = memo(function ResourceRow({
   onRestore,
   onOpen,
 }: ResourceRowProps) {
-  const thumbnailUrl = safeImageUrl(resource.thumbnailUrl);
   const faviconUrl = safeImageUrl(resource.faviconUrl);
 
   return (
@@ -75,23 +75,12 @@ export const ResourceRow = memo(function ResourceRow({
         </label>
       ) : null}
 
-      <span className="h-10 w-16 shrink-0 overflow-hidden rounded-[4px] bg-raised">
-        {thumbnailUrl ? (
-          <img
-            src={thumbnailUrl}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <span
-            data-testid="thumbnail-placeholder"
-            aria-hidden="true"
-            className="block h-full w-full bg-hover"
-          />
-        )}
-      </span>
+      <Thumbnail
+        layout="compact"
+        thumbnail={resource.thumbnail}
+        thumbnailUrl={resource.thumbnailUrl}
+        domain={resource.domain}
+      />
 
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {faviconUrl ? (
