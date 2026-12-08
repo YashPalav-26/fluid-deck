@@ -9,10 +9,10 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createCollection } from "../repositories/collections.ts";
 import { listCollectionMembers, listResourceTags } from "../repositories/relationships.ts";
-import { getResource } from "../repositories/resources.ts";
+import { getResource, softDeleteResource } from "../repositories/resources.ts";
 import { PROTOCOL, PROTOCOL_VERSION, type CaptureDraft, type Envelope } from "./contract.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
-import { startInbox, type InboxWindow } from "./inbox.ts";
+import { NONCE_STORAGE_KEY, notifyLibraryRemoved, startInbox, type InboxWindow } from "./inbox.ts";
 
 const ORIGIN = "http://127.0.0.1:5199";
 const fixture = useTestDatabase();
@@ -75,6 +75,19 @@ function deliverEnvelope(
     payload,
     meta: { nonce },
     ...overrides,
+  };
+}
+
+function verifyEnvelope(nonce: string, urls: string[]): Record<string, unknown> {
+  return {
+    protocol: PROTOCOL,
+    protocolVersion: PROTOCOL_VERSION,
+    type: "library.verify",
+    messageId: crypto.randomUUID(),
+    captureId: crypto.randomUUID(),
+    senderRole: "extension",
+    payload: { urls },
+    meta: { nonce },
   };
 }
 
@@ -316,6 +329,105 @@ describe("capture inbox", () => {
     const stored = await getResource(db, withBadThumbnail);
     expect(stored?.title).toBe("Bridge capture");
     expect(stored?.thumbnail).toBe("");
+  });
+
+  it("restores a trashed bookmark when the page is captured again", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const first = crypto.randomUUID();
+
+    emit(deliverEnvelope(first, handle.nonce));
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    await softDeleteResource(db, first);
+
+    const again = crypto.randomUUID();
+    emit(deliverEnvelope(again, handle.nonce));
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(2));
+    expect(acked(posted)[1]!.message.payload).toMatchObject({
+      outcome: "duplicate",
+      resourceId: first,
+    });
+    expect((await getResource(db, first))?.deletedAt).toBeNull();
+  });
+
+  it("answers a library verify with the pages it no longer holds", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+
+    const live = crypto.randomUUID();
+    emit(
+      deliverEnvelope(live, handle.nonce, draftInput(live, { url: "https://example.com/live" })),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+
+    const trashed = crypto.randomUUID();
+    emit(
+      deliverEnvelope(
+        trashed,
+        handle.nonce,
+        draftInput(trashed, { url: "https://example.com/trashed" }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(2));
+    await softDeleteResource(db, trashed);
+
+    emit(
+      verifyEnvelope(handle.nonce, [
+        "https://example.com/live",
+        "https://example.com/trashed",
+        "https://example.com/never-saved",
+      ]),
+    );
+    await vi.waitFor(() =>
+      expect(posted.filter((e) => e.message.type === "library.removed")).toHaveLength(1),
+    );
+    expect(
+      posted.filter((e) => e.message.type === "library.removed")[0]!.message.payload,
+    ).toMatchObject({ urls: ["https://example.com/trashed", "https://example.com/never-saved"] });
+
+    // A verify without the relay nonce is never answered.
+    emit(verifyEnvelope("stale", ["https://example.com/never-saved"]));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(posted.filter((e) => e.message.type === "library.removed")).toHaveLength(1);
+  });
+
+  it("tells the extension which pages left the library, nonce-gated", () => {
+    const { win, posted } = createWindow();
+    const values = new Map<string, string>([[NONCE_STORAGE_KEY, "nonce-1"]]);
+    const sessionStorageRef = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    };
+
+    expect(notifyLibraryRemoved([], { windowRef: win, sessionStorageRef })).toBe(false);
+    expect(
+      notifyLibraryRemoved(["https://example.com/gone"], {
+        windowRef: win,
+        sessionStorageRef,
+        now: () => 5,
+      }),
+    ).toBe(true);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
+      targetOrigin: ORIGIN,
+      message: {
+        type: "library.removed",
+        senderRole: "webapp",
+        sentAt: 5,
+        payload: { urls: ["https://example.com/gone"] },
+        meta: { nonce: "nonce-1" },
+      },
+    });
+
+    // No relay nonce (no extension installed, or this load never announced):
+    // nothing is posted, and the library update itself still stands.
+    expect(
+      notifyLibraryRemoved(["https://example.com/gone"], {
+        windowRef: win,
+        sessionStorageRef: { getItem: () => null, setItem: () => undefined },
+      }),
+    ).toBe(false);
+    expect(posted).toHaveLength(1);
   });
 
   it("resolves tag names and drops unknown collection ids", async () => {
