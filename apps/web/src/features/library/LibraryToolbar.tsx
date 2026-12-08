@@ -40,7 +40,11 @@ export function LibraryToolbar({ viewMode, onViewModeChange }: LibraryToolbarPro
             onClick={() => onViewModeChange(mode)}
             className={cn(
               "relative inline-flex h-7 w-7 items-center justify-center rounded-[4px]",
-              "transition-colors duration-[120ms] ease-deck",
+              // Vertical-only 44px target: the two 28px buttons sit flush, so a
+              // wider one would let a click near the Grid edge press List.
+              "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
+              "transition-[color,background-color,scale] duration-[120ms] ease-deck",
+              "active:scale-[0.985]",
               viewMode === mode ? "text-ink" : "text-ink-3 hover:bg-hover hover:text-ink",
             )}
           >
