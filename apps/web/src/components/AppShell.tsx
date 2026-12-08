@@ -20,6 +20,8 @@ interface AppShellProps {
   title?: ReactNode;
   onOpenPalette?: () => void;
   onImport?: () => void;
+  onAddResource?: () => void;
+  onNewCollection?: () => void;
   /** UI-004: persistent header search. */
   headerSearch?: ReactNode;
   /** `prose` caps the content column at 720px (settings, forms, inbox). */
@@ -32,6 +34,8 @@ export function AppShell({
   title,
   onOpenPalette,
   onImport,
+  onAddResource,
+  onNewCollection,
   headerSearch,
   width = "wide",
 }: AppShellProps) {
@@ -72,6 +76,8 @@ export function AppShell({
             search={headerSearch}
             onOpenPalette={onOpenPalette}
             onImport={onImport}
+            onAddResource={onAddResource}
+            onNewCollection={onNewCollection}
           />
           <main
             className={cn(
