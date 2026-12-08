@@ -34,6 +34,7 @@ import { IconButton } from "../../components/ui/IconButton.tsx";
 import { cascadeItem, quickActionVariants, SPRING_CONTROL } from "../../motion/presets.ts";
 import { safeImageUrl } from "./cover.ts";
 import { Thumbnail } from "./Thumbnail.tsx";
+import { CollectionPopover } from "./CollectionPopover.tsx";
 
 /** Half the total tilt: -4deg … +4deg. */
 const TILT_RANGE = 4;
@@ -183,6 +184,7 @@ export const ResourceCard = memo(function ResourceCard({
               <Undo2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             </IconButton>
           ) : null}
+          {!trashed ? <CollectionPopover resourceId={resource.id} title={resource.title} /> : null}
           {!trashed && onTrash ? (
             <IconButton
               aria-label={`Move ${resource.title} to trash`}
