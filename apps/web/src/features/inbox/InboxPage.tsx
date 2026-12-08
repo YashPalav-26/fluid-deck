@@ -83,7 +83,9 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
     <section aria-label="Capture inbox">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-[-0.01em] text-ink">Capture inbox</h2>
+          {/* The header already prints this title, so the heading stays for the
+              document outline and the name the e2e suite asks for, not the eye. */}
+          <h2 className="sr-only">Capture inbox</h2>
           <p className="mt-0.5 text-sm text-ink-2">
             Newly captured resources land here before they are organized.
           </p>
