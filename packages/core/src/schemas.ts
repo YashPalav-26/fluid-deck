@@ -17,6 +17,7 @@ import {
   RESOURCE_SOURCES,
   RESOURCE_TYPES,
 } from "./constants.ts";
+import { THUMBNAIL_MAX_CHARS, isThumbnailDataUrl } from "./thumbnail.ts";
 
 export const uuidSchema = z.uuid();
 /** Epoch milliseconds. */
@@ -41,6 +42,18 @@ export const httpUrlSchema = z
 /** Empty string or an absolute http(s) URL (thumbnail/favicon are optional URLs). */
 const optionalUrlSchema = z.union([z.literal(""), httpUrlSchema]);
 
+/**
+ * A captured page thumbnail: empty, or a bounded base64 WebP/JPEG data URL.
+ * Kept separate from `thumbnailUrl` because that field is http(s)-only — the
+ * captured image is our own pixels, the URL is the page's own preview.
+ */
+export const thumbnailSchema = z
+  .string()
+  .max(THUMBNAIL_MAX_CHARS)
+  .refine((value) => value === "" || isThumbnailDataUrl(value), {
+    message: "Must be empty or a base64 WebP/JPEG data URL under the thumbnail budget",
+  });
+
 const nameSchema = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const textSchema = z.string().max(MAX_TEXT_LENGTH);
 const domainSchema = z.string().min(1).max(MAX_DOMAIN_LENGTH).toLowerCase();
@@ -57,6 +70,8 @@ export const resourceSchema = z
     title: textSchema,
     description: textSchema,
     thumbnailUrl: optionalUrlSchema,
+    /** Captured viewport thumbnail; optional so rows written before v2 stay valid. */
+    thumbnail: thumbnailSchema.optional(),
     faviconUrl: optionalUrlSchema,
     domain: domainSchema,
     type: z.enum(RESOURCE_TYPES),
@@ -83,6 +98,7 @@ export const resourceInputSchema = z
     title: z.string().max(MAX_TEXT_LENGTH).default(""),
     description: z.string().max(MAX_TEXT_LENGTH).default(""),
     thumbnailUrl: optionalUrlSchema.default(""),
+    thumbnail: thumbnailSchema.default(""),
     faviconUrl: optionalUrlSchema.default(""),
     type: z.enum(RESOURCE_TYPES).default("other"),
     source: z.enum(RESOURCE_SOURCES).default("extension"),
