@@ -5,8 +5,12 @@ export const APP_NAME = "Fluid Deck";
 /** Phase 2.2 §3.1: one database per browser profile. */
 export const DB_NAME = "fluid-deck";
 
-/** Dexie schema version. Bump only with a migration in `apps/web/src/persistence/db.ts`. */
-export const SCHEMA_VERSION = 1;
+/**
+ * Dexie schema version. Bump only with a migration in `apps/web/src/persistence/db.ts`.
+ * v2 adds no store and no index — captured thumbnails are an optional string
+ * property on `resources` — so the upgrade backfills nothing.
+ */
+export const SCHEMA_VERSION = 2;
 
 /** FR-CAP-004 approved 8-value enum (PRD + Phase 2.2 §2.1). */
 export const RESOURCE_TYPES = [
