@@ -49,6 +49,7 @@ test.beforeAll(async () => {
     const fixtures: Record<string, string> = {
       "/popup-article": page("Popup capture fixture"),
       "/popup-retry": page("Popup retry fixture"),
+      "/popup-delete": page("Popup delete fixture"),
     };
     const body = fixtures[request.url ?? ""];
     if (!body) {
@@ -244,6 +245,112 @@ test("saved state survives closing and reopening; keyboard still triggers the fo
     );
     await expect(reopened.locator("#status-region")).toHaveAttribute("data-kind", "saved");
     await expect(reopened.locator("#status-text")).toHaveText("Saved");
+  } finally {
+    await dispose();
+  }
+});
+
+test("deleting the bookmark stops the popup claiming it is saved", async () => {
+  const { context, worker, popupUrl, dispose } = await launchExtension();
+  try {
+    const target = await context.newPage();
+    const targetUrl = `${fixtureBase}/popup-delete`;
+    await target.goto(targetUrl);
+    const targetId = await tabIdFor(worker, `${fixtureBase}/popup-delete`);
+
+    const app = await context.newPage();
+    await app.goto(APP_URL);
+    await expect(app.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
+
+    const popup = await openPopup(context, popupUrl, targetId, targetUrl, "Popup delete fixture");
+    await popup.locator("#save-button").click();
+    await expect
+      .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 60_000 })
+      .toBe("saved");
+
+    const card = app.getByTestId("resource-card").filter({ hasText: "Popup delete fixture" });
+    await expect(card).toBeVisible();
+
+    // Delete it in the library: the app reports the page as gone, so the
+    // extension's "saved" note for it is no longer true.
+    await card.hover();
+    await card.getByRole("button", { name: "Move Popup delete fixture to trash" }).click();
+    await expect(card).toHaveCount(0);
+    await expect
+      .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 30_000 })
+      .toBe("not-captured");
+    await expect(popup.locator("#status-text")).toHaveText("Not saved yet");
+    await expect(popup.locator("#save-button")).toBeEnabled();
+
+    // Saving it again puts the bookmark back in the library instead of
+    // returning the hidden trashed row.
+    await popup.locator("#save-button").click();
+    await expect
+      .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 60_000 })
+      .toBe("saved");
+    await expect(
+      app.getByTestId("resource-card").filter({ hasText: "Popup delete fixture" }),
+    ).toBeVisible();
+  } finally {
+    await dispose();
+  }
+});
+
+test("a stale saved note heals on the next app load", async () => {
+  const { context, worker, popupUrl, dispose } = await launchExtension();
+  try {
+    const target = await context.newPage();
+    const targetUrl = `${fixtureBase}/popup-delete`;
+    await target.goto(targetUrl);
+    const targetId = await tabIdFor(worker, `${fixtureBase}/popup-delete`);
+
+    const app = await context.newPage();
+    await app.goto(APP_URL);
+    await expect(app.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
+
+    const popup = await openPopup(context, popupUrl, targetId, targetUrl, "Popup delete fixture");
+    await popup.locator("#save-button").click();
+    await expect
+      .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 60_000 })
+      .toBe("saved");
+
+    // Remove the bookmark behind the app's back, so no removal notice is sent:
+    // this is the stale state that made the popup claim "Saved" after a delete.
+    await app.evaluate(async () => {
+      const openDb = (name: string) =>
+        new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open(name);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const names = (await indexedDB.databases())
+        .map((entry) => entry.name)
+        .filter((name): name is string => name !== undefined);
+      for (const name of names) {
+        const database = await openDb(name);
+        if (!database.objectStoreNames.contains("resources")) {
+          database.close();
+          continue;
+        }
+        await new Promise<void>((resolve, reject) => {
+          const tx = database.transaction("resources", "readwrite");
+          tx.objectStore("resources").clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        database.close();
+      }
+    });
+    await expect(popup.locator("#status-region")).toHaveAttribute("data-kind", "saved");
+
+    // The next handshake asks the library what still exists, so the stale note
+    // is dropped without the page being saved again.
+    await app.reload();
+    await expect(app.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
+    await expect
+      .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 30_000 })
+      .toBe("not-captured");
+    await expect(popup.locator("#status-text")).toHaveText("Not saved yet");
   } finally {
     await dispose();
   }
