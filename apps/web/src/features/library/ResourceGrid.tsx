@@ -46,6 +46,11 @@ interface ResourceGridProps {
   onOpen?: (id: string) => void;
   viewMode?: ViewMode;
   onRetry?: () => void;
+  /** Empty-state actions: the two things a new library needs. */
+  onAddResource?: () => void;
+  onImport?: () => void;
+  /** Offered from an empty collection, where the inbox is the other source. */
+  onGoInbox?: () => void;
 }
 
 export function ResourceGrid({
@@ -64,6 +69,9 @@ export function ResourceGrid({
   onOpen,
   viewMode = "grid",
   onRetry,
+  onAddResource,
+  onImport,
+  onGoInbox,
 }: ResourceGridProps) {
   const [visibleCount, setVisibleCount] = useState(GRID_WINDOW_SIZE);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -149,10 +157,29 @@ export function ResourceGrid({
           }
           glow={!trashed}
           action={
-            onClearFilters ? (
-              <Button variant="secondary" size="sm" onClick={onClearFilters}>
-                Clear filters
-              </Button>
+            onAddResource || onImport || onGoInbox || onClearFilters ? (
+              <>
+                {onAddResource ? (
+                  <Button variant="primary" size="sm" onClick={onAddResource}>
+                    Add resource
+                  </Button>
+                ) : null}
+                {onImport ? (
+                  <Button variant="secondary" size="sm" onClick={onImport}>
+                    Import bookmarks
+                  </Button>
+                ) : null}
+                {onGoInbox ? (
+                  <Button variant="ghost" size="sm" onClick={onGoInbox}>
+                    Capture inbox
+                  </Button>
+                ) : null}
+                {onClearFilters ? (
+                  <Button variant="secondary" size="sm" onClick={onClearFilters}>
+                    Clear filters
+                  </Button>
+                ) : null}
+              </>
             ) : undefined
           }
         />
