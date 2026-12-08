@@ -21,6 +21,16 @@ export const MESSAGE_TYPES = [
   "capture.ack",
   "capture.nack",
   "capture.ready",
+  /**
+   * Web app → extension: these pages are no longer in the library, so the
+   * popup's "Saved" claim for them is stale and must be dropped.
+   */
+  "library.removed",
+  /**
+   * Extension → web app: the library is the authority, so on every handshake
+   * the app is asked which of the pages the extension remembers still exist.
+   */
+  "library.verify",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
@@ -101,6 +111,16 @@ export const nackPayloadSchema = z.object({
 export const readyPayloadSchema = z.object({
   nonce: z.string().min(1),
   protocolVersion: z.number().int().positive(),
+});
+
+/** Bounded batch of canonical URLs removed from the library in one action. */
+export const libraryRemovedPayloadSchema = z.object({
+  urls: z.array(z.string().min(1).max(MAX_STRING_LENGTH)).min(1).max(20),
+});
+
+/** The "saved" registry is capped at 40 entries, so one verify covers all. */
+export const libraryVerifyPayloadSchema = z.object({
+  urls: z.array(z.string().min(1).max(MAX_STRING_LENGTH)).min(1).max(40),
 });
 
 export function isSupportedVersion(version: number): boolean {
