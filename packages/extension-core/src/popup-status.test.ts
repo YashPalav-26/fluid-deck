@@ -21,6 +21,7 @@ import {
   addSavedCapture,
   derivePageCaptureStatus,
   OUTBOX_STORAGE_KEY,
+  removeSavedCaptures,
   summarizeOutbox,
   type FailedCaptureEntry,
   type SavedCaptureEntry,
@@ -236,6 +237,18 @@ describe("capture registries", () => {
     for (let i = 0; i < 7; i++) list = addSavedCapture(saved(`c${i}`, URL_A_CLEAN, i), list, 5);
     expect(list).toHaveLength(5);
     expect(list.map((e) => e.captureId)).toEqual(["c6", "c5", "c4", "c3", "c2"]);
+  });
+
+  it("drops the saved entry for a page the library reports as gone", () => {
+    const list = addSavedCapture(saved("c1", URL_A_CLEAN), [], 5);
+    expect(removeSavedCaptures([URL_A_CLEAN], list)).toEqual([]);
+  });
+
+  it("matches removed pages canonically and keeps the rest", () => {
+    const list = addSavedCapture(saved("c1", URL_A), [], 5);
+    expect(removeSavedCaptures([URL_A_CLEAN], list).map((e) => e.captureId)).toEqual([]);
+    expect(removeSavedCaptures(["https://example.com/elsewhere"], list)).toHaveLength(1);
+    expect(removeSavedCaptures([], list)).toBe(list);
   });
 
   it("works the same for failed entries", () => {
