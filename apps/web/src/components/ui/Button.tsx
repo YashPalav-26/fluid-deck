@@ -4,10 +4,11 @@
  * is the default chrome button, `ghost` is chrome-free, `danger` is
  * destructive. Nothing here invents a colour outside the tokens.
  *
- * Phase 2: the press is a spring rather than a CSS `scale`, so releasing a
- * button settles instead of snapping. Colour changes stay in CSS (120ms), and
- * only the primary action lifts on hover — a page of secondary buttons that all
- * float reads as noise.
+ * Phase 2: the press is a spring, so releasing a button settles instead of
+ * snapping. `active:scale` is the CSS fallback on top of it, which also covers a
+ * keyboard activation the spring alone does not. Colour changes stay in CSS
+ * (120ms), and only the primary action lifts on hover: a page of secondary
+ * buttons that all float reads as noise.
  */
 import type { ButtonHTMLAttributes } from "react";
 import type { HTMLMotionProps } from "motion/react";
@@ -20,7 +21,7 @@ export type ButtonSize = "sm" | "md";
 
 const BASE =
   "inline-flex items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap " +
-  "transition-[color,background-color,border-color] duration-[120ms] ease-deck " +
+  "active:scale-[0.985] transition-[color,background-color,border-color] duration-[120ms] ease-deck " +
   "disabled:pointer-events-none disabled:opacity-45";
 
 const SIZES: Record<ButtonSize, string> = {
