@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 /**
- * EXT-003 — thumbnail states on the resource card: image, placeholder,
- * failure fallback. Deterministic DOM tests; no live image services.
+ * EXT-003 / UI-009 — thumbnail states on the resource card: captured image,
+ * remote image, deterministic cover, failure fallback.
+ *
+ * Every test uses its own source URL: the frame remembers failed sources for the
+ * whole session, so reusing one URL would make the order of tests matter.
+ * Deterministic DOM tests; no live image services.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -12,6 +16,19 @@ import { ResourceCard } from "./ResourceCard.tsx";
 afterEach(() => cleanup());
 
 const THUMBNAIL = "https://cdn.example.com/cover.jpg";
+
+/** Distinct sources per test, so the session failure cache cannot leak. */
+let counter = 0;
+function nextId(): number {
+  counter += 1;
+  return counter;
+}
+function remoteUrl(): string {
+  return `https://cdn.example.com/${nextId()}/cover.jpg`;
+}
+function capturedThumbnail(): string {
+  return `data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA${nextId()}`;
+}
 
 function resource(overrides: Partial<Resource> = {}): Resource {
   return {
@@ -48,6 +65,26 @@ describe("ResourceCard thumbnail", () => {
     expect(screen.getByTestId("resource-thumbnail")).toHaveClass("aspect-[16/10]");
   });
 
+  it("prefers the captured page image over the site's og:image", () => {
+    const captured = capturedThumbnail();
+    render(
+      <ResourceCard resource={resource({ thumbnail: captured, thumbnailUrl: remoteUrl() })} />,
+    );
+
+    const image = screen.getByTestId("resource-thumbnail-image");
+    expect(image).toHaveAttribute("src", captured);
+    expect(image).toHaveClass("object-cover", "object-top");
+  });
+
+  it("falls back to the deterministic cover when the captured image fails to decode", () => {
+    render(<ResourceCard resource={resource({ thumbnail: capturedThumbnail() })} />);
+
+    fireEvent.error(screen.getByTestId("resource-thumbnail-image"));
+
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("E");
+  });
+
   it("uses the placeholder when there is no thumbnail URL", () => {
     render(<ResourceCard resource={resource({ thumbnailUrl: "" })} />);
 
@@ -66,7 +103,7 @@ describe("ResourceCard thumbnail", () => {
   });
 
   it("switches to the placeholder on a failed image request and keeps the card intact", () => {
-    render(<ResourceCard resource={resource({ thumbnailUrl: THUMBNAIL })} />);
+    render(<ResourceCard resource={resource({ thumbnailUrl: remoteUrl() })} />);
 
     fireEvent.error(screen.getByTestId("resource-thumbnail-image"));
 
@@ -81,7 +118,7 @@ describe("ResourceCard thumbnail", () => {
   });
 
   it("stays in the failed state across re-renders of the same resource", () => {
-    const item = resource({ thumbnailUrl: THUMBNAIL });
+    const item = resource({ thumbnailUrl: remoteUrl() });
     const { rerender } = render(<ResourceCard resource={item} />);
 
     fireEvent.error(screen.getByTestId("resource-thumbnail-image"));
@@ -92,16 +129,13 @@ describe("ResourceCard thumbnail", () => {
   });
 
   it("shows the image again when the resource gets a new thumbnail URL", () => {
-    const { rerender } = render(<ResourceCard resource={resource({ thumbnailUrl: THUMBNAIL })} />);
+    const first = resource({ thumbnailUrl: remoteUrl() });
+    const { rerender } = render(<ResourceCard resource={first} />);
 
     fireEvent.error(screen.getByTestId("resource-thumbnail-image"));
-    rerender(
-      <ResourceCard resource={resource({ thumbnailUrl: "https://cdn.example.com/new.jpg" })} />,
-    );
+    const replacement = remoteUrl();
+    rerender(<ResourceCard resource={resource({ thumbnailUrl: replacement })} />);
 
-    expect(screen.getByTestId("resource-thumbnail-image")).toHaveAttribute(
-      "src",
-      "https://cdn.example.com/new.jpg",
-    );
+    expect(screen.getByTestId("resource-thumbnail-image")).toHaveAttribute("src", replacement);
   });
 });
