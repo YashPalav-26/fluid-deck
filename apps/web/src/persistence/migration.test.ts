@@ -1,12 +1,22 @@
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { afterEach, describe, expect, it } from "vitest";
+import { SCHEMA_VERSION } from "@fluid-deck/core";
 import { FluidDeckDatabase, SCHEMA_V1 } from "./db.ts";
 
-/** DB-004 — an additive v2 (new index on `resources.title`) must preserve data. */
-class V2Database extends FluidDeckDatabase {
+/**
+ * DB-004 / DB-007 — migrations are additive and keep every row.
+ *
+ * The shipped v2 introduces no store and no index (a captured thumbnail is an
+ * optional property on `resources`), so the interesting question is not "did the
+ * index appear" but "did a v1 database reopen with all of its rows intact".
+ */
+
+/** A further additive version on top of whatever ships: a new index on `title`. */
+class NextVersionDatabase extends FluidDeckDatabase {
   constructor(name: string) {
     super(name);
-    this.version(2).stores({
+    this.version(SCHEMA_VERSION + 1).stores({
       ...SCHEMA_V1,
       resources: `${SCHEMA_V1.resources}, title`,
     });
@@ -48,14 +58,16 @@ const resource = {
 };
 
 describe("DB-004 migrations", () => {
-  it("upgrades v1 → v2 additively without losing rows", async () => {
+  it("reopens a v1 database at the current version with every row intact", async () => {
     const name = `fluid-deck-migration-${crypto.randomUUID()}`;
 
-    const v1 = track(new FluidDeckDatabase(name));
+    // A v1 database exactly as the shipped release created it.
+    const v1 = new Dexie(name);
+    v1.version(1).stores(SCHEMA_V1);
     await v1.open();
     expect(v1.verno).toBe(1);
-    await v1.resources.add({ ...resource });
-    await v1.collections.add({
+    await v1.table("resources").add({ ...resource });
+    await v1.table("collections").add({
       id: crypto.randomUUID(),
       name: "Kept",
       parentId: null,
@@ -65,22 +77,52 @@ describe("DB-004 migrations", () => {
     });
     v1.close();
 
-    const v2 = track(new V2Database(name));
-    await v2.open();
-    expect(v2.verno).toBe(2);
-    expect(await v2.resources.count()).toBe(1);
-    expect(await v2.collections.count()).toBe(1);
+    const upgraded = track(new FluidDeckDatabase(name));
+    await upgraded.open();
+    expect(upgraded.verno).toBe(SCHEMA_VERSION);
+    expect(await upgraded.resources.count()).toBe(1);
+    expect(await upgraded.collections.count()).toBe(1);
 
-    // The new index is usable…
-    expect(await v2.resources.where("title").equals("Migrate me").count()).toBe(1);
-    // …and writes still work after the upgrade.
-    const second = { ...resource, id: crypto.randomUUID(), url: "https://example.com/2" };
-    second.canonicalUrl = "https://example.com/2";
-    await v2.resources.add(second);
-    expect(await v2.resources.count()).toBe(2);
+    // The v1 row keeps its fields and simply has no thumbnail property…
+    const stored = await upgraded.resources.get(resource.id);
+    expect(stored?.title).toBe("Migrate me");
+    expect(stored?.thumbnail).toBeUndefined();
+    expect(stored?.canonicalUrl).toBe("https://example.com/migrate");
+
+    // …and writes still work after the upgrade, including the new field.
+    const second = {
+      ...resource,
+      id: crypto.randomUUID(),
+      url: "https://example.com/2",
+      canonicalUrl: "https://example.com/2",
+      thumbnail: "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA",
+    };
+    await upgraded.resources.add(second);
+    expect(await upgraded.resources.count()).toBe(2);
   });
 
-  it("keeps the v1 stores untouched when no migration is required", async () => {
+  it("keeps rows when a later additive version adds an index", async () => {
+    const name = `fluid-deck-migration-${crypto.randomUUID()}`;
+
+    const current = track(new FluidDeckDatabase(name));
+    await current.open();
+    await current.resources.add({ ...resource });
+    current.close();
+
+    const next = track(new NextVersionDatabase(name));
+    await next.open();
+    expect(next.verno).toBe(SCHEMA_VERSION + 1);
+    expect(await next.resources.count()).toBe(1);
+
+    // The new index is usable, and writes still work after the upgrade.
+    expect(await next.resources.where("title").equals("Migrate me").count()).toBe(1);
+    const second = { ...resource, id: crypto.randomUUID(), url: "https://example.com/2" };
+    second.canonicalUrl = "https://example.com/2";
+    await next.resources.add(second);
+    expect(await next.resources.count()).toBe(2);
+  });
+
+  it("keeps the stores untouched when no migration is required", async () => {
     const name = `fluid-deck-migration-${crypto.randomUUID()}`;
     const first = track(new FluidDeckDatabase(name));
     await first.open();
@@ -89,7 +131,7 @@ describe("DB-004 migrations", () => {
 
     const reopened = track(new FluidDeckDatabase(name));
     await reopened.open();
-    expect(reopened.verno).toBe(1);
+    expect(reopened.verno).toBe(SCHEMA_VERSION);
     expect(await reopened.resources.count()).toBe(1);
   });
 });
