@@ -17,6 +17,8 @@ import {
   effectiveDeadlineMs,
   fallbackMetadata,
   isCaptureMetadata,
+  libraryRemovedPayloadSchema,
+  removeSavedCaptures,
   toPopupCaptureResult,
 } from "@fluid-deck/extension-core";
 import type {
@@ -101,6 +103,52 @@ async function rememberFailedCapture(entry: FailedCaptureEntry): Promise<void> {
     FAILED_CAPTURES_STORAGE_KEY,
     addFailedCapture(entry, await loadRegistry<FailedCaptureEntry>(FAILED_CAPTURES_STORAGE_KEY)),
   );
+}
+
+/**
+ * The web app removed these pages from the library, so the popup's "saved"
+ * entry for them is no longer true. Only the registry is touched: the outbox
+ * and the capture path are unaffected.
+ */
+async function forgetSavedCaptures(urls: readonly string[]): Promise<void> {
+  const existing = await loadRegistry<SavedCaptureEntry>(SAVED_CAPTURES_STORAGE_KEY);
+  const next = removeSavedCaptures(urls, existing);
+  // Nothing matched: skip the write so the popup is not woken for no change.
+  if (next.length === existing.length) return;
+  await persistRegistry(SAVED_CAPTURES_STORAGE_KEY, next);
+}
+
+/**
+ * The "saved" registry is a local note; the library is the authority. On every
+ * app-tab handshake the extension asks which remembered pages are still there,
+ * so bookmarks deleted earlier (or while the popup was closed) stop reading as
+ * "Saved". The app answers with the same `library.removed` notice a fresh
+ * deletion produces.
+ */
+async function reconcileLibraryRegistry(tabId: number): Promise<void> {
+  const saved = await loadRegistry<SavedCaptureEntry>(SAVED_CAPTURES_STORAGE_KEY);
+  const urls = [
+    ...new Set(
+      saved
+        .map((entry) => entry.canonicalUrlHint ?? entry.url)
+        .filter((url) => typeof url === "string" && url !== ""),
+    ),
+  ].slice(0, 40);
+  if (urls.length === 0) return;
+  try {
+    await browser.tabs.sendMessage(tabId, {
+      protocol: PROTOCOL,
+      protocolVersion: PROTOCOL_VERSION,
+      type: "library.verify",
+      messageId: crypto.randomUUID(),
+      captureId: crypto.randomUUID(),
+      sentAt: Date.now(),
+      senderRole: "extension",
+      payload: { urls },
+    });
+  } catch {
+    // The app tab is reloading or gone; the next handshake asks again.
+  }
 }
 
 /** draft url/canonical for registry entries, read before the record leaves. */
@@ -403,7 +451,10 @@ function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): voi
   const type = (message as { type?: unknown } | null)?.type;
 
   if (type === "capture.ready") {
-    if (transport.markReady(tabId, message)) void outbox.tick().catch(() => undefined);
+    if (transport.markReady(tabId, message)) {
+      void outbox.tick().catch(() => undefined);
+      void reconcileLibraryRegistry(tabId).catch(() => undefined);
+    }
     return;
   }
 
@@ -427,6 +478,15 @@ function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): voi
           });
       })
       .catch(() => undefined);
+    return;
+  }
+
+  if (type === "library.removed") {
+    const payload = libraryRemovedPayloadSchema.safeParse(
+      (message as { payload?: unknown } | null)?.payload,
+    );
+    if (!payload.success) return;
+    void forgetSavedCaptures(payload.data.urls).catch(() => undefined);
     return;
   }
 
