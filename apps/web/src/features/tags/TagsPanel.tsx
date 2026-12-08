@@ -107,12 +107,12 @@ export function TagsPanel({
   return (
     <div>
       <div className="flex items-center justify-between px-2 pb-1.5">
-        <span className="text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase">Tags</span>
+        <span className="text-xs font-medium text-ink-3">Tags</span>
         <button
           type="button"
           aria-label="New tag"
           onClick={() => setDialog({ kind: "create" })}
-          className="flex h-5 w-5 items-center justify-center rounded-[4px] text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
+          className="hit-target relative flex h-6 w-6 items-center justify-center rounded-[4px] text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
         >
           <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
         </button>
@@ -121,7 +121,7 @@ export function TagsPanel({
       {tags.isLoading ? (
         <p className="px-2 text-xs text-ink-3">Loading…</p>
       ) : tagList.length === 0 ? (
-        <p className="px-2 text-xs text-ink-3">No tags yet — tag a resource to start.</p>
+        <p className="px-2 text-xs text-ink-3">No tags yet. Tag a resource to start.</p>
       ) : (
         <ul className="flex flex-wrap gap-1 px-1">
           {tagList.map((tag) => {
@@ -147,31 +147,33 @@ export function TagsPanel({
                   {tag.name}
                   <span className="tnum text-[10px] text-ink-3">{tag.usageCount}</span>
                 </button>
-                <span className="flex w-0 overflow-hidden transition-[width] duration-[120ms] group-hover/tag:w-auto group-focus-within/tag:w-auto">
-                  <button
-                    type="button"
-                    aria-label={`Rename tag ${tag.name}`}
-                    onClick={() => setDialog({ kind: "rename", tag })}
-                    className="px-1 text-[10px] text-ink-3 hover:text-ink"
-                  >
-                    edit
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Merge tag ${tag.name}`}
-                    onClick={() => setDialog({ kind: "merge", tag })}
-                    className="px-1 text-[10px] text-ink-3 hover:text-ink"
-                  >
-                    merge
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete tag ${tag.name}`}
-                    onClick={() => setDialog({ kind: "delete", tag })}
-                    className="px-1 text-[10px] text-ink-3 hover:text-danger"
-                  >
-                    del
-                  </button>
+                <span className="grid grid-cols-[0fr] overflow-hidden transition-[grid-template-columns] duration-[120ms] ease-deck group-hover/tag:grid-cols-[1fr] group-focus-within/tag:grid-cols-[1fr]">
+                  <span className="flex min-w-0">
+                    <button
+                      type="button"
+                      aria-label={`Rename tag ${tag.name}`}
+                      onClick={() => setDialog({ kind: "rename", tag })}
+                      className="px-1 text-[10px] text-ink-3 hover:text-ink"
+                    >
+                      edit
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Merge tag ${tag.name}`}
+                      onClick={() => setDialog({ kind: "merge", tag })}
+                      className="px-1 text-[10px] text-ink-3 hover:text-ink"
+                    >
+                      merge
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete tag ${tag.name}`}
+                      onClick={() => setDialog({ kind: "delete", tag })}
+                      className="px-1 text-[10px] text-ink-3 hover:text-danger"
+                    >
+                      del
+                    </button>
+                  </span>
                 </span>
               </li>
             );
