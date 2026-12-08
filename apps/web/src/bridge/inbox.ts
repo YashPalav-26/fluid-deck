@@ -16,7 +16,7 @@
  * Not here: retry loops, queue state, thumbnail probing, or metadata
  * extraction. Those belong to the extension core and the resource card.
  */
-import { httpUrlSchema } from "@fluid-deck/core";
+import { httpUrlSchema, isThumbnailDataUrl } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
 import { createResourceWithMembers } from "../repositories/resources.ts";
@@ -90,6 +90,15 @@ function safeOptionalUrl(value: string | undefined): string {
   return value !== undefined && httpUrlSchema.safeParse(value).success ? value : "";
 }
 
+/**
+ * The captured thumbnail crosses the bridge as a bounded data URL. A malformed
+ * or oversized one is dropped here, at the boundary: the bookmark still lands,
+ * it just has no captured image.
+ */
+function safeThumbnail(value: string | undefined): string {
+  return value !== undefined && isThumbnailDataUrl(value) ? value : "";
+}
+
 function toResourceInput(draft: CaptureDraft) {
   return {
     url: draft.url,
@@ -98,6 +107,7 @@ function toResourceInput(draft: CaptureDraft) {
     // Both are optional URLs in the domain model; an unsafe value is dropped
     // rather than rejecting an otherwise valid capture.
     thumbnailUrl: safeOptionalUrl(draft.thumbnailUrl),
+    thumbnail: safeThumbnail(draft.thumbnail),
     faviconUrl: safeOptionalUrl(draft.faviconUrl),
     type: draft.type ?? "other",
     source: "extension" as const,
