@@ -15,7 +15,7 @@
  * grid. Tilt is capped at ±4deg so a card cannot read as broken, and the
  * spotlight is a low-alpha Verdigris wash inside the 5% accent budget.
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Trash2, Undo2 } from "lucide-react";
 import {
@@ -32,7 +32,8 @@ import { cn } from "@fluid-deck/ui";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { cascadeItem, quickActionVariants, SPRING_CONTROL } from "../../motion/presets.ts";
-import { coverStyle, monogramFor, safeImageUrl } from "./cover.ts";
+import { safeImageUrl } from "./cover.ts";
+import { Thumbnail } from "./Thumbnail.tsx";
 
 /** Half the total tilt: -4deg … +4deg. */
 const TILT_RANGE = 4;
@@ -71,10 +72,7 @@ export const ResourceCard = memo(function ResourceCard({
   onRestore,
   onOpen,
 }: ResourceCardProps) {
-  const thumbnailUrl = safeImageUrl(resource.thumbnailUrl);
   const faviconUrl = safeImageUrl(resource.faviconUrl);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showImage = thumbnailUrl !== undefined && failedUrl !== thumbnailUrl;
 
   const reducedMotion = useReducedMotion();
   // Raw pointer position (0–1) and the springs that soften it. The spotlight
@@ -137,28 +135,12 @@ export const ResourceCard = memo(function ResourceCard({
         data-testid="resource-thumbnail"
         className="relative aspect-[16/10] w-full overflow-hidden bg-raised"
       >
-        {showImage ? (
-          <img
-            data-testid="resource-thumbnail-image"
-            src={thumbnailUrl}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover transition-transform duration-[180ms] ease-deck group-hover:scale-[1.05]"
-            onError={() => setFailedUrl(thumbnailUrl)}
-          />
-        ) : (
-          <div
-            data-testid="thumbnail-placeholder"
-            aria-hidden="true"
-            style={coverStyle(resource.domain)}
-            className="flex h-full w-full items-center justify-center"
-          >
-            <span className="font-mono text-2xl leading-none font-medium opacity-70">
-              {monogramFor(resource.domain)}
-            </span>
-          </div>
-        )}
+        <Thumbnail
+          thumbnail={resource.thumbnail}
+          thumbnailUrl={resource.thumbnailUrl}
+          domain={resource.domain}
+          imageClassName="transition-transform duration-[180ms] ease-deck group-hover:scale-[1.05]"
+        />
 
         <span
           ref={spotlightRef}
