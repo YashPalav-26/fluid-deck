@@ -263,6 +263,23 @@ export function addSavedCapture(
   return mergeRegistry(entry, existing, limit);
 }
 
+/**
+ * Drops "saved" entries for pages the app reports as gone from the library.
+ * The registry is a cache of acknowledged captures, never the authority on
+ * what the library holds: once a page is deleted there, "Saved" stops being
+ * true for it, so the popup must stop claiming it.
+ */
+export function removeSavedCaptures(
+  urls: readonly string[],
+  existing: SavedCaptureEntry[],
+): SavedCaptureEntry[] {
+  const targets = urls.filter((url) => url !== "");
+  if (targets.length === 0) return existing;
+  return existing.filter(
+    (entry) => !targets.some((url) => samePage(url, entry as unknown as Record<string, unknown>)),
+  );
+}
+
 /** Adds (or refreshes) the failed entry and prunes to the newest `limit` items. */
 export function addFailedCapture(
   entry: FailedCaptureEntry,
