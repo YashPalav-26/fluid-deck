@@ -139,7 +139,7 @@ export function Sidebar({
             closeAfter();
           }}
         />
-        <p className={collapsed ? "sr-only" : "px-2.5 pt-1 font-mono text-[10px] text-ink-3"}>
+        <p className={collapsed ? "sr-only" : "px-2.5 pt-1 text-xs text-ink-3"}>
           Stored in this browser
         </p>
       </div>
