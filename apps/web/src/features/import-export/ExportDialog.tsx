@@ -155,9 +155,7 @@ export function ExportDialog({
           </p>
         ) : null}
         <fieldset className="space-y-2">
-          <legend className="pb-1 text-xs font-medium tracking-[0.06em] text-ink-3 uppercase">
-            What to export
-          </legend>
+          <legend className="pb-1 text-xs font-medium text-ink-3">What to export</legend>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="radio"
@@ -231,7 +229,7 @@ export function ExportDialog({
               aria-label="Collection"
               value={collectionId}
               onChange={(event) => setCollectionId(event.target.value)}
-              className="mt-1 block h-9 w-full rounded-control border border-line-strong bg-surface px-2 text-sm text-ink"
+              className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink"
             >
               <option value="">Choose a collection</option>
               {(collections.data ?? []).map((collection) => (
@@ -252,7 +250,7 @@ export function ExportDialog({
             aria-label="Format"
             value={format}
             onChange={(event) => setFormat(event.target.value as Format)}
-            className="mt-1 block h-9 w-full rounded-control border border-line-strong bg-surface px-2 text-sm text-ink"
+            className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink"
           >
             {FORMATS.map((option) => (
               <option key={option.value} value={option.value}>
