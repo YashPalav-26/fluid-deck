@@ -13,16 +13,19 @@ import {
   getLibraryResources,
   viewDateBounds,
 } from "../services/library.ts";
-import { searchFaceted, syncResource } from "../services/search.ts";
-import { listCollections } from "../repositories/collections.ts";
+import type { ResourceInput } from "@fluid-deck/core";
+import { searchFaceted, syncResource, syncResourceMembership } from "../services/search.ts";
+import { createCollection, listCollections } from "../repositories/collections.ts";
 import { listTags } from "../repositories/tags.ts";
 import {
+  createResourceWithMembers,
   listDomains,
   markResourceOpened,
   restoreResource,
   softDeleteResource,
 } from "../repositories/resources.ts";
-import { addResourceToCollection, addTagToResource } from "../repositories/relationships.ts";
+import { addTagToResource } from "../repositories/relationships.ts";
+import { assignResources, type AssignmentMode } from "../services/assignments.ts";
 import { notifyLibraryRemoved } from "../bridge/inbox.ts";
 
 export const queryKeys = {
@@ -33,6 +36,9 @@ export const queryKeys = {
   collectionSummaries: ["collection-summaries"] as const,
   tags: ["tags"] as const,
   inboxCount: ["inbox-count"] as const,
+  /** Sorted into the key so the same selection always hits the same cache entry. */
+  resourceCollections: (ids: readonly string[]) =>
+    ["resource-collections", [...ids].sort().join(",")] as const,
 };
 
 export function useResources(view: ViewState, trash: boolean, options: { enabled?: boolean } = {}) {
@@ -106,6 +112,9 @@ export async function invalidateResourceQueries(
   await queryClient.invalidateQueries({ queryKey: ["resources"] });
   await queryClient.invalidateQueries({ queryKey: ["search"] });
   await queryClient.invalidateQueries({ queryKey: ["domains"] });
+  // The inbox is a view over the same rows, so it goes stale with them.
+  await queryClient.invalidateQueries({ queryKey: ["inbox"] });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
 }
 
 export function useTrashResource() {
@@ -145,21 +154,110 @@ export function useMarkOpened() {
 }
 
 /**
- * Selection-bar bulk actions. These reuse the existing relationship
- * repositories one resource at a time, inside the same Dexie transactions they
- * were written with; no bulk path is invented here.
+ * Which collections one resource (or a whole selection) is filed in. Read on
+ * demand from the join store; the picker needs it to draw its ticks.
+ */
+export function useResourceCollectionIds(ids: readonly string[]) {
+  return useQuery({
+    queryKey: queryKeys.resourceCollections(ids),
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const joins = await db.resourceCollections
+        .where("resourceId")
+        .anyOf([...ids])
+        .toArray();
+      return joins.map((join) => join.collectionId);
+    },
+  });
+}
+
+/**
+ * One bulk path for both the selection bar and the per-resource picker.
+ * `assignResources` runs the whole batch in a single Dexie transaction, so a
+ * failure leaves every resource where it was; the per-id outcomes come back so
+ * the caller can say what happened to each item, and the search index is told
+ * about every changed membership so the collection facet cannot go stale.
  */
 export function useAssignCollection() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ ids, collectionId }: { ids: readonly string[]; collectionId: string }) => {
-      for (const id of ids) await addResourceToCollection(db, id, collectionId);
-      return ids.length;
+    mutationFn: (vars: { ids: readonly string[]; collectionId: string; mode?: AssignmentMode }) =>
+      assignResources(db, vars),
+    onSuccess: (results) => {
+      void invalidateResourceQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+      for (const result of results) void syncResourceMembership(db, result.resourceId);
+    },
+  });
+}
+
+/** Creates a collection and files resources into it in one transaction. */
+export function useCreateCollectionAndAssign() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { ids: readonly string[]; name: string }) =>
+      db.transaction("rw", [db.resources, db.collections, db.resourceCollections], async () => {
+        const { collection } = await createCollection(db, { name: vars.name, parentId: null });
+        const results = await assignResources(db, {
+          ids: vars.ids,
+          collectionId: collection.id,
+          mode: "add",
+        });
+        return { collection, results };
+      }),
+    onSuccess: ({ results }) => {
+      void invalidateResourceQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+      for (const result of results) void syncResourceMembership(db, result.resourceId);
+    },
+  });
+}
+
+/** A bare collection, for the manual add form's inline "New collection" field. */
+export function useCreateCollection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { name: string; parentId?: string | null }) =>
+      createCollection(db, { name: vars.name, parentId: vars.parentId ?? null }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+    },
+  });
+}
+
+/**
+ * Manual add: the resource, its collection membership and its tags land in the
+ * one `createResourceWithMembers` transaction; the index is synced after it
+ * commits, like every other write path.
+ */
+export function useCreateResource() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: {
+      input: ResourceInput;
+      collectionIds?: readonly string[];
+      tagNames?: readonly string[];
+    }) => {
+      const result = await createResourceWithMembers(db, vars.input, {
+        collectionIds: vars.collectionIds,
+        tagNames: vars.tagNames,
+      });
+      void syncResource(db, result.resource);
+      return result;
     },
     onSuccess: () => {
       void invalidateResourceQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
     },
   });
 }
