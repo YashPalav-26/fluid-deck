@@ -40,7 +40,8 @@ export function NavItem({
       aria-label={collapsed ? label : undefined}
       className={cn(
         "group relative flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-sm",
-        "transition-colors duration-[120ms] ease-deck",
+        "transition-[color,background-color,scale] duration-[120ms] ease-deck",
+        "active:scale-[0.985]",
         "max-sm:h-11",
         active ? "bg-raised font-medium text-ink" : "text-ink-2 hover:bg-hover hover:text-ink",
         collapsed && "justify-center px-0",
