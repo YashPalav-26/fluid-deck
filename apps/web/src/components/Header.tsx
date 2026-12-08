@@ -21,6 +21,10 @@ interface HeaderProps {
   search?: ReactNode;
   onOpenPalette?: () => void;
   onImport?: () => void;
+  /** Manual Add resource dialog. */
+  onAddResource?: () => void;
+  /** The existing Create Collection dialog. */
+  onNewCollection?: () => void;
 }
 
 function useWideViewport(): boolean {
@@ -37,7 +41,14 @@ function useWideViewport(): boolean {
   return wide;
 }
 
-export function Header({ title, search, onOpenPalette, onImport }: HeaderProps) {
+export function Header({
+  title,
+  search,
+  onOpenPalette,
+  onImport,
+  onAddResource,
+  onNewCollection,
+}: HeaderProps) {
   const { collapsed, toggleCollapsed, setDrawerOpen } = useShell();
   const wide = useWideViewport();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -101,14 +112,28 @@ export function Header({ title, search, onOpenPalette, onImport }: HeaderProps) 
                 Add
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-56">
+            <PopoverContent align="end" className="w-60">
               <p className="px-1 pb-1.5 text-xs text-ink-3">Bring resources in</p>
+              <button
+                type="button"
+                onClick={onAddResource}
+                className="flex w-full items-center rounded-control px-1.5 py-1.5 text-left text-sm text-ink transition-colors duration-[120ms] hover:bg-hover"
+              >
+                Add resource…
+              </button>
               <button
                 type="button"
                 onClick={onImport}
                 className="flex w-full items-center rounded-control px-1.5 py-1.5 text-left text-sm text-ink transition-colors duration-[120ms] hover:bg-hover"
               >
                 Import bookmarks…
+              </button>
+              <button
+                type="button"
+                onClick={onNewCollection}
+                className="flex w-full items-center rounded-control px-1.5 py-1.5 text-left text-sm text-ink transition-colors duration-[120ms] hover:bg-hover"
+              >
+                New collection…
               </button>
               <p className="mt-1 px-1.5 text-xs text-ink-3">
                 Capture pages with the browser extension.
