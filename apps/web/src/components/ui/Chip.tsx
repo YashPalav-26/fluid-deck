@@ -25,7 +25,7 @@ export function Chip({ label, value, onRemove }: ChipProps) {
         type="button"
         aria-label={`Remove filter ${text}`}
         onClick={onRemove}
-        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-ink-3 hover:bg-hover hover:text-ink"
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-ink-3 transition-[scale] duration-[120ms] hover:bg-hover hover:text-ink active:scale-[0.985]"
       >
         <X aria-hidden="true" className="h-3 w-3" />
       </button>
