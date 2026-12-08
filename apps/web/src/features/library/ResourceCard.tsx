@@ -152,7 +152,7 @@ export const ResourceCard = memo(function ResourceCard({
         {onSelectChange ? (
           <label
             className={cn(
-              "absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-[4px]",
+              "hit-target absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-[4px]",
               "bg-surface/95 shadow-popover transition-opacity duration-[120ms] ease-deck",
               "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[:checked]:opacity-100",
               selectionActive && "opacity-100",
