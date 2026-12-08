@@ -62,9 +62,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
       <BrandMark />
       <div className={cn("min-w-0", compact && "sr-only")}>
         <h1 className="truncate text-sm font-semibold tracking-[-0.01em] text-ink">Fluid Deck</h1>
-        <p className="truncate font-mono text-[10px] tracking-wide text-ink-3 uppercase">
-          local library
-        </p>
+        <p className="truncate text-xs text-ink-3">Local library</p>
       </div>
     </div>
   );
