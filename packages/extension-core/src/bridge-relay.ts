@@ -7,11 +7,13 @@
  *
  * Page → relay: accept only `event.origin === allowedOrigin`,
  * `event.source === pageWindow`, a canonical envelope, `senderRole:
- * "webapp"`, and — for ack/nack — the current nonce. `capture.ready`
- * installs the nonce; it is the only message allowed without one.
+ * "webapp"`, and — for ack/nack/library.removed — the current nonce.
+ * `capture.ready` installs the nonce; it is the only message allowed
+ * without one.
  *
- * Relay → page: accept only a valid `capture.deliver` from the extension,
- * inject `meta.nonce`, and post with `targetOrigin = allowedOrigin`.
+ * Relay → page: accept only a valid `capture.deliver` or `library.verify`
+ * from the extension, inject `meta.nonce`, and post with `targetOrigin =
+ * allowedOrigin`.
  *
  * Browser globals are injected so this module stays unit-testable and
  * `extension-core` stays free of `window`/`browser` references.
@@ -66,7 +68,11 @@ export function createBridgeRelay(options: BridgeRelayOptions): BridgeRelay {
         return true;
       }
 
-      if (message.type !== "capture.ack" && message.type !== "capture.nack") return false;
+      const noncedMessage =
+        message.type === "capture.ack" ||
+        message.type === "capture.nack" ||
+        message.type === "library.removed";
+      if (!noncedMessage) return false;
       if (nonce === "" || message.meta?.nonce !== nonce) return false;
       sendToBackground(message);
       return true;
@@ -76,7 +82,7 @@ export function createBridgeRelay(options: BridgeRelayOptions): BridgeRelay {
       const parsed = envelopeSchema.safeParse(message);
       if (!parsed.success) return false;
       const envelope = parsed.data;
-      if (envelope.type !== "capture.deliver") return false;
+      if (envelope.type !== "capture.deliver" && envelope.type !== "library.verify") return false;
       if (envelope.senderRole !== "extension") return false;
       if (!isSupportedVersion(envelope.protocolVersion)) return false;
 
