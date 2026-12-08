@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+/**
+ * UI-009 — the shared thumbnail frame. Two states only: a page image, or the
+ * deterministic cover. Deterministic DOM tests; no live image services.
+ */
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { Thumbnail } from "./Thumbnail.tsx";
+
+afterEach(() => cleanup());
+
+const CAPTURED = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+describe("Thumbnail", () => {
+  it("prefers the captured page image over the site's og:image", () => {
+    render(
+      <Thumbnail
+        thumbnail={CAPTURED}
+        thumbnailUrl="https://cdn.example.com/og.jpg"
+        domain="example.com"
+      />,
+    );
+
+    const image = screen.getByTestId("resource-thumbnail-image");
+    expect(image).toHaveAttribute("src", CAPTURED);
+    expect(image).toHaveAttribute("loading", "lazy");
+    expect(image).toHaveAttribute("decoding", "async");
+    expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(image).toHaveAttribute("draggable", "false");
+    expect(image).toHaveClass("object-cover", "object-top");
+    expect(screen.queryByTestId("thumbnail-placeholder")).not.toBeInTheDocument();
+  });
+
+  it("uses the remote image when there is no capture", () => {
+    render(<Thumbnail thumbnailUrl="https://cdn.example.com/og.jpg" domain="example.com" />);
+
+    expect(screen.getByTestId("resource-thumbnail-image")).toHaveAttribute(
+      "src",
+      "https://cdn.example.com/og.jpg",
+    );
+  });
+
+  it("paints the deterministic cover when there is no image at all", () => {
+    render(<Thumbnail domain="v0.app" />);
+
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    const frame = screen.getByTestId("thumbnail-frame");
+    expect(frame).toHaveClass("ring-1", "ring-inset");
+    expect(frame.getAttribute("style")).toContain("linear-gradient");
+    // The monogram is the registrable label's first letter.
+    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("V");
+  });
+
+  it("swaps a broken remote image for the cover and leaves no broken img behind", () => {
+    render(<Thumbnail thumbnailUrl="https://broken.example.com/og-404.jpg" domain="gpt.me" />);
+
+    fireEvent.error(screen.getByTestId("resource-thumbnail-image"));
+
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("G");
+    expect(screen.getByTestId("thumbnail-frame")).toBeInTheDocument();
+  });
+
+  it("does not request a source it already saw fail", () => {
+    const url = "https://broken.example.com/once.jpg";
+    const first = render(<Thumbnail thumbnailUrl={url} domain="example.com" />);
+    fireEvent.error(screen.getByTestId("resource-thumbnail-image"));
+    first.unmount();
+
+    // Remount (scroll, filter, view switch): the cover wins without a request.
+    render(<Thumbnail thumbnailUrl={url} domain="example.com" />);
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
+  });
+
+  it("never renders a source it cannot validate", () => {
+    render(
+      <Thumbnail
+        thumbnail="data:image/svg+xml;base64,PHN2Zy8+"
+        thumbnailUrl="javascript:alert(1)"
+        domain="example.com"
+      />,
+    );
+
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
+  });
+
+  it("renders the compact row size with the same framing", () => {
+    render(<Thumbnail layout="compact" thumbnail={CAPTURED} domain="example.com" />);
+
+    expect(screen.getByTestId("thumbnail-frame")).toHaveClass("h-10", "w-16");
+    expect(screen.getByTestId("resource-thumbnail-image")).toHaveClass(
+      "object-cover",
+      "object-top",
+    );
+  });
+});
