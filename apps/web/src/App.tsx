@@ -22,6 +22,11 @@ import { SettingsPage } from "./features/settings/SettingsPage.tsx";
 import { CommandPalette } from "./features/palette/CommandPalette.tsx";
 import { ExportDialog } from "./features/import-export/ExportDialog.tsx";
 import { ImportDialog } from "./features/import-export/ImportDialog.tsx";
+import { AddResourceDialog } from "./features/library/AddResourceDialog.tsx";
+import {
+  CollectionDialogs,
+  useCollectionDialogs,
+} from "./features/collections/collection-dialogs.tsx";
 import { SearchInput } from "./features/search/SearchInput.tsx";
 import { SearchFilters } from "./features/search/SearchFilters.tsx";
 import { SearchStatus } from "./features/search/SearchStatus.tsx";
@@ -29,7 +34,6 @@ import { isEditableTarget } from "./features/search/search-shortcuts.ts";
 import { useViewState } from "./hooks/useViewState.ts";
 import { useSearchIndex } from "./hooks/search-index.ts";
 import {
-  useAssignCollection,
   useAssignTag,
   useCollections,
   useDomains,
@@ -64,13 +68,16 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const trashResource = useTrashResource();
   const restoreResource = useRestoreResource();
   const markOpened = useMarkOpened();
-  const assignCollection = useAssignCollection();
   const assignTag = useAssignTag();
+  // The header's "New collection" reuses the same dialog controller as the
+  // sidebar and the collections page.
+  const collectionDialogs = useCollectionDialogs();
   const { pushToast } = useToast();
   const { toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [addResourceOpen, setAddResourceOpen] = useState(false);
   const [exportScope, setExportScope] = useState<"all" | "selected">("all");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycle, setLifecycle] = useState<DbLifecycle>(() => getDbLifecycle());
@@ -224,6 +231,8 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
       title={title}
       onOpenPalette={() => setPaletteOpen(true)}
       onImport={() => setImportOpen(true)}
+      onAddResource={() => setAddResourceOpen(true)}
+      onNewCollection={() => collectionDialogs.openCreate()}
       headerSearch={
         <SearchInput
           value={query}
@@ -288,6 +297,8 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         initialScope={exportScope}
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      <AddResourceDialog open={addResourceOpen} onOpenChange={setAddResourceOpen} />
+      <CollectionDialogs controller={collectionDialogs} />
 
       {route.page === "settings" ? (
         <SettingsPage
@@ -297,7 +308,10 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
           }}
         />
       ) : route.page === "inbox" ? (
-        <InboxPage />
+        <InboxPage
+          onAddResource={() => setAddResourceOpen(true)}
+          onImport={() => setImportOpen(true)}
+        />
       ) : route.page === "collections" ? (
         <CollectionsPage
           onOpenCollection={(id) => route.updateView({ collection: id }, { trash: false })}
@@ -365,11 +379,14 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
               });
             }}
             onOpen={(id) => markOpened.mutate(id)}
+            onAddResource={() => setAddResourceOpen(true)}
+            onImport={() => setImportOpen(true)}
+            onGoInbox={route.goInbox}
           />
           <SelectionBar
             open={selectionActive}
             count={selectedIds.size}
-            collections={collections.data ?? []}
+            resourceIds={[...selectedIds]}
             tags={tags.data ?? []}
             onClear={() => setSelectedIds(new Set())}
             onExport={() => {
@@ -377,19 +394,6 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
               setExportOpen(true);
             }}
             onTrash={() => void handleSelectionTrash()}
-            onMove={(collectionId) => {
-              const ids = [...selectedIds];
-              assignCollection.mutate(
-                { ids, collectionId },
-                {
-                  onSuccess: () =>
-                    pushToast(
-                      ids.length === 1 ? "Moved 1 resource" : `Moved ${ids.length} resources`,
-                    ),
-                  onError: () => pushToast("Could not move resources"),
-                },
-              );
-            }}
             onTag={(tagId) => {
               const ids = [...selectedIds];
               assignTag.mutate(
