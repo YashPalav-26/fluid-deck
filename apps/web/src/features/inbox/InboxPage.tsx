@@ -187,6 +187,8 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                     thumbnail={resource.thumbnail}
                     thumbnailUrl={resource.thumbnailUrl}
                     domain={resource.domain}
+                    title={resource.title}
+                    faviconUrl={resource.faviconUrl}
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-ink">{resource.title}</p>
