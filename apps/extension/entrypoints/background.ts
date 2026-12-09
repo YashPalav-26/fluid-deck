@@ -1,13 +1,16 @@
 import {
   ALARM_NAME,
   BridgeTransport,
+  COLLECTIONS_STORAGE_KEY,
   EXTRACTION_TIMEOUT_MS,
   PROTOCOL,
   PROTOCOL_VERSION,
   OutboxMachine,
   OUTBOX_STORAGE_KEY,
   FAILED_CAPTURES_STORAGE_KEY,
+  POPUP_BRIDGE_STATUS_MESSAGE,
   POPUP_CAPTURE_MESSAGE,
+  POPUP_PREVIEW_MESSAGE,
   READ_METADATA_MESSAGE,
   SAVED_CAPTURES_STORAGE_KEY,
   addFailedCapture,
@@ -17,6 +20,7 @@ import {
   effectiveDeadlineMs,
   fallbackMetadata,
   isCaptureMetadata,
+  collectionsPayloadSchema,
   libraryRemovedPayloadSchema,
   removeSavedCaptures,
   toPopupCaptureResult,
@@ -24,6 +28,7 @@ import {
 import type {
   AlarmApi,
   CaptureMetadata,
+  CaptureOverrides,
   CaptureResult,
   CaptureTrigger,
   FailedCaptureEntry,
@@ -116,6 +121,19 @@ async function forgetSavedCaptures(urls: readonly string[]): Promise<void> {
   // Nothing matched: skip the write so the popup is not woken for no change.
   if (next.length === existing.length) return;
   await persistRegistry(SAVED_CAPTURES_STORAGE_KEY, next);
+}
+
+/**
+ * The collection list the web app syncs. The popup offers real destinations
+ * from this cache; an app that sends none leaves the cache empty and the
+ * popup keeps the default collection.
+ */
+async function persistCollections(message: unknown): Promise<void> {
+  const parsed = collectionsPayloadSchema.safeParse(
+    (message as { payload?: unknown } | null)?.payload,
+  );
+  if (!parsed.success) return;
+  await persistRegistry(COLLECTIONS_STORAGE_KEY, parsed.data.collections);
 }
 
 /**
@@ -354,18 +372,27 @@ function reportCapture(result: CaptureResult): void {
 export async function captureTab(
   tab: { id?: number; url?: string } | undefined,
   trigger: CaptureTrigger,
+  overrides?: CaptureOverrides,
 ): Promise<CaptureResult> {
-  const result = await captureService.capture({ url: tab?.url, tabId: tab?.id, trigger });
+  const result = await captureService.capture({
+    url: tab?.url,
+    tabId: tab?.id,
+    trigger,
+    overrides,
+  });
   lastCapture = result;
   reportCapture(result);
   return result;
 }
 
 /** The tab id the popup passes with its request (its own tabs.query result). */
-export async function captureTabById(tabId: number): Promise<PopupCaptureResult> {
+export async function captureTabById(
+  tabId: number,
+  overrides?: CaptureOverrides,
+): Promise<PopupCaptureResult> {
   try {
     const tab = await browser.tabs.get(tabId);
-    return toPopupCaptureResult(await captureTab(tab, "popup"));
+    return toPopupCaptureResult(await captureTab(tab, "popup", overrides));
   } catch (error) {
     console.info("[Fluid Deck] popup capture: tab %d unreadable %o", tabId, error);
     return { status: "rejected", trigger: "popup", reason: "missing-url" };
@@ -378,24 +405,77 @@ export async function captureTabById(tabId: number): Promise<PopupCaptureResult>
  * is either a no-sender-tab extension page (the real popup) or a page under
  * `chrome-extension://<runtime.id>/`. A normal web page can never qualify.
  */
-function isPopupCaptureRequest(
-  message: unknown,
-  sender: { id?: string; tab?: { url?: string } | null },
-): message is { tabId?: number } {
-  if ((message as { type?: unknown } | null)?.type !== POPUP_CAPTURE_MESSAGE) return false;
+function isExtensionPage(sender: { id?: string; tab?: { url?: string } | null }): boolean {
   if (sender.id !== browser.runtime.id) return false;
   if (sender.tab === undefined || sender.tab === null) return true;
   const url = sender.tab.url;
   return typeof url === "string" && url.startsWith(`chrome-extension://${browser.runtime.id}/`);
 }
 
+function isPopupCaptureRequest(
+  message: unknown,
+  sender: { id?: string; tab?: { url?: string } | null },
+): message is { tabId?: number; overrides?: CaptureOverrides } {
+  if ((message as { type?: unknown } | null)?.type !== POPUP_CAPTURE_MESSAGE) return false;
+  return isExtensionPage(sender);
+}
+
+/** Any other internal popup message: same sender rule, different payload. */
+function isPopupRequest(
+  message: unknown,
+  type: string,
+  sender: { id?: string; tab?: { url?: string } | null },
+): boolean {
+  if ((message as { type?: unknown } | null)?.type !== type) return false;
+  return isExtensionPage(sender);
+}
+
 /** Resolves the background result for the popup (sanitized for rendering). */
-async function handlePopupCapture(request: { tabId?: number }): Promise<PopupCaptureResult> {
+async function handlePopupCapture(request: {
+  tabId?: number;
+  overrides?: CaptureOverrides;
+}): Promise<PopupCaptureResult> {
   const tabId = typeof request.tabId === "number" ? request.tabId : undefined;
-  if (tabId !== undefined) return captureTabById(tabId);
+  if (tabId !== undefined) return captureTabById(tabId, request.overrides);
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) return { status: "rejected", trigger: "popup", reason: "missing-url" };
-  return captureTabById(tab.id);
+  return captureTabById(tab.id, request.overrides);
+}
+
+/**
+ * The popup's live viewport preview. The capture runs here, in the service
+ * worker, because `captureVisibleTab` only works there — and it runs while
+ * the target tab is still the active one. Every failure (a restricted page, a
+ * tab that lost focus) resolves to "no thumbnail", and the popup falls back to
+ * the domain gradient.
+ */
+async function handlePopupPreview(request: { tabId?: number }): Promise<{ thumbnail?: string }> {
+  const tabId = typeof request.tabId === "number" ? request.tabId : undefined;
+  if (tabId === undefined) return {};
+  try {
+    const tab = await browser.tabs.get(tabId);
+    const thumbnail = await capturePageThumbnail(
+      { tabId, windowId: tab.windowId },
+      {
+        captureVisibleTab: (windowId, options) =>
+          browser.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: options.quality }),
+        sendToTab: (id, message) => browser.tabs.sendMessage(id, message),
+      },
+    );
+    return thumbnail === undefined ? {} : { thumbnail };
+  } catch (error) {
+    console.info("[Fluid Deck] popup preview: capture skipped %o", error);
+    return {};
+  }
+}
+
+/**
+ * Whether the web app is reachable right now. The app tabs are rediscovered
+ * on every answer, so a worker that was suspended still reports the truth.
+ */
+async function handlePopupBridgeStatus(): Promise<{ connected: boolean }> {
+  await discoverAppTabs();
+  return { connected: transport.knownTabs().length > 0 };
 }
 
 /** Keyboard command path: the command event carries no tab, so resolve the active one. */
@@ -478,6 +558,11 @@ function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): voi
           });
       })
       .catch(() => undefined);
+    return;
+  }
+
+  if (type === "library.collections") {
+    void persistCollections(message).catch(() => undefined);
     return;
   }
 
@@ -568,6 +653,12 @@ export default defineBackground(() => {
     if (isPopupCaptureRequest(message, sender)) {
       // The returned promise is the popup's response (ext messaging).
       return handlePopupCapture(message);
+    }
+    if (isPopupRequest(message, POPUP_PREVIEW_MESSAGE, sender)) {
+      return handlePopupPreview(message as { tabId?: number });
+    }
+    if (isPopupRequest(message, POPUP_BRIDGE_STATUS_MESSAGE, sender)) {
+      return handlePopupBridgeStatus();
     }
     return undefined;
   });
