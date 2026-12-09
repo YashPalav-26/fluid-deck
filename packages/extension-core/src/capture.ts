@@ -132,21 +132,27 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
         return { status: "rejected", trigger, reason: "unsupported-url", url: candidate };
       }
 
-      // Started before the metadata round-trip: the viewport has to be
-      // screenshotted while this tab is still the active one.
+      // Started alongside extraction: the viewport has to be screenshotted
+      // while this tab is still the active one.
       const thumbnailPromise =
         captureThumbnail === undefined
           ? Promise.resolve(undefined)
           : captureThumbnail({ url: candidate, tabId }).catch(() => undefined);
 
-      // The extractor never throws by contract; a throw here still degrades
-      // rather than dropping an otherwise valid capture.
-      let metadata: CaptureMetadata;
-      try {
-        metadata = await extract({ url: candidate, tabId });
-      } catch {
-        metadata = fallbackMetadata(candidate);
-      }
+      // Started immediately after the screenshot call (not awaited) so the
+      // thumbnail's capture/encode can never gate, cancel or overwrite the
+      // page's own title/description/favicon.
+      const extractionPromise = (async (): Promise<CaptureMetadata> => {
+        // The extractor never throws by contract; a throw here still degrades
+        // rather than dropping an otherwise valid capture.
+        try {
+          return await extract({ url: candidate, tabId });
+        } catch {
+          return fallbackMetadata(candidate);
+        }
+      })();
+
+      const metadata = await extractionPromise;
       const thumbnail = await thumbnailPromise;
 
       const captureId = createId();
