@@ -118,6 +118,8 @@ export const resourcePatchSchema = z
     title: z.string().max(MAX_TEXT_LENGTH).optional(),
     description: z.string().max(MAX_TEXT_LENGTH).optional(),
     thumbnailUrl: optionalUrlSchema.optional(),
+    /** A fresh capture can fill a row saved before viewport capture existed. */
+    thumbnail: thumbnailSchema.optional(),
     faviconUrl: optionalUrlSchema.optional(),
     type: z.enum(RESOURCE_TYPES).optional(),
     notes: z.string().max(MAX_TEXT_LENGTH).optional(),
