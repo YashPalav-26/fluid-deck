@@ -62,6 +62,19 @@ function removedEnvelope(nonce: string, urls = ["https://example.com/a"]) {
   };
 }
 
+function collectionsEnvelope(nonce: string) {
+  return {
+    protocol: PROTOCOL,
+    protocolVersion: PROTOCOL_VERSION,
+    type: "library.collections",
+    messageId: crypto.randomUUID(),
+    captureId: crypto.randomUUID(),
+    senderRole: "webapp",
+    payload: { collections: [{ id: "3f1b2c44-1111-4222-8333-444455556666", name: "Reading" }] },
+    meta: { nonce },
+  };
+}
+
 function deliverEnvelope(id: string, overrides: Record<string, unknown> = {}) {
   return {
     protocol: PROTOCOL,
@@ -213,6 +226,29 @@ describe("bridge relay", () => {
         origin: ORIGIN,
         source: PAGE_WINDOW,
         data: removedEnvelope(nonce),
+      }),
+    ).toBe(true);
+    expect(forwarded).toHaveLength(1);
+  });
+
+  it("forwards the collection list only with the current nonce", () => {
+    const nonce = crypto.randomUUID();
+    const { relay, forwarded } = setup(nonce);
+
+    expect(
+      relay.handlePageMessage({
+        origin: ORIGIN,
+        source: PAGE_WINDOW,
+        data: collectionsEnvelope("stale-nonce"),
+      }),
+    ).toBe(false);
+    expect(forwarded).toEqual([]);
+
+    expect(
+      relay.handlePageMessage({
+        origin: ORIGIN,
+        source: PAGE_WINDOW,
+        data: collectionsEnvelope(nonce),
       }),
     ).toBe(true);
     expect(forwarded).toHaveLength(1);
