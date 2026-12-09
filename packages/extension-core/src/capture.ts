@@ -23,7 +23,7 @@
  * every branch is testable without a browser.
  */
 import { httpUrlSchema } from "@fluid-deck/core";
-import { createCaptureDraft } from "./index.ts";
+import { createCaptureDraft, type CaptureOverrides } from "./index.ts";
 import { fallbackMetadata, type CaptureMetadata } from "./metadata.ts";
 import type { OutboxEntry } from "./outbox.ts";
 
@@ -43,6 +43,12 @@ export interface CaptureTarget {
   url?: string;
   /** Present when the trigger knows the tab (menu click, active-tab query). */
   tabId?: number;
+  /**
+   * Triage the popup collected (title, collection, tags, note). Applied on top
+   * of the extracted metadata; absent for the other triggers, which keep the
+   * page exactly as it is.
+   */
+  overrides?: CaptureOverrides;
 }
 
 export type CaptureResult =
@@ -119,7 +125,7 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
   } = options;
 
   return {
-    async capture({ url, tabId, trigger }) {
+    async capture({ url, tabId, trigger, overrides }) {
       const candidate = url?.trim();
       if (!candidate) return { status: "rejected", trigger, reason: "missing-url" };
       if (!httpUrlSchema.safeParse(candidate).success) {
@@ -150,6 +156,7 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
         captureId,
         capturedAt: now(),
         thumbnail,
+        overrides,
       });
 
       try {
