@@ -2,7 +2,6 @@ import {
   ALARM_NAME,
   BridgeTransport,
   COLLECTIONS_STORAGE_KEY,
-  EXTRACTION_TIMEOUT_MS,
   PROTOCOL,
   PROTOCOL_VERSION,
   OutboxMachine,
@@ -11,15 +10,12 @@ import {
   POPUP_BRIDGE_STATUS_MESSAGE,
   POPUP_CAPTURE_MESSAGE,
   POPUP_PREVIEW_MESSAGE,
-  READ_METADATA_MESSAGE,
   SAVED_CAPTURES_STORAGE_KEY,
   addFailedCapture,
   addSavedCapture,
   createAlarmAdapter,
   createCaptureService,
   effectiveDeadlineMs,
-  fallbackMetadata,
-  isCaptureMetadata,
   collectionsPayloadSchema,
   libraryRemovedPayloadSchema,
   removeSavedCaptures,
@@ -40,6 +36,8 @@ import type {
 } from "@fluid-deck/extension-core";
 import { APP_URL_PATTERNS } from "../src/bridge-config.ts";
 import { capturePageThumbnail } from "../src/capture-screenshot.ts";
+import { extractMetadataFromTab } from "../src/capture-metadata.ts";
+import type { ScriptPublicPath } from "wxt/utils/inject-script";
 
 /**
  * EXT-001 + EXT-004 — MV3 lifecycle and the production bridge transport.
@@ -301,43 +299,49 @@ const captureService = createCaptureService({
   queueDepth: () => outbox.queue().length,
 });
 
-/** Resolves or rejects after `ms`; the timer never outlives the call. */
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * The capture content script's manifest files. WXT hashes nothing here (the
+ * files are stable entrypoints), but the manifest stays the source of truth so
+ * a rename cannot leave a stale path behind.
+ */
+function captureContentScriptFiles(): string[] {
   try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("metadata timeout")), ms);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
+    const manifest = browser.runtime.getManifest();
+    for (const entry of manifest.content_scripts ?? []) {
+      const files = entry.js ?? [];
+      if (files.length > 0 && (entry.matches ?? []).includes("<all_urls>")) {
+        return [...files];
+      }
+    }
+  } catch {
+    // A missing manifest is impossible at runtime; degrade to no recovery.
   }
+  return [];
 }
 
 /**
  * EXT-002 metadata for the target tab. Missing, restricted or unresponsive
  * content scripts degrade to `fallbackMetadata` — the capture is still queued,
- * it just keeps the URL-derived title. The 5 s budget is the approved
- * extraction timeout.
+ * it just keeps the URL-derived title. A tab opened before this extension load
+ * has no content script at all; `extractMetadataFromTab` injects it and retries,
+ * so the page's real title/description/favicon is not lost.
  */
 async function extractForCapture(target: {
   url: string;
   tabId?: number;
 }): Promise<CaptureMetadata> {
-  if (target.tabId === undefined) return fallbackMetadata(target.url);
-  try {
-    const response = await withTimeout(
-      browser.tabs.sendMessage(target.tabId, { type: READ_METADATA_MESSAGE }),
-      EXTRACTION_TIMEOUT_MS,
-    );
-    if (isCaptureMetadata(response)) return response;
-    console.info("[Fluid Deck] capture: content script returned no usable metadata");
-  } catch (error) {
-    console.info("[Fluid Deck] capture: live metadata unavailable %o", error);
-  }
-  return fallbackMetadata(target.url);
+  return extractMetadataFromTab(target, {
+    sendMessage: (tabId, message) => browser.tabs.sendMessage(tabId, message),
+    contentScriptFiles: captureContentScriptFiles,
+    injectContentScript: async (tabId, files) => {
+      await browser.scripting.executeScript({
+        target: { tabId },
+        // Manifest paths are validated by Chrome; WXT brands the literal union
+        // from `.wxt/types/paths.d.ts`, so the recovered file list is bridged.
+        files: files as ScriptPublicPath[],
+      });
+    },
+  });
 }
 
 let lastCapture: CaptureResult | undefined;
