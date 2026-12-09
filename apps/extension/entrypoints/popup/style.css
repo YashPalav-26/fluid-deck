@@ -1,139 +1,313 @@
 /*
- * EXT-006 - popup styling. Mirrors the web app's slate identity (Tailwind
- * slate scale) rather than introducing a separate look: one primary action,
- * everything else quiet. No gradients, no cards, no decorative motion.
- * Color never carries status alone — every state has a distinct icon and text.
+ * EXT-009 — the popup's capture card.
+ *
+ * Same tokens as the web app (see ./tokens.css): graphite canvas, elevated
+ * card, 6% hairlines, one verdigris accent. Colour never carries state on
+ * its own — every state has a distinct icon or label as well.
  */
 
-:root {
-  --slate-50: #f8fafc;
-  --slate-100: #f1f5f9;
-  --slate-200: #e2e8f0;
-  --slate-400: #94a3b8;
-  --slate-500: #64748b;
-  --slate-600: #475569;
-  --slate-700: #334155;
-  --slate-900: #0f172a;
-  --amber-50: #fffbeb;
-  --amber-200: #fde68a;
-  --amber-700: #b45309;
-  --green-50: #f0fdf4;
-  --green-200: #bbf7d0;
-  --green-700: #15803d;
-  --red-50: #fef2f2;
-  --red-200: #fecaca;
-  --red-700: #b91c1c;
+@import "./tokens.css";
 
-  --font-stack: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --focus-ring: 2px solid var(--slate-900);
+* {
+  box-sizing: border-box;
 }
 
 body {
-  width: 280px;
+  width: 352px;
   margin: 0;
   padding: 0;
   font-family: var(--font-stack);
-  color: var(--slate-900);
-  background: var(--slate-50);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--canvas);
   -webkit-font-smoothing: antialiased;
 }
 
 .popup {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px 16px;
+  gap: 10px;
+  padding: 0 12px 12px;
 }
+
+/* ---------------------------------------------------------------- header -- */
 
 .popup__header {
   display: flex;
   align-items: center;
+  gap: 8px;
+  height: 40px;
+  flex: none;
+}
+
+.popup__mark svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.mark-back {
+  fill: var(--surface-hover);
+  stroke: var(--line);
+}
+.mark-middle {
+  fill: var(--surface-raised);
+  stroke: var(--line);
+}
+.mark-front {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+.mark-dot {
+  fill: var(--accent);
 }
 
 .popup__brand {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--slate-500);
-}
-
-.popup__page {
-  min-height: 0;
-}
-
-.popup__title {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* The bridge dot: verdigris when the app is reachable, amber when queued
+   offline. The label carries the same state for anyone who cannot see it. */
+.popup__bridge {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--warning);
+  transition: background-color var(--dur-base) var(--ease-curve);
+}
+
+.popup__bridge[data-state="connected"] {
+  background: var(--accent);
+}
+
+.popup__open {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-curve),
+    color var(--dur-fast) var(--ease-curve);
+}
+
+.popup__open:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.popup__open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.popup__open svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ------------------------------------------------------------------ card -- */
+
+.popup__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--r-card);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The 16:10 viewport preview. The deterministic domain gradient is the
+   background, so there is never an empty grey box: the captured screenshot
+   fades in over it. */
+.popup__preview {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+  border-radius: calc(var(--r-card) - 2px);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.popup__preview-image {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-curve);
+}
+
+.popup__preview-image[data-loaded="true"] {
+  opacity: 1;
+}
+
+.popup__monogram {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-on-accent);
+  opacity: 0.92;
+}
+
+.popup__monogram[hidden] {
+  display: none;
+}
+
+/* Identity row: favicon, monospace domain, duplicate badge. */
+.popup__identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.popup__favicon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.popup__favicon[hidden] {
+  display: none;
 }
 
 .popup__host {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--slate-500);
+  margin: 0;
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 
-/* Status row: icon + text, tinted per state but never color-only. */
+.popup__badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.popup__badge[data-tone="accent"] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* The title is editable in place: no separate display of the same text. */
+.popup__title {
+  display: block;
+  width: 100%;
+  max-height: 4.05em;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border: none;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+}
+
+.popup__title::placeholder {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.popup__title:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.popup__title:focus {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+
+.popup__title:disabled {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- status -- */
+
 .popup__status {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--slate-100);
-  transition: background-color 120ms ease;
-}
-
-.popup__status[data-kind="queued"],
-.popup__status[data-kind="loading"] {
-  background: var(--slate-100);
-}
-
-.popup__status[data-kind="not-captured"] {
-  background: var(--slate-100);
+  padding: 7px 9px;
+  border-radius: var(--r-control);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color var(--dur-fast) var(--ease-curve);
 }
 
 .popup__status[data-kind="saving"],
 .popup__status[data-kind="retrying"] {
-  background: var(--amber-50);
+  background: var(--surface-raised);
 }
 
 .popup__status[data-kind="saved"] {
-  background: var(--green-50);
+  background: var(--accent-soft);
 }
 
 .popup__status[data-kind="failed"] {
-  background: var(--red-50);
+  background: var(--danger-soft);
 }
 
 .popup__status-icon {
   flex: none;
   width: 14px;
   height: 14px;
-  margin-top: 2px;
-  color: var(--slate-500);
+  margin-top: 1px;
+  color: var(--text-tertiary);
 }
 
 .popup__status[data-kind="saving"] .popup__status-icon,
 .popup__status[data-kind="retrying"] .popup__status-icon {
-  color: var(--amber-700);
+  color: var(--warning);
 }
 
 .popup__status[data-kind="saved"] .popup__status-icon {
-  color: var(--green-700);
+  color: var(--accent);
 }
 
 .popup__status[data-kind="failed"] .popup__status-icon {
-  color: var(--red-700);
+  color: var(--danger);
 }
 
 .popup__status-icon svg {
@@ -154,44 +328,172 @@ body {
 
 .popup__status-text {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--slate-700);
+  font-size: 12.5px;
+  color: var(--text-secondary);
 }
 
 .popup__status[data-kind="saved"] .popup__status-text {
-  color: var(--green-700);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .popup__status[data-kind="failed"] .popup__status-text {
-  color: var(--red-700);
+  color: var(--danger);
 }
 
 /* Queue summary, small and factual. */
 .popup__queue {
-  margin: -4px 0 0;
+  margin: -2px 0 0;
   font-size: 11.5px;
-  color: var(--slate-500);
+  color: var(--text-tertiary);
 }
 
-/* The one bold element on the popup. */
-.popup__save {
-  width: 100%;
-  padding: 8px 12px;
+/* ---------------------------------------------------------------- fields -- */
+
+.popup__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup__label {
+  flex: none;
+  width: 52px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.popup__select,
+.popup__tag-input,
+.popup__note {
+  min-width: 0;
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.popup__select:hover,
+.popup__tag-input:hover,
+.popup__note:hover {
+  border-color: var(--text-tertiary);
+}
+
+.popup__select:focus-visible,
+.popup__tag-input:focus-visible,
+.popup__note:focus-visible,
+.popup__title:focus-visible,
+.popup__save:focus-visible,
+.popup__open:focus-visible,
+.popup__note-toggle:focus-visible,
+.popup__tag:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Tag pills sit in front of the field they belong to. */
+.popup__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.popup__tags:empty {
+  display: none;
+}
+
+.popup__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.popup__tag:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.popup__tag-remove {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
   border: none;
-  border-radius: 6px;
-  background: var(--slate-900);
-  color: #fff;
-  font-family: var(--font-stack);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.popup__tag-remove:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* The note stays hidden until it is asked for. */
+.popup__note-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.popup__note-toggle:hover {
+  color: var(--text);
+}
+
+.popup__note {
+  resize: vertical;
+  min-height: 44px;
+}
+
+/* ------------------------------------------------------------------ save -- */
+
+.popup__save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--r-control);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color var(--dur-fast) var(--ease-curve);
 }
 
 .popup__save:hover:not(:disabled) {
-  background: var(--slate-700);
+  background: var(--accent-hover);
 }
 
 .popup__save:disabled {
@@ -199,37 +501,21 @@ body {
   cursor: default;
 }
 
-.popup__open {
-  width: 100%;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--slate-600);
-  font-family: var(--font-stack);
-  font-size: 12.5px;
+.popup__shortcut {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: oklch(0 0 0 / 12%);
+  font-size: 10px;
   font-weight: 500;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  transition: color 120ms ease;
-}
-
-.popup__open:hover {
-  color: var(--slate-900);
-}
-
-.popup__open:disabled {
-  opacity: 0.5;
-  cursor: default;
-  text-decoration: none;
 }
 
 /* Visible focus everywhere; keyboard parity with the web app. */
-.popup__save:focus-visible,
-.popup__open:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
+.popup__title:focus,
+.popup__select:focus,
+.popup__tag-input:focus,
+.popup__note:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 /* Reduced motion: the only moving thing is the in-flight spinner. */
@@ -237,6 +523,8 @@ body {
   .popup__status,
   .popup__save,
   .popup__open,
+  .popup__bridge,
+  .popup__preview-image,
   .popup__status-icon[data-icon="spinner"] svg {
     transition: none;
     animation: none;
