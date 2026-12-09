@@ -96,4 +96,50 @@ describe("Thumbnail", () => {
       "object-top",
     );
   });
+
+  it("names the site and prints its domain instead of a lone monogram", () => {
+    render(<Thumbnail title="APSIT eLearn – Learn smarter" domain="v0.app" />);
+
+    const placeholder = screen.getByTestId("thumbnail-placeholder");
+    expect(placeholder).toHaveTextContent("APSIT eLearn");
+    expect(placeholder).not.toHaveTextContent("Learn smarter");
+    expect(screen.getByText("v0.app")).toBeInTheDocument();
+    expect(placeholder.querySelector(".font-sans")).toHaveClass("line-clamp-2", "font-semibold");
+  });
+
+  it("names the domain when the title is only the address", () => {
+    render(<Thumbnail title="https://gpt.me/" domain="gpt.me" />);
+
+    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("GPT.me");
+    expect(screen.getByText("gpt.me")).toBeInTheDocument();
+  });
+
+  it("draws the site favicon on the cover when it is known", () => {
+    render(
+      <Thumbnail
+        title="Example"
+        domain="example.com"
+        faviconUrl="https://example.com/favicon.ico"
+      />,
+    );
+
+    const frame = screen.getByTestId("thumbnail-frame");
+    expect(frame.querySelector("img")).toHaveAttribute("src", "https://example.com/favicon.ico");
+  });
+
+  it("labels the compact frame with the brand only", () => {
+    render(<Thumbnail layout="compact" title="GPT.me" domain="gpt.me" />);
+
+    const placeholder = screen.getByTestId("thumbnail-placeholder");
+    expect(placeholder).toHaveTextContent("GPT");
+    expect(placeholder.textContent).not.toContain("GPT.me");
+    expect(placeholder.querySelector(".truncate")).toBeInTheDocument();
+  });
+
+  it("keeps a mosaic tile to the gradient with no text to clip", () => {
+    render(<Thumbnail layout="tile" title="GPT.me" domain="gpt.me" />);
+
+    expect(screen.getByTestId("thumbnail-frame")).toHaveClass("h-full", "w-full");
+    expect(screen.getByTestId("thumbnail-placeholder").textContent).toBe("");
+  });
 });
