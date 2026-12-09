@@ -15,12 +15,30 @@ import { SPRING_CONTROL } from "../../motion/presets.ts";
 import { db } from "../../persistence/db.ts";
 import { getPreference, setPreference } from "../../repositories/preferences.ts";
 import { listTrashedResources, purgeDeletedResources } from "../../repositories/resources.ts";
+import {
+  formatBytes,
+  readStorageEstimate,
+  STORAGE_GUARANTEE,
+  STORAGE_STEPS,
+  storageAdvice,
+  storageLevel,
+  storageRatio,
+  type StorageLevel,
+} from "../../services/storage.ts";
 import { useTheme } from "../../contexts/theme.tsx";
 import { useToast } from "../../contexts/toast.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
+
+/** Short label for the readout; the advice line carries the sentence. */
+const STORAGE_LABEL: Record<StorageLevel, string> = {
+  ok: "Room to spare",
+  warning: "Nearly full",
+  full: "Full",
+  unknown: "Not reported",
+};
 
 async function readPrefs() {
   const [theme, days] = await Promise.all([
@@ -68,6 +86,15 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     queryKey: ["trashed-count"],
     queryFn: () => listTrashedResources(db),
   });
+  // Always fresh: the number the user acts on must not be a five-minute-old cache.
+  const storage = useQuery({
+    queryKey: ["storage-estimate"],
+    queryFn: () => readStorageEstimate(),
+  });
+  const level: StorageLevel = storage.data ? storageLevel(storage.data) : "unknown";
+  const advice = storageAdvice(level);
+  const ratio = storage.data ? storageRatio(storage.data) : null;
+  const percent = ratio === null ? null : Math.round(ratio * 100);
 
   useEffect(() => {
     if (prefs.data) setDays(String(prefs.data.days));
@@ -191,6 +218,78 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         >
           <Button variant="secondary" size="sm" onClick={() => onExport?.()}>
             Export library…
+          </Button>
+        </Section>
+
+        <Section
+          title="Storage"
+          description="How much room this browser gives your library, and what happens when it runs out."
+        >
+          <div className="rounded-control border border-line bg-raised p-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm text-ink" data-testid="storage-usage">
+                {storage.isLoading
+                  ? "Reading storage use…"
+                  : storage.data === undefined || storage.data.usage === null
+                    ? "Usage is not reported by this browser."
+                    : `${formatBytes(storage.data.usage)} used${
+                        storage.data.quota === null ? "" : ` of ${formatBytes(storage.data.quota)}`
+                      }`}
+              </p>
+              <span
+                data-testid="storage-level"
+                className={cn("shrink-0 text-xs", level === "full" ? "text-danger" : "text-ink-3")}
+              >
+                {STORAGE_LABEL[level]}
+              </span>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-label="Browser storage used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent ?? 0}
+              aria-valuetext={percent === null ? "Usage not reported" : `${percent}% used`}
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-line"
+            >
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "h-full rounded-full transition-[width] duration-[180ms] ease-deck",
+                  level === "full" ? "bg-danger" : "bg-accent",
+                )}
+                style={{ width: `${percent ?? 0}%` }}
+              />
+            </div>
+
+            <p className="mt-2 text-sm text-ink-2" data-testid="storage-advice">
+              {advice.headline}
+              {advice.detail === "" ? null : ` ${advice.detail}`}
+            </p>
+            {storage.data === undefined ? null : (
+              <p className="mt-1 text-xs text-ink-3">
+                {storage.data.persisted
+                  ? "This browser promised to keep the data on this device."
+                  : "This browser may clear the data if the device runs short of space."}
+              </p>
+            )}
+          </div>
+
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-2">
+            {STORAGE_STEPS.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-ink-3">{STORAGE_GUARANTEE}</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={() => void storage.refetch()}
+            disabled={storage.isFetching}
+          >
+            Check again
           </Button>
         </Section>
 
