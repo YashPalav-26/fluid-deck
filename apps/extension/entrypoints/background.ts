@@ -493,15 +493,27 @@ export async function captureActiveTab(trigger: CaptureTrigger): Promise<Capture
 
 /**
  * Menus are browser-persisted, so this only needs to run on install/update.
- * `removeAll` first keeps it idempotent (a duplicate id would throw).
+ * `removeAll` first keeps it idempotent, but only the callback form guarantees
+ * the removal finished before `create` runs (the promise form is Chrome 123+).
+ * Reading `runtime.lastError` inside the create callback marks a duplicate-id
+ * result as handled, so MV3 never reports it as an unchecked runtime error.
  */
-export async function registerContextMenu(): Promise<void> {
+export async function registerContextMenus(): Promise<void> {
   try {
-    await browser.contextMenus.removeAll();
-    browser.contextMenus.create({
-      id: SAVE_MENU_ID,
-      title: "Save to Fluid Deck",
-      contexts: ["page"],
+    await new Promise<void>((resolve) => {
+      browser.contextMenus.removeAll(() => {
+        browser.contextMenus.create(
+          {
+            id: SAVE_MENU_ID,
+            title: "Save to Fluid Deck",
+            contexts: ["page"],
+          },
+          () => {
+            void browser.runtime.lastError;
+            resolve();
+          },
+        );
+      });
     });
   } catch (error) {
     console.info("[Fluid Deck] capture: context menu registration skipped %o", error);
@@ -612,7 +624,7 @@ export interface FluidDeckTestApi {
     tab: { id?: number; url?: string } | undefined,
     trigger: CaptureTrigger,
   ) => Promise<CaptureResult>;
-  registerContextMenu: () => Promise<void>;
+  registerContextMenus: () => Promise<void>;
   lastCapture: () => CaptureResult | undefined;
 }
 
@@ -629,7 +641,7 @@ globalThis.__fluidDeck = {
   queue: () => outbox.queue(),
   captureActiveTab,
   captureTab,
-  registerContextMenu,
+  registerContextMenus,
   lastCapture: () => lastCapture,
 };
 
@@ -643,7 +655,7 @@ export default defineBackground(() => {
     void reconcile();
     // Menus normally persist across restarts; re-creating is idempotent
     // (`removeAll` first) and covers browsers that drop them.
-    void registerContextMenu();
+    void registerContextMenus();
   });
   browser.alarms.onAlarm.addListener((alarm) => {
     void onAlarmWake(alarm.name);
@@ -668,7 +680,7 @@ export default defineBackground(() => {
   // EXT-005 — context menu: the browser supplies the tab that was clicked, so
   // no extra query (and no `tabs` permission) is needed.
   browser.runtime.onInstalled.addListener(() => {
-    void registerContextMenu();
+    void registerContextMenus();
   });
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== SAVE_MENU_ID) return;
