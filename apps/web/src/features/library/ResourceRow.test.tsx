@@ -50,7 +50,8 @@ describe("ResourceRow thumbnail", () => {
 
     expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
     const frame = screen.getByTestId("thumbnail-frame");
-    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("E");
+    // A 64×40 frame takes the brand label, never the whole name.
+    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("Example");
     // The cover is a gradient painted on the frame, not a grey box.
     expect(frame.getAttribute("style")).toContain("linear-gradient");
     // The row itself is untouched.
