@@ -2,10 +2,16 @@
  * Collection card — a 4:3 mosaic of the newest member thumbnails, over the
  * deterministic gradient tiles used by resource covers. The mosaic is derived
  * at render time from the join table; collections store no cover of their own.
+ *
+ * Tiles go through the shared `Thumbnail`, so a captured screenshot, a live
+ * `og:image` and a dead remote URL behave exactly as they do in the library,
+ * including the failed-source cache that keeps a broken URL from being asked
+ * for again.
  */
 import { MoreHorizontal } from "lucide-react";
 import type { CollectionSummary } from "../../services/library.ts";
 import { coverStyle, monogramFor } from "../library/cover.ts";
+import { Thumbnail } from "../library/Thumbnail.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "../../components/ui/Popover.tsx";
 
 interface CollectionCardProps {
@@ -24,13 +30,14 @@ export function CollectionCard({ summary, onOpen, onRename, onDelete }: Collecti
       <div className="grid aspect-[4/3] grid-cols-2 grid-rows-2 gap-px bg-line">
         {tiles.map((cover, index) =>
           cover ? (
-            <img
+            <Thumbnail
               key={index}
-              src={cover}
-              alt=""
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
+              layout="tile"
+              thumbnail={cover.thumbnail}
+              thumbnailUrl={cover.thumbnailUrl}
+              domain={cover.domain}
+              title={cover.title}
+              faviconUrl={cover.faviconUrl}
             />
           ) : (
             <div
