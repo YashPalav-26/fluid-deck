@@ -81,6 +81,8 @@ export const ResourceRow = memo(function ResourceRow({
         thumbnail={resource.thumbnail}
         thumbnailUrl={resource.thumbnailUrl}
         domain={resource.domain}
+        title={resource.title}
+        faviconUrl={resource.faviconUrl}
       />
 
       <span className="flex min-w-0 flex-1 items-center gap-2">
