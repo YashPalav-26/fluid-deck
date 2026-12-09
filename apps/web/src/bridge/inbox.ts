@@ -359,6 +359,21 @@ export function startInbox(options: InboxOptions): InboxHandle {
     protocolVersion: PROTOCOL_VERSION,
   });
 
+  // The extension's popup files captures into collections, so it needs to
+  // know which ones exist. Best effort: when this never arrives the popup
+  // keeps the default collection, and the capture still lands.
+  void options.database.collections
+    .toArray()
+    .then((collections) => {
+      post("library.collections", crypto.randomUUID(), {
+        collections: collections.map((collection) => ({
+          id: collection.id,
+          name: collection.name,
+        })),
+      });
+    })
+    .catch(() => undefined);
+
   return {
     nonce,
     stop() {
