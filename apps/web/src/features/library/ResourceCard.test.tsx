@@ -114,7 +114,16 @@ describe("ResourceCard thumbnail", () => {
       "href",
       "https://example.com/article",
     );
-    expect(screen.getByText("example.com")).toBeInTheDocument();
+    // The footer and the fallback lockup both print the domain.
+    expect(screen.getAllByText("example.com").length).toBeGreaterThan(0);
+  });
+
+  it("replaces the single-letter cover with the site name and domain", () => {
+    render(<ResourceCard resource={resource({ thumbnailUrl: "" })} />);
+
+    const placeholder = screen.getByTestId("thumbnail-placeholder");
+    expect(placeholder).toHaveTextContent("Example article");
+    expect(screen.getAllByText("example.com").length).toBeGreaterThan(0);
   });
 
   it("stays in the failed state across re-renders of the same resource", () => {
