@@ -50,6 +50,7 @@ describe("shared protocol seam", () => {
       "capture.ready",
       "library.removed",
       "library.verify",
+      "library.collections",
     ]);
     expect(PERMANENT_NACK_CODES).toEqual([
       "version",
