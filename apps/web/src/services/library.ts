@@ -148,8 +148,50 @@ export interface CollectionSummary {
   /** Live (non-trashed) member count. */
   count: number;
   childCount: number;
-  /** Up to four member thumbnails, newest first, for the mosaic cover. */
-  covers: string[];
+  /** Up to four member covers, best first, for the mosaic. */
+  covers: CollectionCover[];
+}
+
+/**
+ * One mosaic tile. The resource is reduced to what the shared `Thumbnail` needs,
+ * so the card cannot re-implement the capture → remote → gradient order.
+ */
+export interface CollectionCover {
+  /** Captured page screenshot; the best tile there is. */
+  thumbnail?: string;
+  /** Remote `og:image`, validated here and again by `Thumbnail`. */
+  thumbnailUrl?: string;
+  domain: string;
+  title: string;
+  faviconUrl?: string;
+}
+
+/** 0 = captured, 1 = remote, 2 = gradient cover only. */
+function coverRank(cover: CollectionCover): number {
+  if (cover.thumbnail !== undefined && cover.thumbnail !== "") return 0;
+  return cover.thumbnailUrl !== undefined ? 1 : 2;
+}
+
+function validUrl(raw: string): string | undefined {
+  return httpUrlSchema.safeParse(raw).success ? raw : undefined;
+}
+
+/**
+ * Real screenshots fill the mosaic before text-only members do: a collection of
+ * four captured pages shows four pages, not four gradients with screenshots
+ * hidden behind the four-item cap. Order inside a rank stays newest-first.
+ */
+function toCovers(list: readonly Resource[]): CollectionCover[] {
+  return list
+    .map((resource) => ({
+      thumbnail: resource.thumbnail ? resource.thumbnail : undefined,
+      thumbnailUrl: validUrl(resource.thumbnailUrl),
+      domain: resource.domain,
+      title: resource.title,
+      faviconUrl: validUrl(resource.faviconUrl),
+    }))
+    .sort((a, b) => coverRank(a) - coverRank(b))
+    .slice(0, 4);
 }
 
 export async function getCollectionSummaries(
@@ -188,10 +230,7 @@ export async function getCollectionSummaries(
       collection,
       count: list.length,
       childCount: children.get(collection.id) ?? 0,
-      covers: list
-        .map((resource) => resource.thumbnailUrl)
-        .filter((url) => httpUrlSchema.safeParse(url).success)
-        .slice(0, 4),
+      covers: toCovers(list),
     };
   });
 }
