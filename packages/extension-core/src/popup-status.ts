@@ -14,7 +14,7 @@
  * itself, so a reopened popup reconstructs the truth from durable state with
  * no second queue and no duplicated state machine.
  */
-import { canonicalizeUrl } from "@fluid-deck/core";
+import { canonicalizeUrl } from "@fluid-deck/core/url";
 import type { CaptureResult, CaptureTrigger } from "./capture.ts";
 import type { OutboxRecord } from "./outbox.ts";
 
@@ -26,12 +26,33 @@ export const SAVED_CAPTURES_STORAGE_KEY = "fluid-deck:saved-captures";
 export const FAILED_CAPTURES_STORAGE_KEY = "fluid-deck:failed-captures";
 
 /**
+ * The last collection list the web app synced. The popup offers real
+ * destinations from it; an empty list means "not synced yet", and the capture
+ * still lands in the default collection.
+ */
+export const COLLECTIONS_STORAGE_KEY = "fluid-deck:collections";
+
+/**
  * Internal popup → background runtime message (same family as
  * `READ_METADATA_MESSAGE`: extension-internal, never part of the R-2 web
  * bridge protocol). The background captures the popup's selected tab through
  * the one shared capture pipeline and returns a sanitized result.
  */
 export const POPUP_CAPTURE_MESSAGE = "fluiddeck:popup:capture";
+
+/**
+ * Internal popup → background runtime message: the live viewport preview for
+ * the popup card. Extension-internal, never part of the R-2 web bridge
+ * protocol.
+ */
+export const POPUP_PREVIEW_MESSAGE = "fluiddeck:popup:preview";
+
+/**
+ * Internal popup → background runtime message: is the web app bridge
+ * connected right now? Extension-internal, never part of the R-2 web bridge
+ * protocol.
+ */
+export const POPUP_BRIDGE_STATUS_MESSAGE = "fluiddeck:popup:bridge-status";
 
 /**
  * The popup-facing shape of a `CaptureResult`: the same statuses and fields,
