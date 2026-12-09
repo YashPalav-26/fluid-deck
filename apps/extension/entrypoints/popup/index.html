@@ -8,12 +8,44 @@
   <body>
     <main class="popup">
       <header class="popup__header">
+        <!-- The deck mark: three offset cards and one verdigris dot. -->
+        <span class="popup__mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <rect class="mark-back" x="3" y="8" width="15" height="18" rx="4" transform="rotate(-17 10.5 17)" />
+            <rect class="mark-middle" x="7" y="5" width="15" height="18" rx="4" transform="rotate(-8 14.5 14)" />
+            <rect class="mark-front" x="11" y="3" width="15" height="18" rx="4" />
+            <circle class="mark-dot" cx="22" cy="22" r="3" />
+          </svg>
+        </span>
         <h1 class="popup__brand">Fluid Deck</h1>
+        <span class="popup__bridge" id="bridge-dot" data-state="offline" role="img" aria-label="App bridge offline"></span>
+        <button class="popup__open" id="open-app" type="button" aria-label="Open Fluid Deck" title="Open Fluid Deck">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M6 3h7v7M13 3 4.5 11.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
       </header>
 
-      <section class="popup__page" aria-label="Current page">
-        <p class="popup__title" id="page-title">Checking this tab…</p>
-        <p class="popup__host" id="page-host"></p>
+      <!-- The page being captured: 16:10 preview, identity, editable title. -->
+      <section class="popup__card" aria-label="Current page">
+        <div class="popup__preview" id="preview-media">
+          <img class="popup__preview-image" id="preview-image" alt="" />
+          <span class="popup__monogram" id="preview-monogram" aria-hidden="true" hidden></span>
+        </div>
+        <div class="popup__identity">
+          <img class="popup__favicon" id="preview-favicon" alt="" hidden />
+          <p class="popup__host" id="page-host"></p>
+          <span class="popup__badge" id="save-badge" data-tone="neutral">New</span>
+        </div>
+        <textarea
+          class="popup__title"
+          id="page-title"
+          rows="1"
+          aria-label="Page title"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Untitled page"
+        ></textarea>
       </section>
 
       <!-- Status lives here; the live region re-announces on every change. -->
@@ -30,15 +62,44 @@
 
       <p class="popup__queue" id="queue-summary" hidden></p>
 
+      <div class="popup__fields">
+        <div class="popup__field">
+          <label class="popup__label" for="collection-select">Collection</label>
+          <select class="popup__select" id="collection-select" aria-label="Collection"></select>
+        </div>
+        <div class="popup__field">
+          <span class="popup__label" id="tags-label">Tags</span>
+          <div class="popup__tags" id="tag-pills" role="group" aria-labelledby="tags-label"></div>
+          <input
+            class="popup__tag-input"
+            id="tag-input"
+            type="text"
+            placeholder="Add a tag"
+            aria-label="Add a tag"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+      </div>
+
+      <button class="popup__note-toggle" id="note-toggle" type="button" aria-expanded="false" aria-controls="note-field">
+        + Add note
+      </button>
+      <textarea
+        class="popup__note"
+        id="note-field"
+        rows="2"
+        placeholder="Add a note"
+        aria-label="Note"
+        hidden
+      ></textarea>
+
       <form id="save-form">
         <button class="popup__save" id="save-button" type="submit" disabled>
           <span class="popup__save-label" id="save-label">Save page</span>
+          <span class="popup__shortcut" aria-hidden="true">↵</span>
         </button>
       </form>
-
-      <footer class="popup__footer">
-        <button class="popup__open" id="open-app" type="button">Open Fluid Deck</button>
-      </footer>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>
