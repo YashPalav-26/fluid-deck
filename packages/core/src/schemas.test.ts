@@ -107,6 +107,22 @@ describe("resource schema", () => {
     expect(resourcePatchSchema.safeParse({ canonicalUrl: "https://x.test" }).success).toBe(false);
     expect(resourcePatchSchema.safeParse({ source: "import" }).success).toBe(false);
   });
+
+  it("lets a patch carry a captured thumbnail, but only a bounded one", () => {
+    const captured = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+    expect(resourcePatchSchema.safeParse({ thumbnail: captured }).success).toBe(true);
+    expect(resourcePatchSchema.safeParse({ thumbnail: "" }).success).toBe(true);
+
+    for (const thumbnail of [
+      "https://cdn.example.com/og.jpg",
+      "data:image/svg+xml;base64,PHN2Zy8+",
+      `data:image/webp;base64,${"A".repeat(THUMBNAIL_MAX_CHARS)}`,
+    ]) {
+      expect(resourcePatchSchema.safeParse({ thumbnail }).success, thumbnail.slice(0, 40)).toBe(
+        false,
+      );
+    }
+  });
 });
 
 describe("collection schema", () => {
