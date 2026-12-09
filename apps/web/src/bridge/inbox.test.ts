@@ -304,7 +304,8 @@ describe("capture inbox", () => {
     // gets no ack and no nack.
     expect(
       posted.filter(
-        (entry) => entry.message.type !== "capture.ready" && entry.message.type !== "library.collections",
+        (entry) =>
+          entry.message.type !== "capture.ready" && entry.message.type !== "library.collections",
       ),
     ).toEqual([]);
   });
@@ -315,7 +316,9 @@ describe("capture inbox", () => {
     const handle = start(win, { createNonce: () => "n" });
 
     await vi.waitFor(() =>
-      expect(posted.filter((entry) => entry.message.type === "library.collections")).toHaveLength(1),
+      expect(posted.filter((entry) => entry.message.type === "library.collections")).toHaveLength(
+        1,
+      ),
     );
     const announcement = posted.find((entry) => entry.message.type === "library.collections");
     expect(announcement?.message.payload).toMatchObject({
@@ -399,6 +402,85 @@ describe("capture inbox", () => {
       resourceId: first,
     });
     expect((await getResource(db, first))?.deletedAt).toBeNull();
+  });
+
+  it("fills a saved page's missing screenshot and metadata on a re-capture", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const thumbnail = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+    const first = crypto.randomUUID();
+
+    // Saved before viewport capture existed: no image, and the address is the title.
+    emit(
+      deliverEnvelope(
+        first,
+        handle.nonce,
+        draftInput(first, { url: "https://gpt.me/", title: "https://gpt.me/" }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+
+    const again = crypto.randomUUID();
+    emit(
+      deliverEnvelope(
+        again,
+        handle.nonce,
+        draftInput(again, {
+          url: "https://gpt.me/",
+          title: "GPT.me — chat",
+          description: "Captured description",
+          faviconUrl: "https://gpt.me/favicon.ico",
+          thumbnailUrl: "https://gpt.me/og.png",
+          thumbnail,
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(2));
+
+    expect(acked(posted)[1]!.message.payload).toMatchObject({
+      outcome: "duplicate",
+      resourceId: first,
+    });
+    expect(await getResource(db, first)).toMatchObject({
+      id: first,
+      title: "GPT.me — chat",
+      description: "Captured description",
+      faviconUrl: "https://gpt.me/favicon.ico",
+      thumbnailUrl: "https://gpt.me/og.png",
+      thumbnail,
+    });
+    expect(await db.resources.count()).toBe(1);
+  });
+
+  it("keeps its own capture and title when a page is saved again", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const firstThumbnail = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQB";
+    const secondThumbnail = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQC";
+    const first = crypto.randomUUID();
+
+    emit(
+      deliverEnvelope(
+        first,
+        handle.nonce,
+        draftInput(first, { title: "My own title", thumbnail: firstThumbnail }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+
+    const again = crypto.randomUUID();
+    emit(
+      deliverEnvelope(
+        again,
+        handle.nonce,
+        draftInput(again, { title: "The page's title", thumbnail: secondThumbnail }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(2));
+
+    const stored = await getResource(db, first);
+    expect(stored?.title).toBe("My own title");
+    expect(stored?.thumbnail).toBe(firstThumbnail);
   });
 
   it("answers a library verify with the pages it no longer holds", async () => {
