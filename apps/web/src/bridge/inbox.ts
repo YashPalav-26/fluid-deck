@@ -17,9 +17,14 @@
  * extraction. Those belong to the extension core and the resource card.
  */
 import { canonicalizeUrl, httpUrlSchema, isThumbnailDataUrl } from "@fluid-deck/core";
+import type { Resource, ResourcePatch } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
-import { createResourceWithMembers, restoreResource } from "../repositories/resources.ts";
+import {
+  createResourceWithMembers,
+  restoreResource,
+  updateResource,
+} from "../repositories/resources.ts";
 import { syncResource } from "../services/search.ts";
 import { RepositoryError } from "../repositories/errors.ts";
 import {
@@ -164,6 +169,48 @@ function safeThumbnail(value: string | undefined): string {
   return value !== undefined && isThumbnailDataUrl(value) ? value : "";
 }
 
+/**
+ * True when the stored title says nothing the page says: empty, or the URL the
+ * page was saved from. A bookmark captured before metadata extraction landed
+ * carries its own address as a title.
+ */
+function isPlaceholderTitle(title: string, draft: CaptureDraft): boolean {
+  const value = title.trim();
+  if (value === "") return true;
+  if (value === draft.url) return true;
+  try {
+    return canonicalizeUrl(value) === canonicalizeUrl(draft.url);
+  } catch {
+    // A human title is not a URL; keep it.
+    return false;
+  }
+}
+
+/**
+ * A re-capture of a page already in the library is the only way an old row can
+ * gain what it never had: the viewport screenshot and the metadata that was not
+ * collected then. Only empty fields are filled — nothing the user may have
+ * edited is overwritten, and an existing capture is never replaced.
+ */
+export function backfillPatch(existing: Resource, draft: CaptureDraft): ResourcePatch {
+  const patch: ResourcePatch = {};
+
+  const thumbnail = safeThumbnail(draft.thumbnail);
+  if (!existing.thumbnail && thumbnail !== "") patch.thumbnail = thumbnail;
+
+  if (!existing.description && draft.description) patch.description = draft.description;
+
+  const faviconUrl = safeOptionalUrl(draft.faviconUrl);
+  if (!existing.faviconUrl && faviconUrl !== "") patch.faviconUrl = faviconUrl;
+
+  const thumbnailUrl = safeOptionalUrl(draft.thumbnailUrl);
+  if (!existing.thumbnailUrl && thumbnailUrl !== "") patch.thumbnailUrl = thumbnailUrl;
+
+  if (draft.title && isPlaceholderTitle(existing.title, draft)) patch.title = draft.title;
+
+  return patch;
+}
+
 function toResourceInput(draft: CaptureDraft) {
   return {
     url: draft.url,
@@ -277,17 +324,28 @@ export function startInbox(options: InboxOptions): InboxHandle {
       // A trashed bookmark still owns its canonical URL, so a re-capture of
       // the same page resolves to it. Saving a page means it is in the library
       // again, so the trashed row is restored instead of staying hidden.
-      const resource =
+      let resource =
         result.duplicate && result.resource.deletedAt !== null
           ? await restoreResource(options.database, result.resource.id)
           : result.resource;
+      if (result.duplicate) {
+        // Re-saving an old bookmark upgrades it. A backfill failure must not
+        // turn a successful delivery into a NACK the extension would retry, so
+        // the row is kept as it was and the capture is still acked.
+        const patch = backfillPatch(resource, draft);
+        if (Object.keys(patch).length > 0) {
+          resource = await updateResource(options.database, resource.id, patch).catch(
+            () => resource,
+          );
+        }
+      }
       post("capture.ack", captureId, {
         captureId,
         outcome: result.duplicate ? "duplicate" : "created",
         resourceId: resource.id,
         ...(result.duplicate ? { duplicateOf: resource.id } : {}),
       });
-      options.onCommitted?.(result);
+      options.onCommitted?.({ ...result, resource });
       void syncResource(options.database, resource);
     } catch (error) {
       // Never ack a failed write: the extension keeps the draft and retries.
