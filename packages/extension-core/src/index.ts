@@ -31,6 +31,12 @@ export const MESSAGE_TYPES = [
    * the app is asked which of the pages the extension remembers still exist.
    */
   "library.verify",
+  /**
+   * Web app → extension: the collections the library holds, so the popup can
+   * offer real destinations. Additive: an app that does not send it leaves the
+   * popup with the default collection.
+   */
+  "library.collections",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
@@ -108,9 +114,26 @@ export const nackPayloadSchema = z.object({
   message: z.string().optional(),
 });
 
+/** A collection as the popup needs it: an id it can file with, a name it can show. */
+export const collectionSummarySchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(200),
+});
+
 export const readyPayloadSchema = z.object({
   nonce: z.string().min(1),
   protocolVersion: z.number().int().positive(),
+  /**
+   * The app's collections, so the popup can offer real destinations.
+   * Optional on purpose: an app that predates this field sends none, and the
+   * popup then keeps the default collection.
+   */
+  collections: z.array(collectionSummarySchema).max(200).optional(),
+});
+
+/** The collection list the app syncs to the extension. */
+export const collectionsPayloadSchema = z.object({
+  collections: z.array(collectionSummarySchema).max(200),
 });
 
 /** Bounded batch of canonical URLs removed from the library in one action. */
@@ -127,6 +150,50 @@ export function isSupportedVersion(version: number): boolean {
   return version === PROTOCOL_VERSION;
 }
 
+/**
+ * Triage the popup adds on top of the extracted metadata: a cleaned-up title,
+ * the collection to file into, the tags to apply and a note.
+ *
+ * Every field is optional and every field is user input, so it is normalised
+ * before it reaches the draft — an unknown collection id or an empty tag must
+ * never turn a valid capture into a rejected one.
+ */
+export interface CaptureOverrides {
+  title?: string;
+  collectionIds?: string[];
+  tagNames?: string[];
+  notes?: string;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_TAGS = 10;
+const MAX_COLLECTIONS = 20;
+
+/** Trims, drops empties and bounds every override. Never throws. */
+export function normalizeOverrides(
+  overrides: CaptureOverrides | undefined,
+): Required<CaptureOverrides> {
+  const title = typeof overrides?.title === "string" ? overrides.title.trim() : "";
+  const notes = typeof overrides?.notes === "string" ? overrides.notes.trim() : "";
+  const tagNames: string[] = [];
+  for (const raw of Array.isArray(overrides?.tagNames) ? overrides.tagNames : []) {
+    if (typeof raw !== "string") continue;
+    const tag = raw.trim().slice(0, 200);
+    if (tag === "" || tagNames.includes(tag)) continue;
+    tagNames.push(tag);
+    if (tagNames.length >= MAX_TAGS) break;
+  }
+  const collectionIds = (Array.isArray(overrides?.collectionIds) ? overrides.collectionIds : [])
+    .filter((id): id is string => typeof id === "string" && UUID_PATTERN.test(id))
+    .slice(0, MAX_COLLECTIONS);
+  return {
+    title: title.slice(0, MAX_STRING_LENGTH),
+    collectionIds,
+    tagNames,
+    notes: notes.slice(0, MAX_STRING_LENGTH),
+  };
+}
+
 export * from "./outbox.ts";
 export * from "./capture.ts";
 export * from "./popup-status.ts";
@@ -136,6 +203,8 @@ export * from "./thumbnail.ts";
 export * from "./thumbnail-capture.ts";
 export * from "./bridge-transport.ts";
 export * from "./bridge-relay.ts";
+export * from "./domain-cover.ts";
+export * from "./popup-triage.ts";
 
 /** Maps EXT-002 metadata onto the frozen R-2 draft (validated at the boundary). */
 export function createCaptureDraft(input: {
@@ -145,20 +214,28 @@ export function createCaptureDraft(input: {
   capturedAt: number;
   /** Encoded 640×400 thumbnail, when the viewport capture succeeded. */
   thumbnail?: string;
+  /** Popup triage applied on top of the extracted metadata. */
+  overrides?: CaptureOverrides;
 }): CaptureDraft {
   // The thumbnail is a bonus, never a precondition: an invalid or oversized
   // string is dropped here so the draft (and the bookmark) still lands.
   const thumbnail = sanitizeThumbnail(input.thumbnail);
+  const overrides = normalizeOverrides(input.overrides);
   return captureDraftSchema.parse({
     captureId: input.captureId,
     url: input.url,
     capturedAt: input.capturedAt,
     source: "extension",
-    title: input.metadata.title,
+    // An empty override keeps the extracted title: the user cleared the field
+    // by accident more often than they meant to save a nameless bookmark.
+    title: overrides.title || input.metadata.title,
     description: input.metadata.description,
     thumbnailUrl: input.metadata.imageUrl,
     faviconUrl: input.metadata.faviconUrl,
     canonicalUrlHint: input.metadata.canonicalUrl,
     ...(thumbnail === undefined ? {} : { thumbnail }),
+    ...(overrides.collectionIds.length > 0 ? { collectionIds: overrides.collectionIds } : {}),
+    ...(overrides.tagNames.length > 0 ? { tagNames: overrides.tagNames } : {}),
+    ...(overrides.notes === "" ? {} : { notes: overrides.notes }),
   });
 }
