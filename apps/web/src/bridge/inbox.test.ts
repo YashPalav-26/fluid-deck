@@ -324,7 +324,7 @@ describe("capture inbox", () => {
     expect(announcement?.message.meta?.nonce).toBe(handle.nonce);
   });
 
-  it("stores a captured thumbnail and drops one that failed validation", async () => {
+  it("stores the captured thumbnail and drops one that failed validation", async () => {
     const { win, posted, emit } = createWindow();
     const handle = start(win, { createNonce: () => "n" });
     const thumbnail = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
@@ -350,6 +350,36 @@ describe("capture inbox", () => {
     const stored = await getResource(db, withBadThumbnail);
     expect(stored?.title).toBe("Bridge capture");
     expect(stored?.thumbnail).toBe("");
+  });
+
+  it("persists title, description, favicon and thumbnail together", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const id = crypto.randomUUID();
+    const thumbnail = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, {
+          title: "Captured page title",
+          description: "Captured page description",
+          faviconUrl: "https://example.com/favicon.ico",
+          thumbnailUrl: "https://example.com/cover.png",
+          thumbnail,
+        }),
+      ),
+    );
+
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect(await getResource(db, id)).toMatchObject({
+      title: "Captured page title",
+      description: "Captured page description",
+      faviconUrl: "https://example.com/favicon.ico",
+      thumbnailUrl: "https://example.com/cover.png",
+      thumbnail,
+    });
   });
 
   it("restores a trashed bookmark when the page is captured again", async () => {
