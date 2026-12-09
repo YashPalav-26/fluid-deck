@@ -11,6 +11,7 @@ import { createCollection } from "../repositories/collections.ts";
 import { createTag } from "../repositories/tags.ts";
 import { addResourceToCollection, addTagToResource } from "../repositories/relationships.ts";
 import {
+  getCollectionSummaries,
   getLibraryResources,
   nextWindowSize,
   windowedResources,
@@ -104,6 +105,50 @@ describe("getLibraryResources", () => {
       unorganized: true,
     });
     expect(unorganized.map((r) => r.id)).toEqual([loose.resource.id]);
+  });
+});
+
+describe("getCollectionSummaries covers", () => {
+  const captured = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+  it("prefers a capture over a remote image, then a gradient, and caps at four", async () => {
+    const { collection } = await createCollection(fixture.db, { name: "Mosaic", parentId: null });
+    const older = await createResource(fixture.db, {
+      ...input("https://a.example.com/1", "Captured"),
+      thumbnail: captured,
+    });
+    const remote = await createResource(fixture.db, {
+      ...input("https://b.example.com/2", "Remote"),
+      thumbnailUrl: "https://cdn.example.com/og.png",
+    });
+    const plains = await Promise.all(
+      ["c", "d", "e"].map((label) =>
+        createResource(fixture.db, input(`https://${label}.example.com/3`, `Plain ${label}`)),
+      ),
+    );
+
+    for (const created of [older, remote, ...plains]) {
+      await addResourceToCollection(fixture.db, created.resource.id, collection.id);
+    }
+
+    const summary = (await getCollectionSummaries(fixture.db)).find(
+      (entry) => entry.collection.id === collection.id,
+    );
+
+    expect(summary?.covers).toHaveLength(4);
+    expect(summary?.covers[0]).toMatchObject({
+      domain: "a.example.com",
+      thumbnail: captured,
+      title: "Captured",
+    });
+    expect(summary?.covers[1]).toMatchObject({
+      domain: "b.example.com",
+      thumbnailUrl: "https://cdn.example.com/og.png",
+    });
+    // Text-only members keep the mosaic full, but never outrank a real image.
+    expect(summary?.covers[2]?.thumbnail).toBeUndefined();
+    expect(summary?.covers[2]?.thumbnailUrl).toBeUndefined();
+    expect(summary?.count).toBe(5);
   });
 });
 
