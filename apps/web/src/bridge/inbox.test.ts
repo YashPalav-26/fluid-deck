@@ -300,7 +300,28 @@ describe("capture inbox", () => {
     emit({ ...valid, meta: undefined });
 
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(posted.filter((entry) => entry.message.type !== "capture.ready")).toEqual([]);
+    // Only the app's own announcements are allowed out; untrusted traffic
+    // gets no ack and no nack.
+    expect(
+      posted.filter(
+        (entry) => entry.message.type !== "capture.ready" && entry.message.type !== "library.collections",
+      ),
+    ).toEqual([]);
+  });
+
+  it("announces its collections so the extension can offer real destinations", async () => {
+    const { win, posted } = createWindow();
+    const { collection } = await createCollection(db, { name: "Reading" });
+    const handle = start(win, { createNonce: () => "n" });
+
+    await vi.waitFor(() =>
+      expect(posted.filter((entry) => entry.message.type === "library.collections")).toHaveLength(1),
+    );
+    const announcement = posted.find((entry) => entry.message.type === "library.collections");
+    expect(announcement?.message.payload).toMatchObject({
+      collections: [{ id: collection.id, name: "Reading" }],
+    });
+    expect(announcement?.message.meta?.nonce).toBe(handle.nonce);
   });
 
   it("stores a captured thumbnail and drops one that failed validation", async () => {
