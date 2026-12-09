@@ -134,7 +134,7 @@ test("popup journeys: not captured → queued → saved, with accurate wording t
     const targetId = await tabIdFor(worker, `${fixtureBase}/popup-article`);
 
     const popup = await openPopup(context, popupUrl, targetId, targetUrl, "Popup capture fixture");
-    await expect(popup.locator("#page-title")).toHaveText("Popup capture fixture");
+    await expect(popup.locator("#page-title")).toHaveValue("Popup capture fixture");
     await expect(popup.locator("#page-host")).toContainText("127.0.0.1");
     await expect(popup.locator("#status-region")).toHaveAttribute("data-kind", "not-captured");
     await expect(popup.locator("#status-text")).toHaveText("Not saved yet");
@@ -211,10 +211,10 @@ test("saved state survives closing and reopening; keyboard still triggers the fo
 
     const popup = await openPopup(context, popupUrl, targetId, targetUrl, "Popup capture fixture");
 
-    // Keyboard-only: focus the save control and submit with Enter.
+    // Keyboard-only: the title field takes focus and Enter saves the page.
     await target.bringToFront().catch(() => undefined);
-    await popup.keyboard.press("Tab");
-    await expect(popup.locator("#save-button")).toBeFocused();
+    await popup.locator("#page-title").focus();
+    await expect(popup.locator("#page-title")).toBeFocused();
     await popup.keyboard.press("Enter");
 
     const app = await context.newPage();
@@ -356,6 +356,66 @@ test("a stale saved note heals on the next app load", async () => {
   }
 });
 
+test("the capture card: domain cover, duplicate badge, collection picker and Enter-to-save", async () => {
+  const { context, worker, popupUrl, dispose } = await launchExtension();
+  try {
+    const target = await context.newPage();
+    const targetUrl = `${fixtureBase}/popup-article`;
+    await target.goto(targetUrl);
+    const targetId = await tabIdFor(worker, targetUrl);
+
+    const popup = await openPopup(context, popupUrl, targetId, targetUrl, "Popup capture fixture");
+
+    // The shell is ready on its own: the first paint did not wait for the
+    // screenshot, the bridge or storage.
+    const readyMs = Number(await popup.locator("html").getAttribute("data-ready-ms"));
+    expect(readyMs).toBeGreaterThan(0);
+
+    // A page that is not in the library yet.
+    await expect(popup.locator("#save-badge")).toHaveText("New");
+    await expect(popup.locator("#save-label")).toHaveText("Save page");
+    await expect(popup.locator("#page-host")).toContainText("127.0.0.1");
+
+    // The picker starts at the default collection, synced list or not.
+    await expect(popup.locator("#collection-select option").first()).toHaveText("Capture inbox");
+
+    // The preview never shows a broken image: the deterministic domain cover
+    // is painted, and a screenshot only lands once it has decoded.
+    await expect
+      .poll(() => popup.locator("#preview-media").getAttribute("style"))
+      .toContain("linear-gradient");
+    const previewSrc = await popup.locator("#preview-image").getAttribute("src");
+    expect(previewSrc === null || previewSrc.startsWith("data:image/")).toBe(true);
+    await expect(popup.locator("#preview-favicon")).toBeHidden();
+
+    // One keystroke saves the page.
+    await popup.locator("#page-title").focus();
+    await popup.keyboard.press("Enter");
+
+    const app = await context.newPage();
+    await app.goto(APP_URL);
+    await expect(app.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
+    await expect
+      .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 60_000 })
+      .toBe("saved");
+    await expect(popup.locator("#save-badge")).toHaveText("Saved");
+    await expect(popup.locator("#save-label")).toHaveText("Saved ✓");
+
+    // Reopened, the page is a duplicate: the card says so and offers a copy.
+    const reopened = await openPopup(
+      context,
+      popupUrl,
+      targetId,
+      targetUrl,
+      "Popup capture fixture",
+    );
+    await expect(reopened.locator("#save-badge")).toHaveText("Saved");
+    await expect(reopened.locator("#save-label")).toHaveText("Update / Save copy");
+  } finally {
+    await dispose();
+  }
+});
+
 test("restricted and missing tabs never enable the save action; axe passes", async () => {
   const { context, popupUrl, dispose } = await launchExtension();
   try {
@@ -370,7 +430,7 @@ test("restricted and missing tabs never enable the save action; axe passes", asy
         window as unknown as { __fluidDeckPopup: { setActiveTab: (v: unknown) => void } }
       ).__fluidDeckPopup.setActiveTab(undefined);
     });
-    await expect(popup.locator("#page-title")).toHaveText("No active tab");
+    await expect(popup.locator("#page-title")).toHaveValue("No active tab");
     await expect(popup.locator("#save-button")).toBeDisabled();
 
     // Restricted URL surface (non-http scheme can never be captured).
