@@ -41,6 +41,16 @@ export interface CaptureMetadata {
 export const EXTRACTION_TIMEOUT_MS = 5_000;
 export const EXTRACTION_MAX_BYTES = 512 * 1024;
 
+/** Longest excerpt taken from page copy when no meta description exists. */
+export const MAX_DESCRIPTION_LENGTH = 240;
+/** Copy is bounded before whitespace collapsing, so a huge SPA stays cheap. */
+const MAX_COPY_SCAN_LENGTH = 4_000;
+/** Shorter text is usually chrome (cookie bars, captions), not the page's summary. */
+const MIN_PARAGRAPH_LENGTH = 40;
+/** A hydrated SPA can set its title after `document_idle`; poll briefly for it. */
+export const METADATA_HYDRATION_WAIT_MS = 1_000;
+export const METADATA_HYDRATION_POLL_MS = 100;
+
 export interface ExtractMetadataOptions {
   fetchImpl?: typeof fetch;
   parseHtml?: (html: string) => Document | null;
@@ -105,16 +115,87 @@ function collectMeta(document: Document): Map<string, string> {
   return found;
 }
 
-function collectLinks(document: Document): { canonical?: string; icon?: string } {
-  const links: { canonical?: string; icon?: string } = {};
+function collectLinks(document: Document): {
+  canonical?: string;
+  /** `rel="icon"` / `rel="shortcut icon"`, then Apple touch icons, in DOM order. */
+  icons: string[];
+} {
+  const links: { canonical?: string; icons: string[] } = { icons: [] };
+  const touchIcons: string[] = [];
   for (const element of document.querySelectorAll("link")) {
     const href = element.getAttribute("href");
-    const rels = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
     if (!href) continue;
+    const rels = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
     if (links.canonical === undefined && rels.includes("canonical")) links.canonical = href;
-    if (links.icon === undefined && rels.includes("icon")) links.icon = href;
+    if (rels.includes("icon")) {
+      links.icons.push(href);
+    } else if (rels.includes("apple-touch-icon") || rels.includes("apple-touch-icon-precomposed")) {
+      touchIcons.push(href);
+    }
   }
+  links.icons.push(...touchIcons);
   return links;
+}
+
+/** A page with no declared icon still has the conventional root favicon. */
+function defaultFavicon(pageUrl: string): string | undefined {
+  try {
+    const candidate = new URL("/favicon.ico", pageUrl).href;
+    return httpUrlSchema.safeParse(candidate).success ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function firstHeading(document: Document): string | undefined {
+  for (const selector of ["h1", "main h2", "article h2"]) {
+    for (const element of document.querySelectorAll(selector)) {
+      const text = clean(element.textContent);
+      if (text) return text;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * True when a document title carries no information — empty, the URL itself,
+ * or the URL-derived form ("example.com — page"). SPAs often leave one of these
+ * in place while the real title hydrates, so it must not win over `<h1>`.
+ */
+function isUrlLikeTitle(title: string, pageUrl: string): boolean {
+  const value = title.trim().toLowerCase();
+  if (value === "") return true;
+  if (/^https?:\/\//.test(value)) return true;
+  try {
+    const url = new URL(pageUrl);
+    const host = url.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "") return false;
+    if (value === host || value === url.host.toLowerCase()) return true;
+    const firstToken = value.split(/[\s|—–-]+/)[0] ?? "";
+    return firstToken === host;
+  } catch {
+    return false;
+  }
+}
+
+/** First meaningful paragraph, then `<main>`/`<article>` copy as a last resort. */
+function pageDescription(document: Document): string | undefined {
+  for (const selector of ["main p", "article p", '[role="main"] p', "p"]) {
+    for (const element of document.querySelectorAll(selector)) {
+      const text = clean(element.textContent?.slice(0, MAX_COPY_SCAN_LENGTH));
+      if (text && text.length >= MIN_PARAGRAPH_LENGTH) {
+        return text.slice(0, MAX_DESCRIPTION_LENGTH);
+      }
+    }
+  }
+  for (const selector of ["main", "article", '[role="main"]']) {
+    const element = document.querySelector(selector);
+    const text = clean(element?.textContent?.slice(0, MAX_COPY_SCAN_LENGTH));
+    if (text && text.length >= MIN_PARAGRAPH_LENGTH) {
+      return text.slice(0, MAX_DESCRIPTION_LENGTH);
+    }
+  }
+  return undefined;
 }
 
 /** Pure DOM extraction — the approved mechanism (no network, no parsing library). */
@@ -130,13 +211,18 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     return undefined;
   };
 
+  // A URL-ish <title> ("api.empero.org — models") is a placeholder, not a name.
   const pageTitle = clean(document.title);
+  const usablePageTitle =
+    pageTitle !== undefined && !isUrlLikeTitle(pageTitle, pageUrl) ? pageTitle : undefined;
   const ogTitle = pick("og:title");
   const twitterTitle = pick("twitter:title");
-  const title = ogTitle ?? twitterTitle ?? pageTitle ?? deriveTitle(pageUrl);
-  const titleFromUrl = !ogTitle && !twitterTitle && !pageTitle;
+  const heading = firstHeading(document);
+  const title = ogTitle ?? twitterTitle ?? usablePageTitle ?? heading ?? deriveTitle(pageUrl);
+  const titleFromUrl = title === deriveTitle(pageUrl);
 
-  const description = pick("og:description") ?? pick("twitter:description") ?? pick("description");
+  const description =
+    pick("og:description", "twitter:description", "description") ?? pageDescription(document);
   const imageUrl =
     resolveUrl(pick("og:image", "og:image:url"), pageUrl) ??
     resolveUrl(pick("twitter:image", "twitter:image:src"), pageUrl);
@@ -151,6 +237,11 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     canonicalUrl = rawCanonical;
   }
 
+  const declaredIcons = links.icons
+    .map((href) => resolveUrl(href, pageUrl))
+    .filter((href): href is string => href !== undefined);
+  const faviconUrl = declaredIcons[0] ?? (links.icons.length === 0 ? defaultFavicon(pageUrl) : undefined);
+
   const notes: string[] = [];
   if (titleFromUrl) notes.push("title:url-derived");
 
@@ -159,11 +250,49 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     description,
     siteName,
     canonicalUrl,
-    faviconUrl: resolveUrl(links.icon, pageUrl),
+    faviconUrl,
     imageUrl,
     status: !titleFromUrl && description && imageUrl ? "complete" : "partial",
     notes: notes.slice(0, MAX_EXTRACTION_NOTES),
   };
+}
+
+export interface ReadMetadataOptions {
+  /** How long to wait for an SPA to hydrate a real title. */
+  waitMs?: number;
+  /** Poll interval while waiting. */
+  pollMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Live-DOM read with a brief hydration wait. SPAs such as chatgpt.com render
+ * their `<title>`/Open Graph tags after `document_idle`, so a single immediate
+ * read can capture the URL-derived placeholder. Poll until the title becomes
+ * informative, or the (default one second) budget expires.
+ */
+export async function readMetadataWhenReady(
+  document: Document,
+  pageUrl: string,
+  options: ReadMetadataOptions = {},
+): Promise<CaptureMetadata> {
+  const waitMs = Math.max(0, options.waitMs ?? METADATA_HYDRATION_WAIT_MS);
+  const pollMs = Math.max(1, options.pollMs ?? METADATA_HYDRATION_POLL_MS);
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  let metadata = readMetadata(document, pageUrl);
+  if (!metadata.notes.includes("title:url-derived")) return metadata;
+
+  const deadline = now() + waitMs;
+  while (now() < deadline) {
+    await sleep(Math.min(pollMs, Math.max(1, deadline - now())));
+    metadata = readMetadata(document, pageUrl);
+    if (!metadata.notes.includes("title:url-derived")) return metadata;
+  }
+  return metadata;
 }
 
 /** Predictable payload when there is no page to read: URL-derived title only. */
