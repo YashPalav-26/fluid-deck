@@ -5,7 +5,7 @@ import {
   THUMBNAIL_WIDTH,
   cropBox,
   qualityAt,
-  readMetadata,
+  readMetadataWhenReady,
   sanitizeThumbnail,
 } from "@fluid-deck/extension-core";
 import { COMPOSE_THUMBNAIL_MESSAGE } from "../src/capture-screenshot.ts";
@@ -69,13 +69,19 @@ async function composeThumbnail(dataUrl: unknown): Promise<string | undefined> {
 
 export default defineContentScript({
   matches: ["<all_urls>"],
-  runAt: "document_idle",
+  // The listener must exist before the page is fully loaded: a capture can be
+  // triggered while a slow SPA is still hydrating, and `document_start` is the
+  // only injection point that guarantees a receiver. Metadata is read on the
+  // message, so the DOM is already current by then.
+  runAt: "document_start",
   main() {
     browser.runtime.onMessage.addListener((message: unknown) => {
       const type = (message as { type?: unknown } | null)?.type;
       try {
         if (type === READ_METADATA_MESSAGE) {
-          return Promise.resolve(readMetadata(document, location.href));
+          // A brief hydration wait covers SPAs that set their title after load;
+          // thumbnail composition stays a separate message and never gates this.
+          return readMetadataWhenReady(document, location.href);
         }
         if (type === COMPOSE_THUMBNAIL_MESSAGE) {
           return composeThumbnail((message as { dataUrl?: unknown }).dataUrl);
