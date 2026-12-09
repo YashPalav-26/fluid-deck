@@ -7,9 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 import { captureDraftSchema, createCaptureDraft } from "./index.ts";
 import {
   EXTRACTION_MAX_BYTES,
+  MAX_DESCRIPTION_LENGTH,
   extractMetadata,
   fallbackMetadata,
   readMetadata,
+  readMetadataWhenReady,
 } from "./metadata.ts";
 
 const PAGE = "https://example.com/docs/getting-started?utm_source=news#intro";
@@ -83,6 +85,28 @@ describe("readMetadata — field precedence (SYSTEM_ARCHITECTURE §7)", () => {
     expect(metadata.notes).toEqual([]);
   });
 
+  it("1b. ignores a URL-derived document title in favour of the heading", () => {
+    const metadata = read(`
+      <html>
+        <head><title>example.com — getting started</title></head>
+        <body><h1>Real page heading</h1></body>
+      </html>`);
+    expect(metadata.title).toBe("Real page heading");
+    expect(metadata.notes).toEqual([]);
+  });
+
+  it("1c. ignores a bare-host document title in favour of Open Graph", () => {
+    const metadata = read(`
+      <html>
+        <head>
+          <title>example.com</title>
+          <meta property="og:title" content="OG title">
+        </head>
+        <body><h1>A stale heading</h1></body>
+      </html>`);
+    expect(metadata.title).toBe("OG title");
+  });
+
   it("2. prefers Open Graph title and description", () => {
     const metadata = read(`
       <head>
@@ -101,6 +125,19 @@ describe("readMetadata — field precedence (SYSTEM_ARCHITECTURE §7)", () => {
         <meta name="description" content="Standard description">
       </head>`);
     expect(metadata.description).toBe("Standard description");
+  });
+
+  it("3b. falls back to the first meaningful paragraph, trimmed to the excerpt budget", () => {
+    const long = "Word ".repeat(100).trim();
+    const metadata = read(`
+      <html><body>
+        <main><p>   </p><p>${long}</p></main>
+      </body></html>`);
+    expect(metadata.description).toHaveLength(MAX_DESCRIPTION_LENGTH);
+    expect(metadata.description?.startsWith("Word Word")).toBe(true);
+
+    // Short chrome such as a caption is not a page summary.
+    expect(read(`<html><body><p>no head</p></body></html>`).description).toBeUndefined();
   });
 
   it("4. extracts the site name, then the host", () => {
@@ -125,6 +162,20 @@ describe("readMetadata — field precedence (SYSTEM_ARCHITECTURE §7)", () => {
       "https://example.com/favicon.png",
     );
     expect(read(`<link rel="icon" href="javascript:alert(1)">`).faviconUrl).toBeUndefined();
+  });
+
+  it("6b. prefers a standard icon over an Apple touch icon, then the root favicon", () => {
+    expect(
+      read(`
+        <link rel="apple-touch-icon" href="/touch.png">
+        <link rel="icon" href="/favicon.png">`).faviconUrl,
+    ).toBe("https://example.com/favicon.png");
+    expect(read(`<link rel="apple-touch-icon" href="/touch.png">`).faviconUrl).toBe(
+      "https://example.com/touch.png",
+    );
+    expect(read(`<html><head></head><body></body></html>`).faviconUrl).toBe(
+      "https://example.com/favicon.ico",
+    );
   });
 
   it("7. missing metadata degrades to a URL-derived title", () => {
@@ -171,6 +222,57 @@ describe("readMetadata — field precedence (SYSTEM_ARCHITECTURE §7)", () => {
     expect(metadata.canonicalUrl).toBe("https://example.com/docs/getting-started");
     expect(metadata.faviconUrl).toBeUndefined();
     expect(metadata.title).toBe("Safe");
+  });
+});
+
+describe("readMetadataWhenReady — SPA hydration", () => {
+  it("polls briefly until a hydrated title appears", async () => {
+    const document = parse(`
+      <html><head><title>example.com — getting started</title></head><body></body></html>`);
+    let clock = 0;
+    let polls = 0;
+
+    const metadata = await readMetadataWhenReady(document, PAGE, {
+      waitMs: 1_000,
+      pollMs: 100,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+        polls += 1;
+        if (polls === 3) document.title = "Hydrated title";
+      },
+    });
+
+    expect(metadata.title).toBe("Hydrated title");
+    expect(metadata.notes).toEqual([]);
+    expect(polls).toBe(3);
+  });
+
+  it("returns immediately when the title is already informative", async () => {
+    const document = parse("<title>Plain page</title>");
+    const sleep = vi.fn(async () => undefined);
+
+    const metadata = await readMetadataWhenReady(document, PAGE, { sleep });
+
+    expect(metadata.title).toBe("Plain page");
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("returns the URL-derived title when nothing hydrates before the budget", async () => {
+    const document = parse("<html><head></head><body></body></html>");
+    let clock = 0;
+
+    const metadata = await readMetadataWhenReady(document, PAGE, {
+      waitMs: 300,
+      pollMs: 100,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+    });
+
+    expect(metadata.title).toBe("example.com — getting started");
+    expect(metadata.notes).toEqual(["title:url-derived"]);
   });
 });
 
