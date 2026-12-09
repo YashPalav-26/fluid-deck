@@ -140,6 +140,8 @@ export const ResourceCard = memo(function ResourceCard({
           thumbnail={resource.thumbnail}
           thumbnailUrl={resource.thumbnailUrl}
           domain={resource.domain}
+          title={resource.title}
+          faviconUrl={resource.faviconUrl}
           imageClassName="transition-transform duration-[180ms] ease-deck group-hover:scale-[1.05]"
         />
 
