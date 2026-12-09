@@ -21,6 +21,7 @@ import { useToast } from "../../contexts/toast.tsx";
 import { collectionOptions } from "../collections/tree.ts";
 import { planQuickCreate } from "../collections/collection-picker.ts";
 import { summarizeAssignment } from "../../services/assignments.ts";
+import { describeWriteFailure } from "../../services/storage.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
@@ -124,7 +125,13 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
       }
       onOpenChange(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not add the resource");
+      // A full disk is a state the user can fix, not a broken form.
+      setError(
+        describeWriteFailure(
+          caught instanceof Error ? caught.message : "Could not add the resource",
+          caught,
+        ),
+      );
     } finally {
       setPending(false);
     }
