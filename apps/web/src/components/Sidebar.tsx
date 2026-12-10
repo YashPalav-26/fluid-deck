@@ -9,7 +9,7 @@ import { Archive, Inbox, Layers, Settings, Trash2 } from "lucide-react";
 import type { RouteState } from "../hooks/useViewState.ts";
 import { CollectionsPanel } from "../features/collections/CollectionsPanel.tsx";
 import { TagsPanel } from "../features/tags/TagsPanel.tsx";
-import { useInboxCount } from "../hooks/queries.ts";
+import { useInboxCount, useTrashCounts } from "../hooks/queries.ts";
 import { useShell } from "../contexts/shell.tsx";
 import { Brand } from "./Brand.tsx";
 import { NavItem } from "./NavItem.tsx";
@@ -35,6 +35,8 @@ export function Sidebar({
 }: SidebarProps) {
   const { collapsed, setDrawerOpen } = useShell();
   const inboxCount = useInboxCount();
+  // The badge is the size of the trash, so it has to follow every delete.
+  const trashCounts = useTrashCounts();
   const { view, trash, page } = route;
 
   const closeAfter = () => {
@@ -123,6 +125,7 @@ export function Sidebar({
           label="Trash"
           icon={Trash2}
           active={trash}
+          count={trashCounts.data?.totalTrashCount}
           collapsed={collapsed}
           onClick={() => {
             goTrash();
