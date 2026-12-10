@@ -5,7 +5,7 @@
  * Phase 2: a spring press, so a dense toolbar of icon buttons still feels
  * physical. Motion forwards the ref, which Radix's `asChild` triggers need.
  */
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import type { HTMLMotionProps } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
@@ -15,6 +15,8 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   "aria-label": string;
   children: ReactNode;
   tone?: "default" | "muted" | "danger";
+  /** Forwarded to the button so callers can restore focus to it. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function IconButton({
@@ -22,10 +24,12 @@ export function IconButton({
   className,
   tone = "default",
   type = "button",
+  ref,
   ...props
 }: IconButtonProps) {
   return (
     <m.button
+      ref={ref}
       type={type}
       whileTap={{ scale: 0.95 }}
       transition={SPRING_CONTROL}
