@@ -35,6 +35,7 @@ import { cascadeItem, quickActionVariants, SPRING_CONTROL } from "../../motion/p
 import { safeImageUrl } from "./cover.ts";
 import { Thumbnail } from "./Thumbnail.tsx";
 import { CollectionPopover } from "./CollectionPopover.tsx";
+import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
 
 /** Half the total tilt: -4deg … +4deg. */
 const TILT_RANGE = 4;
@@ -132,6 +133,8 @@ export const ResourceCard = memo(function ResourceCard({
         selected ? "border-accent/60" : "border-line",
       )}
     >
+      {/* A resource that was just saved bursts once, on the card itself. */}
+      <CreationParticles id={resource.id} kind="resource" sideOffset={-24} />
       <div
         data-testid="resource-thumbnail"
         className="relative aspect-[16/10] w-full overflow-hidden bg-raised"
