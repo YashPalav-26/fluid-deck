@@ -13,6 +13,8 @@ import { cn } from "@fluid-deck/ui";
 import { useShell } from "../contexts/shell.tsx";
 import { Header } from "./Header.tsx";
 import { TooltipProvider } from "./ui/Tooltip.tsx";
+import { SmoothCursor } from "./ui/smooth-cursor.tsx";
+import { ParticleBurst } from "./ParticleBurst.tsx";
 
 interface AppShellProps {
   sidebar: ReactNode;
@@ -47,6 +49,11 @@ export function AppShell({
 
   return (
     <TooltipProvider delayDuration={400}>
+      {/* Mounts only for a fine pointer without reduced motion, and never
+          takes a click: see `SmoothCursor`. */}
+      <SmoothCursor />
+      {/* One burst surface for the whole app; screens call `fireBurst()`. */}
+      <ParticleBurst />
       <div className="flex min-h-dvh bg-canvas text-ink">
         <div
           className={cn(
@@ -54,7 +61,9 @@ export function AppShell({
             "grid-rows-[minmax(0,1fr)]",
             // Animating the track instead of the box: the rail's width is the
             // grid column, so collapsing it no longer transitions `width`.
-            "transition-[grid-template-columns] duration-[240ms] ease-deck",
+            // The timing is Animate UI's sidebar collapse (0.28s on
+            // cubic-bezier(0.77, 0, 0.175, 1)) and it stops under reduced motion.
+            "transition-[grid-template-columns] duration-[280ms] ease-[cubic-bezier(0.77,0,0.175,1)] motion-reduce:transition-none",
             collapsed ? "grid-cols-[56px]" : "grid-cols-[248px]",
           )}
         >
