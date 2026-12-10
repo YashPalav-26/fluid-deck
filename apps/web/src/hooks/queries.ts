@@ -23,6 +23,7 @@ import {
   syncResourceMembership,
 } from "../services/search.ts";
 import { createCollection, listCollections } from "../repositories/collections.ts";
+import { celebrateCreation } from "../motion/creation-celebration.ts";
 import { getPreference } from "../repositories/preferences.ts";
 import { listTags } from "../repositories/tags.ts";
 import { countTrash, type TrashCounts } from "../repositories/trash.ts";
@@ -304,7 +305,9 @@ export function useCreateCollectionAndAssign() {
         });
         return { collection, results };
       }),
-    onSuccess: ({ results }) => {
+    onSuccess: ({ collection, results }) => {
+      // The row that just appeared is the thing worth celebrating.
+      celebrateCreation(collection.id, "collection");
       void invalidateResourceQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
@@ -321,7 +324,8 @@ export function useCreateCollection() {
   return useMutation({
     mutationFn: (vars: { name: string; parentId?: string | null }) =>
       createCollection(db, { name: vars.name, parentId: vars.parentId ?? null }),
-    onSuccess: () => {
+    onSuccess: ({ collection }) => {
+      celebrateCreation(collection.id, "collection");
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
     },
@@ -348,7 +352,8 @@ export function useCreateResource() {
       void syncResource(db, result.resource);
       return result;
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      celebrateCreation(result.resource.id, "resource");
       void invalidateResourceQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
