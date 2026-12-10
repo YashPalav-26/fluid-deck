@@ -363,6 +363,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
             isError={searching ? search.isError : resources.isError}
             trashed={route.trash}
             viewMode={viewMode}
+            entrance={!searching}
             emptyTitle={emptyTitle}
             emptyHint={emptyHint}
             onClearFilters={filtersActive ? clearFilters : undefined}
