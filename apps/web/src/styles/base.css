@@ -69,25 +69,54 @@
   font-feature-settings: "tnum" 1;
 }
 
-/* Sonner renders outside React's tree, so its surface is styled here. */
+/*
+ * Animate UI's toast surface (components/ui/animate/toast.tsx): the box, the
+ * content fade of a toast behind the front one, and the remaining-time bar.
+ * Motion owns the transform and the opacity; nothing here may set them.
+ */
 .deck-toast {
-  border-radius: var(--r-card) !important;
-  border: 1px solid var(--line-strong) !important;
-  background-color: var(--surface-raised) !important;
-  color: var(--text) !important;
-  box-shadow: var(--shadow-pop) !important;
-  font-family: inherit !important;
-  font-size: 13px !important;
-  /*
-   * Animate UI's popup timing (docs/primitives/base-ui/toast: 220ms on
-   * cubic-bezier(0.215, 0.61, 0.355, 1)). Sonner animates its own transform and
-   * opacity through `--y`/`--lift`, so only the timing is replaced, never the
-   * mechanics: the toast still rises from where Sonner puts it.
-   */
-  transition:
-    transform 0.22s cubic-bezier(0.215, 0.61, 0.355, 1),
-    opacity 0.22s cubic-bezier(0.215, 0.61, 0.355, 1),
-    height 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) !important;
+  font-family: inherit;
+  will-change: transform, opacity, filter;
+}
+
+.deck-toast-content {
+  transition: opacity 0.2s ease-out;
+}
+
+.deck-toast[data-behind] .deck-toast-content {
+  opacity: 0;
+}
+
+.deck-toast-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: block;
+  height: 2px;
+  background: color-mix(in oklch, var(--text) 10%, transparent);
+}
+
+.deck-toast-progress-bar {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: color-mix(in oklch, var(--text) 25%, transparent);
+  /* It tells time, so it is the one thing that never stops under reduced motion. */
+  animation: deck-toast-progress 4s linear forwards;
+}
+
+[data-paused="true"] .deck-toast-progress-bar {
+  animation-play-state: paused;
+}
+
+@keyframes deck-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 /*
@@ -104,8 +133,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-sonner-toast].deck-toast {
-    transition: opacity 0.01ms linear !important;
+  /* The bar is a clock, not motion: it keeps its own duration. */
+  .deck-toast-progress-bar {
+    animation-duration: 4s !important;
+    animation-timing-function: linear !important;
   }
 
   .deck-alert-overlay,
