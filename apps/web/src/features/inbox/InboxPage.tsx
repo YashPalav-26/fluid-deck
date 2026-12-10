@@ -26,6 +26,7 @@ import { IconButton } from "../../components/ui/IconButton.tsx";
 import { Thumbnail } from "../library/Thumbnail.tsx";
 import { SelectionBar } from "../library/SelectionBar.tsx";
 import { CollectionPopover } from "../library/CollectionPopover.tsx";
+import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
 
 type InboxTab = "dated" | "linked";
 
@@ -167,8 +168,15 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                   <li
                     key={resource.id}
                     data-selected={selected ? "" : undefined}
-                    className="group flex h-13 items-center gap-2"
+                    className="group relative flex h-13 items-center gap-2"
                   >
+                    {/* A capture or a hand-added resource bursts on its own row. */}
+                    <CreationParticles
+                      id={resource.id}
+                      kind="resource"
+                      side="left"
+                      sideOffset={-24}
+                    />
                     <label
                       className={cn(
                         "flex h-8 w-6 shrink-0 items-center justify-center",
