@@ -26,7 +26,13 @@ export function ConfirmDialog({
   isPending = false,
 }: ConfirmDialogProps) {
   return (
-    <DialogShell open={open} onOpenChange={onOpenChange} title={title} description={description}>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      height="auto"
+    >
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={isPending}>
           Cancel
