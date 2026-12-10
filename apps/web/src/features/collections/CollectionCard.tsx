@@ -13,6 +13,7 @@ import type { CollectionSummary } from "../../services/library.ts";
 import { coverStyle, monogramFor } from "../library/cover.ts";
 import { Thumbnail } from "../library/Thumbnail.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "../../components/ui/Popover.tsx";
+import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
 
 interface CollectionCardProps {
   summary: CollectionSummary;
@@ -27,6 +28,7 @@ export function CollectionCard({ summary, onOpen, onRename, onDelete }: Collecti
 
   return (
     <article className="group relative overflow-hidden rounded-card border border-line bg-surface transition-colors duration-[120ms] ease-deck hover:border-line-strong dark:card-sheen">
+      <CreationParticles id={collection.id} kind="collection" sideOffset={-24} />
       <div className="grid aspect-[4/3] grid-cols-2 grid-rows-2 gap-px bg-line">
         {tiles.map((cover, index) =>
           cover ? (
