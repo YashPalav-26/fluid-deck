@@ -49,7 +49,7 @@ export function FormDialog({
   return (
     <DialogShell open={open} onOpenChange={onOpenChange} title={title} description={description}>
       <form onSubmit={handleSubmit} className="space-y-3">
-        <label htmlFor={inputId} className="block">
+        <label htmlFor={inputId} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-ink-3">{inputLabel}</span>
           <Input
             id={inputId}
@@ -58,7 +58,6 @@ export function FormDialog({
             onChange={(event) => setValue(event.target.value)}
             required
             autoFocus
-            className="mt-1"
           />
         </label>
         {error ? (
