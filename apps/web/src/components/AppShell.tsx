@@ -15,6 +15,7 @@ import { Header } from "./Header.tsx";
 import { TooltipProvider } from "./ui/Tooltip.tsx";
 import { SmoothCursor } from "./ui/smooth-cursor.tsx";
 import { ParticleBurst } from "./ParticleBurst.tsx";
+import { Sidebar, SidebarProvider } from "./ui/animate/sidebar.tsx";
 
 interface AppShellProps {
   sidebar: ReactNode;
@@ -54,26 +55,15 @@ export function AppShell({
       <SmoothCursor />
       {/* One burst surface for the whole app; screens call `fireBurst()`. */}
       <ParticleBurst />
-      <div className="flex min-h-dvh bg-canvas text-ink">
-        <div
-          className={cn(
-            "sticky top-0 hidden h-dvh shrink-0 bg-surface md:grid",
-            "grid-rows-[minmax(0,1fr)]",
-            // Animating the track instead of the box: the rail's width is the
-            // grid column, so collapsing it no longer transitions `width`.
-            // The timing is Animate UI's sidebar collapse (0.28s on
-            // cubic-bezier(0.77, 0, 0.175, 1)) and it stops under reduced motion.
-            "transition-[grid-template-columns] duration-[280ms] ease-[cubic-bezier(0.77,0,0.175,1)] motion-reduce:transition-none",
-            collapsed ? "grid-cols-[56px]" : "grid-cols-[248px]",
-          )}
-        >
+      <SidebarProvider collapsed={collapsed} className="flex min-h-dvh bg-canvas text-ink">
+        {/* The rail's width and its 280ms collapse curve are the primitive's
+            (`Sidebar`), so the edge and the content inside it share one timing. */}
+        <Sidebar>
           {/* One layout namespace per sidebar: the rail stays mounted behind the
               drawer, so an unscoped `layoutId` would try to morph a hidden
               marker into the drawer's. */}
-          <aside className="h-full min-h-0 overflow-hidden border-r border-line">
-            <LayoutGroup id="nav-rail">{sidebar}</LayoutGroup>
-          </aside>
-        </div>
+          <LayoutGroup id="nav-rail">{sidebar}</LayoutGroup>
+        </Sidebar>
 
         <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
           <DialogPrimitive.Portal>
@@ -120,7 +110,7 @@ export function AppShell({
             {children}
           </main>
         </div>
-      </div>
+      </SidebarProvider>
     </TooltipProvider>
   );
 }
