@@ -19,6 +19,7 @@ import {
   getCollectionDepth,
   renameCollection,
 } from "../../repositories/collections.ts";
+import { fireBurst } from "../../components/ParticleBurst.tsx";
 import { FormDialog } from "../dialogs/FormDialog.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 
@@ -74,8 +75,11 @@ export function useCollectionDialogs(): CollectionDialogsController {
         void syncCollectionRename(db, state.collection.id);
       }
       invalidate();
+      const created = state.kind === "create";
       setState(null);
       pushToast("Saved");
+      // A new collection is a completion worth celebrating; a rename is not.
+      if (created) fireBurst();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save");
     } finally {
