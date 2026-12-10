@@ -18,6 +18,7 @@ import { cascadeItem } from "../../motion/presets.ts";
 import { safeImageUrl } from "./cover.ts";
 import { Thumbnail } from "./Thumbnail.tsx";
 import { CollectionPopover } from "./CollectionPopover.tsx";
+import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
 
 interface ResourceRowProps {
   resource: Resource;
@@ -53,11 +54,12 @@ export const ResourceRow = memo(function ResourceRow({
       custom={index}
       layout="position"
       className={cn(
-        "group flex h-13 items-center gap-3 rounded-control px-2",
+        "group relative flex h-13 items-center gap-3 rounded-control px-2",
         "transition-colors duration-[120ms] ease-deck hover:bg-hover",
         selected && "bg-selected",
       )}
     >
+      <CreationParticles id={resource.id} kind="resource" side="left" sideOffset={-24} />
       {onSelectChange ? (
         <label
           className={cn(
