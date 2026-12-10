@@ -23,6 +23,7 @@ import { CommandPalette } from "./features/palette/CommandPalette.tsx";
 import { ExportDialog } from "./features/import-export/ExportDialog.tsx";
 import { ImportDialog } from "./features/import-export/ImportDialog.tsx";
 import { AddResourceDialog } from "./features/library/AddResourceDialog.tsx";
+import { TrashViewActions } from "./features/trash/TrashActions.tsx";
 import {
   CollectionDialogs,
   useCollectionDialogs,
@@ -318,7 +319,9 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         />
       ) : (
         <div className={selectionActive ? "pb-20" : undefined}>
-          {route.trash ? null : (
+          {route.trash ? (
+            <TrashViewActions />
+          ) : (
             <>
               <SearchFilters
                 view={route.view}
