@@ -293,3 +293,21 @@
     animation: none !important;
   }
 }
+
+/*
+ * The theme wipe (Animate UI's theme toggler): the new theme is revealed by a
+ * clip-path animation on ::view-transition-new(root), so both snapshots must
+ * keep their own animation out of the way and every other view-transition name
+ * must stay out of the snapshot. `useAnimatedTheme` starts the transition with
+ * the `animate-ui-theme` type these rules match.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root:active-view-transition-type(animate-ui-theme) body,
+:root:active-view-transition-type(animate-ui-theme) body * {
+  view-transition-name: none !important;
+}
