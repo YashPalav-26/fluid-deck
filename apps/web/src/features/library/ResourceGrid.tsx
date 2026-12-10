@@ -13,19 +13,42 @@
  * `toHaveCount` assertions racy.
  */
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import { LayoutGroup } from "motion/react";
 import * as m from "motion/react-m";
 import type { Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { GRID_WINDOW_SIZE, nextWindowSize, windowedResources } from "../../services/library.ts";
-import { cascadeContainer } from "../../motion/presets.ts";
+import { STAGGER_STEP, cascadeContainer } from "../../motion/presets.ts";
+import { BlurFade } from "../../components/ui/blur-fade.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { ResourceCard } from "./ResourceCard.tsx";
 import { ResourceRow } from "./ResourceRow.tsx";
 import type { ViewMode } from "../../contexts/shell.tsx";
+
+/**
+ * Module level on purpose: a component declared inside the render would get a
+ * new identity on every pass and remount every card.
+ */
+function Entrance({
+  enabled,
+  delay,
+  children,
+}: {
+  enabled: boolean;
+  delay: number;
+  children: ReactNode;
+}) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <BlurFade delay={delay} className="min-w-0" data-testid="resource-card-entrance">
+      {children}
+    </BlurFade>
+  );
+}
 
 interface ResourceGridProps {
   resources: Resource[];
@@ -51,6 +74,11 @@ interface ResourceGridProps {
   onImport?: () => void;
   /** Offered from an empty collection, where the inbox is the other source. */
   onGoInbox?: () => void;
+  /**
+   * The blur-fade entrance. Off for a live search result set: it remounts on
+   * every keystroke, and an entrance there is noise rather than a welcome.
+   */
+  entrance?: boolean;
 }
 
 export function ResourceGrid({
@@ -72,6 +100,7 @@ export function ResourceGrid({
   onAddResource,
   onImport,
   onGoInbox,
+  entrance = true,
 }: ResourceGridProps) {
   const [visibleCount, setVisibleCount] = useState(GRID_WINDOW_SIZE);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -193,6 +222,9 @@ export function ResourceGrid({
   // `key={viewMode}` remounts the list on a view switch, so grid and list both
   // play their cascade instead of morphing twenty cards into twenty rows.
   const cascade = { variants: cascadeContainer, initial: "hidden", animate: "show" } as const;
+  // Magic UI's blur fade, on the product's stagger: 25ms between neighbours,
+  // capped at 0.25s so a 50-item window never waits for its tail.
+  const entranceDelay = (index: number) => Math.min(index, 10) * STAGGER_STEP;
 
   return (
     <div>
@@ -208,37 +240,40 @@ export function ResourceGrid({
             className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
           >
             {visible.map((resource, index) => (
-              <ResourceCard
-                key={resource.id}
-                resource={resource}
-                index={index}
-                trashed={trashed}
-                selected={selectedIds?.has(resource.id) ?? false}
-                selectionActive={selectionActive}
-                onSelectChange={onSelectChange}
-                onTrash={onTrash}
-                onRestore={onRestore}
-                onOpen={onOpen}
-              />
+              <Entrance key={resource.id} enabled={entrance} delay={entranceDelay(index)}>
+                <ResourceCard
+                  resource={resource}
+                  index={index}
+                  trashed={trashed}
+                  selected={selectedIds?.has(resource.id) ?? false}
+                  selectionActive={selectionActive}
+                  onSelectChange={onSelectChange}
+                  onTrash={onTrash}
+                  onRestore={onRestore}
+                  onOpen={onOpen}
+                />
+              </Entrance>
             ))}
           </m.div>
         ) : (
-          <m.ul key={viewMode} {...cascade} className="-mx-2 space-y-0.5">
-            {visible.map((resource, index) => (
-              <ResourceRow
-                key={resource.id}
-                resource={resource}
-                index={index}
-                trashed={trashed}
-                selected={selectedIds?.has(resource.id) ?? false}
-                selectionActive={selectionActive}
-                onSelectChange={onSelectChange}
-                onTrash={onTrash}
-                onRestore={onRestore}
-                onOpen={onOpen}
-              />
-            ))}
-          </m.ul>
+          <BlurFade key={`list-${viewMode}`}>
+            <m.ul key={viewMode} {...cascade} className="-mx-2 space-y-0.5">
+              {visible.map((resource, index) => (
+                <ResourceRow
+                  key={resource.id}
+                  resource={resource}
+                  index={index}
+                  trashed={trashed}
+                  selected={selectedIds?.has(resource.id) ?? false}
+                  selectionActive={selectionActive}
+                  onSelectChange={onSelectChange}
+                  onTrash={onTrash}
+                  onRestore={onRestore}
+                  onOpen={onOpen}
+                />
+              ))}
+            </m.ul>
+          </BlurFade>
         )}
       </LayoutGroup>
 
