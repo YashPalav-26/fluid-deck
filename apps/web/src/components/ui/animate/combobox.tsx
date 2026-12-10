@@ -1,0 +1,486 @@
+/**
+ * Animate UI's combobox, as one headless primitive.
+ *
+ * Source: `@animate-ui/react/primitives/base-ui/combobox` and
+ * https://animate-ui.com/docs/primitives/base-ui/combobox.
+ *
+ * Kept, from the docs' "Animation" section:
+ * - the popup fades and scales in from 0.9 in 220ms on
+ *   `cubic-bezier(0.215, 0.61, 0.355, 1)`, and closes the same way;
+ * - opening from closed, the rows come in one after another, `33ms × √(10 /
+ *   rows)` apart, each sliding 8px in from the right while it clears a 4px blur
+ *   and fades in, over 0.3s on the same soft ease-out; filtering while typing
+ *   does not stagger again;
+ * - one highlight surface glides behind the highlighted row on a spring
+ *   (stiffness 500, damping 40), following the pointer and the arrow keys
+ *   alike, and only fades in (200ms, CSS's `ease`) when it appears from nothing;
+ * - the chosen row's check draws itself in 0.3s on `easeOut`.
+ *
+ * Reduced motion: the popup only fades, rows appear at rest, the highlight
+ * jumps, the check only fades.
+ *
+ * Not ported: Base UI's floating layer (it needs `@base-ui/react`, whose
+ * `motion` peer range does not include the installed 15.x) and the multiple-
+ * selection chips. The popup is anchored in flow under the field instead of in
+ * a portal, which is what a field inside a Radix dialog wants anyway.
+ */
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
+import { cn } from "@fluid-deck/ui";
+import { Input } from "../Input.tsx";
+
+/** The popup's tween: 220ms on the soft ease-out. */
+export const COMBOBOX_POPUP_TRANSITION = {
+  duration: 0.22,
+  ease: [0.215, 0.61, 0.355, 1],
+} as const;
+
+/** Each row's entrance. */
+export const COMBOBOX_ROW_TRANSITION = { duration: 0.3, ease: [0.215, 0.61, 0.355, 1] } as const;
+
+/** The highlight's spring. */
+export const COMBOBOX_HIGHLIGHT_SPRING = { type: "spring", stiffness: 500, damping: 40 } as const;
+
+/** ...and the fade it gets when it appears from nothing. */
+export const COMBOBOX_HIGHLIGHT_FADE_MS = 200;
+
+/** The check drawing itself. */
+export const COMBOBOX_CHECK_TRANSITION = { duration: 0.3, ease: "easeOut" } as const;
+
+/** Past this many rows the stagger stops growing, so a long list never waits. */
+export const COMBOBOX_MAX_STAGGER_INDEX = 12;
+
+/** Rows 33ms apart, closer past ten so a long list does not wait. */
+export function comboboxStaggerStep(rowCount: number): number {
+  return 0.033 * Math.sqrt(10 / Math.max(1, rowCount));
+}
+
+interface RegisteredItem {
+  id: string;
+  value: string;
+  label: string;
+  disabled: boolean;
+  /** Rows such as "None" or "New collection…" never filter away. */
+  alwaysVisible: boolean;
+}
+
+interface ComboboxContextValue {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  query: string;
+  setQuery: (query: string) => void;
+  listId: string;
+  value: string;
+  select: (value: string) => void;
+  activeId: string | null;
+  setActiveId: (id: string | null) => void;
+  highlightedId: string | null;
+  setHighlightedId: (id: string | null) => void;
+  items: RegisteredItem[];
+  registerItem: (item: RegisteredItem) => void;
+  unregisterItem: (id: string) => void;
+  reduced: boolean;
+  /** The current choice's label, for the field when the list is closed. */
+  selectedLabel: string;
+}
+
+const ComboboxContext = createContext<ComboboxContextValue | null>(null);
+
+export function useCombobox(): ComboboxContextValue {
+  const value = useContext(ComboboxContext);
+  if (!value) throw new Error("useCombobox must be used within Combobox");
+  return value;
+}
+
+interface ComboboxProps {
+  /** The chosen value; `""` means none. */
+  value?: string;
+  /**
+   * The label of `value`, when the value can change from outside the list (a
+   * mirrored native select, a restore). The list is unmounted while closed, so
+   * it cannot always answer for the current choice itself.
+   */
+  selectedLabel?: string;
+  onSelect?: (value: string) => void;
+  defaultOpen?: boolean;
+  className?: string;
+  children: ReactNode;
+}
+
+export function Combobox({
+  value = "",
+  selectedLabel: selectedLabelProp,
+  onSelect,
+  defaultOpen = false,
+  className,
+  children,
+}: ComboboxProps) {
+  const reduced = useReducedMotion() ?? false;
+  const listId = useId();
+  const [open, setOpenState] = useState(defaultOpen);
+  const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [items, setItems] = useState<RegisteredItem[]>([]);
+  // The list unmounts when it closes, so the chosen row's label is kept here:
+  // the field must still show the choice after the popup is gone.
+  const [chosen, setChosen] = useState<{ value: string; label: string } | null>(null);
+
+  const registerItem = useCallback((item: RegisteredItem) => {
+    setItems((current) =>
+      current.some((entry) => entry.id === item.id) ? current : [...current, item],
+    );
+  }, []);
+
+  const unregisterItem = useCallback((id: string) => {
+    setItems((current) => current.filter((entry) => entry.id !== id));
+  }, []);
+
+  const setOpen = useCallback((next: boolean) => {
+    setOpenState(next);
+    // Base UI resets the query and re-syncs the field when the popup closes,
+    // so the list does not change while it fades out.
+    if (!next) {
+      setQuery("");
+      setActiveId(null);
+      setHighlightedId(null);
+    }
+  }, []);
+
+  const select = useCallback(
+    (next: string) => {
+      const label = items.find((item) => item.value === next)?.label ?? "";
+      setChosen({ value: next, label });
+      onSelect?.(next);
+      setOpen(false);
+    },
+    [items, onSelect, setOpen],
+  );
+
+  const selectedLabel = useMemo(() => {
+    if (selectedLabelProp !== undefined) return selectedLabelProp;
+    const fromItems = items.find((item) => item.value === value)?.label;
+    if (fromItems !== undefined) return fromItems;
+    return chosen?.value === value ? chosen.label : "";
+  }, [chosen, items, selectedLabelProp, value]);
+
+  const context = useMemo(
+    () => ({
+      open,
+      setOpen,
+      query,
+      setQuery,
+      listId,
+      value,
+      select,
+      activeId,
+      setActiveId,
+      highlightedId,
+      setHighlightedId,
+      items,
+      registerItem,
+      unregisterItem,
+      reduced,
+      selectedLabel,
+    }),
+    [
+      open,
+      setOpen,
+      query,
+      listId,
+      value,
+      select,
+      activeId,
+      highlightedId,
+      items,
+      registerItem,
+      unregisterItem,
+      reduced,
+      selectedLabel,
+    ],
+  );
+
+  return (
+    <ComboboxContext.Provider value={context}>
+      <div className={cn("relative", className)}>{children}</div>
+    </ComboboxContext.Provider>
+  );
+}
+
+interface ComboboxInputProps {
+  /** Accessible name of the field. */
+  label: string;
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+}
+
+/** The typed field: a WAI-ARIA 1.2 combobox over the list below it. */
+export function ComboboxInput({ label, placeholder, className, disabled }: ComboboxInputProps) {
+  const {
+    open,
+    setOpen,
+    query,
+    setQuery,
+    listId,
+    items,
+    select,
+    activeId,
+    setActiveId,
+    selectedLabel,
+  } = useCombobox();
+
+  const move = (direction: 1 | -1) => {
+    if (items.length === 0) return;
+    const index = items.findIndex((item) => item.id === activeId);
+    const start = index === -1 ? (direction === 1 ? -1 : 0) : index;
+    const next = (start + direction + items.length) % items.length;
+    setActiveId(items[next]?.id ?? null);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        move(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      move(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (event.key === "Enter") {
+      // A pick, not a form submit.
+      const picked = items.find((item) => item.id === activeId);
+      if (open && picked) {
+        event.preventDefault();
+        select(picked.value);
+      }
+      return;
+    }
+    if (event.key === "Escape" && open) {
+      // Close the list only; the surrounding dialog stays open.
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    }
+  };
+
+  return (
+    <Input
+      role="combobox"
+      aria-label={label}
+      aria-expanded={open}
+      aria-controls={listId}
+      aria-autocomplete="list"
+      aria-activedescendant={open ? (activeId ?? undefined) : undefined}
+      autoComplete="off"
+      // While the list is open the field holds the query, which starts empty;
+      // the placeholder then names the current choice so the field never looks
+      // as if nothing were selected.
+      placeholder={selectedLabel || placeholder}
+      value={open ? query : selectedLabel}
+      onChange={(event) => {
+        setQuery(event.target.value);
+        if (!open) setOpen(true);
+        setActiveId(null);
+      }}
+      onFocus={() => setOpen(true)}
+      onClick={() => setOpen(true)}
+      onKeyDown={handleKeyDown}
+      disabled={disabled}
+      className={className}
+    />
+  );
+}
+
+/** The floating list box: fades and scales in from 0.9, and closes the same way. */
+export function ComboboxPopup({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const { open, listId, reduced } = useCombobox();
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <m.div
+          key="combobox-popup"
+          id={listId}
+          initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+          animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+          transition={COMBOBOX_POPUP_TRANSITION}
+          style={{ transformOrigin: "top center" }}
+          className={cn(
+            "absolute top-full left-0 z-30 mt-1 w-full overflow-hidden rounded-card border border-line bg-surface p-1 shadow-popover",
+            className,
+          )}
+        >
+          {children}
+        </m.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+export function ComboboxList({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div role="listbox" className={cn("max-h-52 overflow-y-auto", className)}>
+      {children}
+    </div>
+  );
+}
+
+/** Shown only when a query has filtered every real row away. */
+export function ComboboxEmpty({ children }: { children: ReactNode }) {
+  const { query, items } = useCombobox();
+  const anyMatch = items.some((item) => !item.alwaysVisible);
+  if (query.trim() === "" || anyMatch) return null;
+  return <p className="px-2 py-1.5 text-xs text-ink-3">{children}</p>;
+}
+
+interface ComboboxItemProps {
+  value: string;
+  label?: string;
+  disabled?: boolean;
+  /** Indent, for a collection tree flattened into one list. */
+  depth?: number;
+  /** A row that survives any query ("None", "New collection…"). */
+  alwaysVisible?: boolean;
+  /** Position in the rendered list, for the stagger. */
+  index?: number;
+  rowCount?: number;
+  children?: ReactNode;
+}
+
+export function ComboboxItem({
+  value,
+  label,
+  disabled = false,
+  depth = 1,
+  alwaysVisible = false,
+  index = 0,
+  rowCount = 1,
+  children,
+}: ComboboxItemProps) {
+  const {
+    value: selected,
+    select,
+    activeId,
+    highlightedId,
+    setHighlightedId,
+    registerItem,
+    unregisterItem,
+    reduced,
+    query,
+  } = useCombobox();
+  const id = useId();
+  const text = label ?? (typeof children === "string" ? children : value);
+  const isSelected = selected === value;
+  const isActive = activeId === id;
+  const needle = query.trim().toLocaleLowerCase();
+  // Base UI filters the items it is given; here the rows know their own label.
+  const matches = alwaysVisible || needle === "" || text.toLocaleLowerCase().includes(needle);
+  const lit = (highlightedId === id || isActive) && !disabled && matches;
+
+  useEffect(() => {
+    if (!matches) {
+      unregisterItem(id);
+      return;
+    }
+    registerItem({ id, value, label: text, disabled, alwaysVisible });
+    return () => unregisterItem(id);
+  }, [alwaysVisible, disabled, id, matches, registerItem, text, unregisterItem, value]);
+
+  const step = comboboxStaggerStep(rowCount);
+
+  if (!matches) return null;
+
+  return (
+    <div
+      id={id}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={disabled || undefined}
+      data-highlighted={lit ? "" : undefined}
+      onPointerEnter={() => {
+        if (!disabled) setHighlightedId(id);
+      }}
+      onPointerLeave={() => setHighlightedId(null)}
+      onPointerDown={(event) => {
+        // Keep the field focused, so the list does not blur shut before the pick.
+        event.preventDefault();
+      }}
+      onClick={() => {
+        if (!disabled) select(value);
+      }}
+      className={cn(
+        "relative flex min-h-8 cursor-pointer items-center gap-2 rounded-control py-1 text-sm transition-colors duration-[120ms]",
+        isSelected ? "text-ink" : "text-ink-2",
+        disabled ? "cursor-not-allowed opacity-45" : "hover:text-ink",
+        "max-sm:min-h-11",
+      )}
+      style={{ paddingLeft: `${6 + (depth - 1) * 12}px`, paddingRight: "6px" }}
+    >
+      {lit ? (
+        <m.span
+          aria-hidden="true"
+          layoutId="combobox-highlight"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{
+            layout: COMBOBOX_HIGHLIGHT_SPRING,
+            // CSS's `ease`, as the docs specify for the highlight's own fade.
+            opacity: {
+              duration: COMBOBOX_HIGHLIGHT_FADE_MS / 1000,
+              ease: [0.25, 0.1, 0.25, 1],
+            },
+          }}
+          className="absolute inset-0 rounded-control bg-hover"
+        />
+      ) : null}
+      <m.span
+        className="relative flex min-w-0 flex-1 items-center"
+        initial={reduced ? { opacity: 0 } : { opacity: 0, x: 8, filter: "blur(4px)" }}
+        animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+        transition={{
+          ...COMBOBOX_ROW_TRANSITION,
+          delay: reduced ? 0 : Math.min(index, COMBOBOX_MAX_STAGGER_INDEX) * step,
+        }}
+      >
+        <span className="truncate">{children ?? text}</span>
+      </m.span>
+      {isSelected ? <ComboboxItemIndicator /> : null}
+    </div>
+  );
+}
+
+/** The chosen row's check: it draws its stroke rather than appearing. */
+export function ComboboxItemIndicator() {
+  const { reduced } = useCombobox();
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      className="relative h-3.5 w-3.5 shrink-0 text-accent"
+    >
+      <m.path
+        d="M20 6 9 17l-5-5"
+        stroke="currentColor"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={reduced ? { opacity: 0 } : { opacity: 0, pathLength: 0 }}
+        animate={{ opacity: 1, pathLength: 1 }}
+        transition={COMBOBOX_CHECK_TRANSITION}
+      />
+    </svg>
+  );
+}
