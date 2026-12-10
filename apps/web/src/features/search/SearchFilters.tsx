@@ -60,7 +60,9 @@ interface SearchFiltersProps {
 }
 
 const selectClass =
-  "h-8 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink";
+  "h-8 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink " +
+  "transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] " +
+  "hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
