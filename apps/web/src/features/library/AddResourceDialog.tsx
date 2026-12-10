@@ -8,7 +8,7 @@
  * existing row, and the dialog files that row into the chosen collection
  * instead of pretending it added a second copy.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { RESOURCE_TYPES, type ResourceType } from "@fluid-deck/core";
 import {
@@ -53,6 +53,7 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
   const [newCollectionName, setNewCollectionName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const fieldId = useId();
 
   // The dialog keeps its state while closed; adopt a clean form on each open.
   useEffect(() => {
@@ -145,9 +146,10 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
       description="Paste a link to file it yourself, without the extension."
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
-        <label className="block">
+        <label htmlFor={`${fieldId}-url`} className="block">
           <span className="text-xs font-medium text-ink-3">URL</span>
           <Input
+            id={`${fieldId}-url`}
             type="url"
             value={values.url}
             onChange={(event) => update("url", event.target.value)}
@@ -159,9 +161,10 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
           />
         </label>
 
-        <label className="block">
+        <label htmlFor={`${fieldId}-title`} className="block">
           <span className="text-xs font-medium text-ink-3">Title</span>
           <Input
+            id={`${fieldId}-title`}
             type="text"
             value={values.title}
             onChange={(event) => update("title", event.target.value)}
@@ -210,9 +213,10 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
         </div>
 
         {collectionChoice === NEW_COLLECTION ? (
-          <label className="block">
+          <label htmlFor={`${fieldId}-new-collection`} className="block">
             <span className="text-xs font-medium text-ink-3">New collection name</span>
             <Input
+              id={`${fieldId}-new-collection`}
               type="text"
               value={newCollectionName}
               onChange={(event) => setNewCollectionName(event.target.value)}
@@ -223,9 +227,10 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
           </label>
         ) : null}
 
-        <label className="block">
+        <label htmlFor={`${fieldId}-tags`} className="block">
           <span className="text-xs font-medium text-ink-3">Tags</span>
           <Input
+            id={`${fieldId}-tags`}
             type="text"
             value={values.tags}
             onChange={(event) => update("tags", event.target.value)}
@@ -235,9 +240,10 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
           />
         </label>
 
-        <label className="block">
+        <label htmlFor={`${fieldId}-notes`} className="block">
           <span className="text-xs font-medium text-ink-3">Notes</span>
           <textarea
+            id={`${fieldId}-notes`}
             value={values.notes}
             onChange={(event) => update("notes", event.target.value)}
             rows={2}
