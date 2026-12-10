@@ -14,7 +14,6 @@ import { cn } from "@fluid-deck/ui";
 import { SPRING_CONTROL } from "../../motion/presets.ts";
 import { db } from "../../persistence/db.ts";
 import { getPreference, setPreference } from "../../repositories/preferences.ts";
-import { listTrashedResources, purgeDeletedResources } from "../../repositories/resources.ts";
 import {
   formatBytes,
   readStorageEstimate,
@@ -29,8 +28,9 @@ import { useTheme } from "../../contexts/theme.tsx";
 import { useToast } from "../../contexts/toast.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
-import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
+import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
+import { useTrashCounts } from "../../hooks/queries.ts";
 
 /** Short label for the readout; the advice line carries the sentence. */
 const STORAGE_LABEL: Record<StorageLevel, string> = {
@@ -80,12 +80,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const queryClient = useQueryClient();
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: readPrefs });
   const [days, setDays] = useState(String(DEFAULT_PURGE_RETENTION_DAYS));
-  const [purgeOpen, setPurgeOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const trashed = useQuery({
-    queryKey: ["trashed-count"],
-    queryFn: () => listTrashedResources(db),
-  });
   // Always fresh: the number the user acts on must not be a five-minute-old cache.
   const storage = useQuery({
     queryKey: ["storage-estimate"],
@@ -110,24 +105,21 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["prefs"] });
+      // The saved window feeds the trash counts, so they have to be re-read.
+      void queryClient.invalidateQueries({ queryKey: ["trash-counts"] });
       pushToast("Settings saved");
     },
     onError: () => pushToast("Could not save settings"),
   });
 
-  const purge = useMutation({
-    mutationFn: (retentionDays: number) =>
-      purgeDeletedResources(db, { confirm: true, retentionDays }),
-    onSuccess: ({ purged }) => {
-      setPurgeOpen(false);
-      pushToast(`Purged ${purged} items`);
-      void queryClient.invalidateQueries({ queryKey: ["trashed-count"] });
-      void queryClient.invalidateQueries({ queryKey: ["resources"] });
-    },
-    onError: () => pushToast("Purge failed"),
-  });
-
-  const trashedCount = trashed.data?.length ?? 0;
+  // The window the delete path will use: the field the user is looking at,
+  // falling back to the default exactly like the purge call did.
+  const effectiveDays = Number(days) || DEFAULT_PURGE_RETENTION_DAYS;
+  // Both counts come from the same rows and the same boundary rule the delete
+  // path uses, so each button announces what it will actually destroy.
+  const trashCounts = useTrashCounts(effectiveDays);
+  const totalTrashCount = trashCounts.data?.totalTrashCount ?? 0;
+  const expiredTrashCount = trashCounts.data?.expiredTrashCount ?? 0;
 
   return (
     <section aria-label="Settings">
@@ -296,31 +288,17 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         <Section
           title="Danger zone"
           description={
-            trashedCount === 0
+            totalTrashCount === 0
               ? "Trash is empty — nothing to purge."
-              : `${trashedCount} item${trashedCount === 1 ? "" : "s"} in trash. Purging permanently deletes items older than ${days} days. This cannot be undone.`
+              : `${totalTrashCount} item${totalTrashCount === 1 ? "" : "s"} in trash (${expiredTrashCount} older than ${effectiveDays} days).`
           }
         >
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={trashedCount === 0}
-            onClick={() => setPurgeOpen(true)}
-          >
-            Purge trash…
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <PurgeExpiredButton expiredCount={expiredTrashCount} retentionDays={effectiveDays} />
+            <EmptyTrashButton totalCount={totalTrashCount} />
+          </div>
         </Section>
       </div>
-
-      <ConfirmDialog
-        open={purgeOpen}
-        onOpenChange={setPurgeOpen}
-        title={`Purge ${trashedCount} trashed items?`}
-        description={`Permanently delete items older than ${days} days from trash. This cannot be undone.`}
-        confirmLabel="Purge now"
-        onConfirm={() => purge.mutate(Number(days) || DEFAULT_PURGE_RETENTION_DAYS)}
-        isPending={purge.isPending}
-      />
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
     </section>
