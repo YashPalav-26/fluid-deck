@@ -19,6 +19,7 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { parseOrThrow, parsePersisted, RepositoryError } from "./errors.ts";
 import { addResourceToCollection, addTagToResource } from "./relationships.ts";
 import { ensureTags } from "./tags.ts";
+import { isTrashExpired, trashExpiryCutoff } from "./trash.ts";
 
 export interface CreateResourceResult {
   resource: Resource;
@@ -303,9 +304,36 @@ export async function markResourceOpened(
 }
 
 /**
+ * Removes one resource and everything that points at it: the membership join
+ * rows, the tag usage those rows carried, and the resource itself. The search
+ * index entry is not a Dexie store, so the caller removes it once the
+ * transaction has committed.
+ */
+async function deleteResourceCascade(
+  database: FluidDeckDatabase,
+  resourceId: string,
+): Promise<void> {
+  const tagRows = await database.resourceTags.where("resourceId").equals(resourceId).toArray();
+  await database.resourceCollections.where("resourceId").equals(resourceId).delete();
+  await database.resourceTags.where("resourceId").equals(resourceId).delete();
+  for (const row of tagRows) {
+    const tag = await database.tags.get(row.tagId);
+    if (tag) {
+      await database.tags.update(row.tagId, {
+        usageCount: Math.max(0, tag.usageCount - 1),
+      });
+    }
+  }
+  await database.resources.delete(resourceId);
+}
+
+/**
  * U5 — explicit, guarded purge. Deletes only resources whose `deletedAt` is older
  * than the retention window, together with their membership rows. Ordinary
  * repository operations never call this.
+ *
+ * The expired slice is selected with the shared boundary rule, so the count
+ * the Danger zone shows is the count this function deletes.
  */
 export async function purgeDeletedResources(
   database: FluidDeckDatabase,
@@ -314,29 +342,62 @@ export async function purgeDeletedResources(
     retentionDays?: number;
     now?: number;
   },
-): Promise<{ purged: number }> {
+): Promise<{ purged: number; ids: string[] }> {
   if (options.confirm !== true) {
     throw new RepositoryError("CONSTRAINT", "Purge requires explicit confirmation");
   }
   const retentionDays = options.retentionDays ?? DEFAULT_PURGE_RETENTION_DAYS;
-  const cutoff = (options.now ?? Date.now()) - retentionDays * 24 * 60 * 60 * 1000;
+  const now = options.now ?? Date.now();
+  const cutoff = trashExpiryCutoff(retentionDays, now);
 
   return database.transaction(
     "rw",
-    [database.resources, database.resourceCollections, database.resourceTags],
+    [database.resources, database.resourceCollections, database.resourceTags, database.tags],
     async () => {
       const trashed = await database.resources
         .where("[deletedAt+createdAt]")
         .between([0, 0], [cutoff, Infinity])
         .toArray();
-      const expired = trashed.filter((row) => row.deletedAt !== null && row.deletedAt < cutoff);
+      const expired = trashed.filter(
+        (row) => row.deletedAt !== null && isTrashExpired(row.deletedAt, retentionDays, now),
+      );
 
       for (const resource of expired) {
-        await database.resourceCollections.where("resourceId").equals(resource.id).delete();
-        await database.resourceTags.where("resourceId").equals(resource.id).delete();
-        await database.resources.delete(resource.id);
+        await deleteResourceCascade(database, resource.id);
       }
-      return { purged: expired.length };
+      return { purged: expired.length, ids: expired.map((resource) => resource.id) };
+    },
+  );
+}
+
+/**
+ * U5 — empties the whole trash. Unlike `purgeDeletedResources` the retention
+ * window is ignored: every trashed resource goes, whatever its age. The
+ * deletes share one Dexie transaction, so a mid-flight failure leaves the
+ * trash intact instead of half-deleted. Emptying an already-empty trash is a
+ * no-op that reports zero.
+ */
+export async function emptyTrash(
+  database: FluidDeckDatabase,
+  options: { confirm: true },
+): Promise<{ emptied: number; ids: string[] }> {
+  if (options.confirm !== true) {
+    throw new RepositoryError("CONSTRAINT", "Emptying the trash requires explicit confirmation");
+  }
+
+  return database.transaction(
+    "rw",
+    [database.resources, database.resourceCollections, database.resourceTags, database.tags],
+    async () => {
+      const trashed = await database.resources
+        .where("[deletedAt+createdAt]")
+        .between([0, 0], [Infinity, Infinity])
+        .toArray();
+
+      for (const resource of trashed) {
+        await deleteResourceCascade(database, resource.id);
+      }
+      return { emptied: trashed.length, ids: trashed.map((resource) => resource.id) };
     },
   );
 }
