@@ -28,6 +28,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "../../components/ui/Popover.tsx";
+import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
 import { isDepthWarning } from "@fluid-deck/core";
 import { buildTree, type TreeNode } from "./tree.ts";
 import { CollectionDialogs, useCollectionDialogs } from "./collection-dialogs.tsx";
@@ -76,6 +77,7 @@ function SortableNode({
           active ? "bg-raised" : "hover:bg-hover",
         )}
       >
+        <CreationParticles id={collection.id} kind="collection" sideOffset={-20} />
         {active ? (
           <span
             aria-hidden="true"
