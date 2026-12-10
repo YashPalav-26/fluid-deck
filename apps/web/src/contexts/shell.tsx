@@ -7,8 +7,8 @@
  * `viewMode` lives here too: the toolbar sets it, the grid reads it, and it is
  * a preference rather than URL state because it does not describe a result set.
  */
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { db } from "../persistence/db.ts";
 import { getPreference, setPreference } from "../repositories/preferences.ts";
 
@@ -19,6 +19,8 @@ interface ShellContextValue {
   toggleCollapsed: () => void;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  /** The mobile menu button, so the drawer can restore focus to it on close. */
+  drawerTriggerRef: RefObject<HTMLButtonElement | null>;
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
 }
@@ -29,6 +31,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsedState] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [viewMode, setViewModeState] = useState<ViewMode>("grid");
+  const drawerTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Read the two persisted shell preferences once. A failure is not worth
   // blocking the shell over: defaults are already applied.
@@ -69,6 +72,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         toggleCollapsed,
         drawerOpen,
         setDrawerOpen,
+        drawerTriggerRef,
         viewMode,
         setViewMode,
       }}
