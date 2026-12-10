@@ -22,6 +22,7 @@ import { collectionOptions } from "../collections/tree.ts";
 import { planQuickCreate } from "../collections/collection-picker.ts";
 import { summarizeAssignment } from "../../services/assignments.ts";
 import { describeWriteFailure } from "../../services/storage.ts";
+import { fireBurst } from "../../components/ParticleBurst.tsx";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
@@ -125,6 +126,8 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             : `Added “${result.resource.title}”`,
         );
       }
+      // A completed save, not a keystroke or a hover.
+      fireBurst();
       onOpenChange(false);
     } catch (caught) {
       // A full disk is a state the user can fix, not a broken form.
