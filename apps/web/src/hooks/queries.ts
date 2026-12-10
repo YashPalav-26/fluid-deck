@@ -6,7 +6,9 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ViewState } from "@fluid-deck/core";
+import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
 import { db } from "../persistence/db.ts";
+import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
   getCollectionSummaries,
   getInboxCount,
@@ -14,13 +16,23 @@ import {
   viewDateBounds,
 } from "../services/library.ts";
 import type { ResourceInput } from "@fluid-deck/core";
-import { searchFaceted, syncResource, syncResourceMembership } from "../services/search.ts";
+import {
+  onResourcePurged,
+  searchFaceted,
+  syncResource,
+  syncResourceMembership,
+} from "../services/search.ts";
 import { createCollection, listCollections } from "../repositories/collections.ts";
+import { getPreference } from "../repositories/preferences.ts";
 import { listTags } from "../repositories/tags.ts";
+import { countTrash, type TrashCounts } from "../repositories/trash.ts";
 import {
   createResourceWithMembers,
+  emptyTrash,
   listDomains,
+  listTrashedResources,
   markResourceOpened,
+  purgeDeletedResources,
   restoreResource,
   softDeleteResource,
 } from "../repositories/resources.ts";
@@ -36,6 +48,12 @@ export const queryKeys = {
   collectionSummaries: ["collection-summaries"] as const,
   tags: ["tags"] as const,
   inboxCount: ["inbox-count"] as const,
+  /**
+   * Trash counts. The retention window is part of the key because the expired
+   * count depends on it; the total does not. Invalidation matches on the
+   * prefix, so every window refreshes together.
+   */
+  trashCounts: ["trash-counts"] as const,
   /** Sorted into the key so the same selection always hits the same cache entry. */
   resourceCollections: (ids: readonly string[]) =>
     ["resource-collections", [...ids].sort().join(",")] as const,
@@ -131,6 +149,37 @@ export function useTrashResource() {
   });
 }
 
+/**
+ * The saved retention window. Mirrors the settings field's own fallback rule
+ * (`Number(value) || DEFAULT`), so a blank or unreadable preference means
+ * "use the default", never "expire everything".
+ */
+async function readSavedRetentionDays(): Promise<number> {
+  const raw = await getPreference(db, "purgeRetentionDays").catch(() => undefined);
+  return Number(raw) || DEFAULT_PURGE_RETENTION_DAYS;
+}
+
+/**
+ * Reads the trash once and derives both counts with the shared boundary rule.
+ * With no argument the saved retention window is used.
+ */
+export async function readTrashCounts(retentionDays?: number): Promise<TrashCounts> {
+  const days = retentionDays ?? (await readSavedRetentionDays());
+  return countTrash(await listTrashedResources(db), days);
+}
+
+/**
+ * Counts for the Danger zone, the Trash view and the sidebar badge. Without
+ * `retentionDays` the saved window is used; with it, the same window the
+ * delete path is given.
+ */
+export function useTrashCounts(retentionDays?: number) {
+  return useQuery({
+    queryKey: [...queryKeys.trashCounts, retentionDays ?? "saved"],
+    queryFn: () => readTrashCounts(retentionDays),
+  });
+}
+
 export function useRestoreResource() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -138,6 +187,53 @@ export function useRestoreResource() {
     onSuccess: (resource) => {
       void invalidateResourceQueries(queryClient);
       void syncResource(db, resource);
+    },
+  });
+}
+
+/**
+ * After a trash mutation: the counts, the Trash view, the sidebar badge and
+ * the search results all read the same rows, so they refresh together.
+ */
+export async function invalidateTrashQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts });
+  await invalidateResourceQueries(queryClient);
+}
+
+/**
+ * The search index is not a Dexie store, so the entries of deleted resources
+ * are removed once the transaction has committed.
+ */
+export async function removeFromSearchIndex(
+  ids: readonly string[],
+  database: FluidDeckDatabase = db,
+): Promise<void> {
+  for (const id of ids) await onResourcePurged(database, id);
+}
+
+/** Deletes only the trashed items past the retention window. */
+export function usePurgeExpiredTrash() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { retentionDays: number }) =>
+      purgeDeletedResources(db, { confirm: true, retentionDays: vars.retentionDays }),
+    onSuccess: ({ ids }) => {
+      void removeFromSearchIndex(ids);
+      void invalidateTrashQueries(queryClient);
+    },
+  });
+}
+
+/** Deletes every trashed item, whatever its age. */
+export function useEmptyTrash() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => emptyTrash(db, { confirm: true }),
+    onSuccess: ({ ids }) => {
+      void removeFromSearchIndex(ids);
+      void invalidateTrashQueries(queryClient);
     },
   });
 }
