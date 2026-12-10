@@ -24,7 +24,7 @@ import {
   storageRatio,
   type StorageLevel,
 } from "../../services/storage.ts";
-import { useTheme } from "../../contexts/theme.tsx";
+import { useAnimatedTheme } from "../../motion/useAnimatedTheme.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
@@ -75,7 +75,9 @@ function Section({
 }
 
 export function SettingsPage({ onExport }: SettingsPageProps) {
-  const { theme, setTheme } = useTheme();
+  // The same hook the header's toggle uses: both theme controls play the
+  // identical 700ms View Transitions wipe, and both persist the choice.
+  const { theme, switchTheme } = useAnimatedTheme();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: readPrefs });
@@ -96,12 +98,8 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   }, [prefs.data]);
 
   const mutatePrefs = useMutation({
-    mutationFn: async (values: { theme?: string; days?: string }) => {
-      if (values.theme) {
-        await setPreference(db, "theme", values.theme);
-        setTheme(values.theme === "dark" ? "dark" : "light");
-      }
-      if (values.days) await setPreference(db, "purgeRetentionDays", values.days);
+    mutationFn: async (values: { days: string }) => {
+      await setPreference(db, "purgeRetentionDays", values.days);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["prefs"] });
@@ -147,7 +145,12 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
                   key={value}
                   type="button"
                   aria-pressed={theme === value}
-                  onClick={() => mutatePrefs.mutate({ theme: value })}
+                  onClick={() => {
+                    // Switching to the theme already shown is a no-op, not a wipe.
+                    if (theme === value) return;
+                    switchTheme(value);
+                    void queryClient.invalidateQueries({ queryKey: ["prefs"] });
+                  }}
                   className={cn(
                     "relative inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm",
                     "transition-colors duration-[120ms] ease-deck",
