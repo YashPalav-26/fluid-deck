@@ -6,6 +6,7 @@ import { RepositoryError } from "./errors.ts";
 import {
   createResource,
   createResourceWithMembers,
+  emptyTrash,
   getResource,
   getResourceByCanonicalUrl,
   listResources,
@@ -17,6 +18,9 @@ import {
   updateResource,
 } from "./resources.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
+// Imported after the fixture on purpose: the fixture loads fake-indexeddb,
+// and Dexie captures the global IndexedDB when it is first imported.
+import { checkIntegrity } from "../persistence/integrity.ts";
 
 const fixture = useTestDatabase();
 let db: FluidDeckDatabase;
@@ -168,6 +172,76 @@ describe("resource repository", () => {
     expect(later.purged).toBe(1);
     expect(await db.resources.count()).toBe(1);
     expect(await db.resourceCollections.count()).toBe(0);
+  });
+
+  it("purges only the expired slice and keeps recent trash", async () => {
+    const now = Date.now();
+    const expired = await createResource(db, { url: "https://example.com/purge-expired" });
+    const recent = await createResource(db, { url: "https://example.com/purge-recent" });
+    await softDeleteResource(db, expired.resource.id);
+    await softDeleteResource(db, recent.resource.id);
+    await db.resources.update(expired.resource.id, { deletedAt: now - 31 * DAY });
+
+    const result = await purgeDeletedResources(db, { confirm: true, retentionDays: 30, now });
+    expect(result.purged).toBe(1);
+    expect(result.ids).toEqual([expired.resource.id]);
+    expect(await db.resources.count()).toBe(1);
+    expect((await db.resources.get(recent.resource.id))?.deletedAt).toBeTypeOf("number");
+  });
+
+  it("keeps an item sitting exactly on the retention boundary", async () => {
+    const now = Date.now();
+    const boundary = await createResource(db, { url: "https://example.com/purge-boundary" });
+    await softDeleteResource(db, boundary.resource.id);
+    await db.resources.update(boundary.resource.id, { deletedAt: now - 30 * DAY });
+
+    const result = await purgeDeletedResources(db, { confirm: true, retentionDays: 30, now });
+    expect(result.purged).toBe(0);
+    expect(result.ids).toEqual([]);
+    expect(await db.resources.count()).toBe(1);
+  });
+
+  it("empties the whole trash regardless of age and leaves nothing behind", async () => {
+    const { collection } = await createCollection(db, { name: "Empty" });
+    const { tag } = await createTag(db, "doomed");
+    const old = await createResourceWithMembers(
+      db,
+      { url: "https://example.com/empty-old" },
+      { collectionIds: [collection.id], tagIds: [tag.id] },
+    );
+    const recent = await createResourceWithMembers(
+      db,
+      { url: "https://example.com/empty-recent" },
+      { collectionIds: [collection.id] },
+    );
+    const live = await createResource(db, { url: "https://example.com/empty-live" });
+    await softDeleteResource(db, old.resource.id);
+    await softDeleteResource(db, recent.resource.id);
+    await db.resources.update(old.resource.id, { deletedAt: Date.now() - 90 * DAY });
+
+    const result = await emptyTrash(db, { confirm: true });
+    expect(result.emptied).toBe(2);
+    expect([...result.ids].sort()).toEqual([old.resource.id, recent.resource.id].sort());
+
+    // The live resource survives; nothing points at the deleted ones.
+    expect(await db.resources.count()).toBe(1);
+    expect((await db.resources.get(live.resource.id))?.id).toBe(live.resource.id);
+    expect(await db.resourceCollections.count()).toBe(0);
+    expect(await db.resourceTags.count()).toBe(0);
+    expect((await db.tags.get(tag.id))?.usageCount).toBe(0);
+    // No orphaned join rows, no drifted tag counts.
+    expect((await checkIntegrity(db)).ok).toBe(true);
+  });
+
+  it("emptying an empty trash is a no-op that reports zero", async () => {
+    await expect(
+      // @ts-expect-error confirm is required
+      emptyTrash(db, { confirm: false }),
+    ).rejects.toMatchObject({ code: "CONSTRAINT" });
+
+    const result = await emptyTrash(db, { confirm: true });
+    expect(result.emptied).toBe(0);
+    expect(result.ids).toEqual([]);
   });
 
   it("creates resource + memberships + usage counts atomically, rolling back on failure", async () => {
