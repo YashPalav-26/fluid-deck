@@ -14,7 +14,6 @@ import { useShell } from "../contexts/shell.tsx";
 import { Header } from "./Header.tsx";
 import { TooltipProvider } from "./ui/Tooltip.tsx";
 import { SmoothCursor } from "./ui/smooth-cursor.tsx";
-import { ParticleBurst } from "./ParticleBurst.tsx";
 import { Sidebar, SidebarProvider } from "./ui/animate/sidebar.tsx";
 
 interface AppShellProps {
@@ -53,8 +52,6 @@ export function AppShell({
       {/* Mounts only for a fine pointer without reduced motion, and never
           takes a click: see `SmoothCursor`. */}
       <SmoothCursor />
-      {/* One burst surface for the whole app; screens call `fireBurst()`. */}
-      <ParticleBurst />
       <SidebarProvider collapsed={collapsed} className="flex min-h-dvh bg-canvas text-ink">
         {/* The rail's width and its 280ms collapse curve are the primitive's
             (`Sidebar`), so the edge and the content inside it share one timing. */}
@@ -104,7 +101,9 @@ export function AppShell({
                 ? "mx-auto w-full max-w-[1440px]"
                 : width === "prose"
                   ? "mx-auto w-full max-w-[720px]"
-                  : "w-full max-w-[960px]",
+                  : // The inbox reads as a column of its own: centred, not left-aligned
+                    // with the workspace's spare width left dead on the right.
+                    "mx-auto w-full max-w-[960px]",
             )}
           >
             {children}
