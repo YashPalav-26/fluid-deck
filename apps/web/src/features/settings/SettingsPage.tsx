@@ -174,14 +174,14 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
           title="Trash retention"
           description="Items in trash older than this are eligible for purge (explicit confirm required)."
         >
-          <label className="block">
+          <label className="flex w-fit flex-col gap-1.5">
             <span className="text-xs text-ink-3">Retention in days</span>
             <Input
               type="number"
               min={0}
               value={days}
               onChange={(event) => setDays(event.target.value)}
-              className="mt-1 w-32"
+              className="w-32"
             />
           </label>
           <Button
