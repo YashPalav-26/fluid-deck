@@ -19,7 +19,7 @@ import {
   getCollectionDepth,
   renameCollection,
 } from "../../repositories/collections.ts";
-import { fireBurst } from "../../components/ParticleBurst.tsx";
+import { celebrateCreation } from "../../motion/creation-celebration.ts";
 import { FormDialog } from "../dialogs/FormDialog.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 
@@ -57,6 +57,8 @@ export function useCollectionDialogs(): CollectionDialogsController {
     if (!state || state.kind === "delete") return;
     setPending(true);
     setError(null);
+    // Only a create announces an id; a rename celebrates nothing.
+    let createdId: string | null = null;
     try {
       if (state.kind === "create") {
         const parentId = state.parentId;
@@ -69,17 +71,18 @@ export function useCollectionDialogs(): CollectionDialogsController {
             );
           }
         }
-        await createCollection(db, { name: value.trim(), parentId });
+        const { collection } = await createCollection(db, { name: value.trim(), parentId });
+        // The new row celebrates itself once the tree re-reads it.
+        createdId = collection.id;
       } else {
         await renameCollection(db, state.collection.id, value.trim());
         void syncCollectionRename(db, state.collection.id);
       }
       invalidate();
-      const created = state.kind === "create";
       setState(null);
       pushToast("Saved");
       // A new collection is a completion worth celebrating; a rename is not.
-      if (created) fireBurst();
+      if (createdId) celebrateCreation(createdId, "collection");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save");
     } finally {
