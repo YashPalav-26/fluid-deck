@@ -49,7 +49,7 @@ export function Header({
   onAddResource,
   onNewCollection,
 }: HeaderProps) {
-  const { collapsed, toggleCollapsed, setDrawerOpen } = useShell();
+  const { collapsed, toggleCollapsed, setDrawerOpen, drawerTriggerRef } = useShell();
   const wide = useWideViewport();
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -57,6 +57,7 @@ export function Header({
     <header className="sticky top-0 z-30 border-b border-line bg-canvas/95 backdrop-blur">
       <div className="flex h-13 items-center gap-2 px-3 md:px-4">
         <IconButton
+          ref={drawerTriggerRef}
           aria-label="Toggle navigation"
           className="md:hidden"
           onClick={() => setDrawerOpen(true)}
@@ -72,7 +73,7 @@ export function Header({
           >
             <PanelLeft aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
           </IconButton>
-          <div className="min-w-0">{title}</div>
+          <div className="min-w-0 truncate">{title}</div>
         </div>
 
         {wide ? (
