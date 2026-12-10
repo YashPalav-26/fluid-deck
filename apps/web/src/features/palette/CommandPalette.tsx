@@ -52,7 +52,7 @@ export function CommandPalette({ open, onOpenChange, actions }: CommandPalettePr
       open={open}
       onOpenChange={onOpenChange}
       label="Command palette"
-      className="deck-palette fixed top-[20%] left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 overflow-hidden rounded-dialog border border-line bg-surface shadow-dialog"
+      className="deck-palette fixed max-sm:top-4 sm:top-[20%] left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 overflow-hidden rounded-dialog border border-line bg-surface shadow-dialog"
     >
       <Command.Input
         autoFocus
