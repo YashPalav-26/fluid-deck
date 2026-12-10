@@ -90,7 +90,7 @@ export function SelectionBar({
               <PopoverTrigger asChild>
                 <Button variant="ghost" size="sm" className="rounded-full">
                   <FolderPlus aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-                  Move to collection
+                  <span className="max-sm:sr-only">Move to collection</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="center" className="w-64">
@@ -102,7 +102,7 @@ export function SelectionBar({
               <PopoverTrigger asChild>
                 <Button variant="ghost" size="sm" className="rounded-full">
                   <TagIcon aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-                  Tag
+                  <span className="max-sm:sr-only">Tag</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="center" className="w-56">
@@ -129,7 +129,7 @@ export function SelectionBar({
             {onExport ? (
               <Button variant="ghost" size="sm" className="rounded-full" onClick={onExport}>
                 <Download aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-                Export selected…
+                <span className="max-sm:sr-only">Export selected…</span>
               </Button>
             ) : null}
 
@@ -140,7 +140,7 @@ export function SelectionBar({
               onClick={onTrash}
             >
               <Trash2 aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-              Trash
+              <span className="max-sm:sr-only">Trash</span>
             </Button>
 
             <Button variant="ghost" size="sm" aria-label="Clear selection" onClick={onClear}>
