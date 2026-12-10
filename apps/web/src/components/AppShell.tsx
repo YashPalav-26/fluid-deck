@@ -43,7 +43,7 @@ export function AppShell({
   headerSearch,
   width = "wide",
 }: AppShellProps) {
-  const { collapsed, drawerOpen, setDrawerOpen } = useShell();
+  const { collapsed, drawerOpen, setDrawerOpen, drawerTriggerRef } = useShell();
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -71,6 +71,15 @@ export function AppShell({
             <DialogPrimitive.Overlay className="deck-overlay fixed inset-0 z-40 bg-black/45 md:hidden" />
             <DialogPrimitive.Content
               aria-describedby={undefined}
+              onCloseAutoFocus={(event) => {
+                // The drawer is opened from a plain button, not a Radix
+                // Trigger, so restore focus to it explicitly.
+                const trigger = drawerTriggerRef.current;
+                if (trigger && trigger.isConnected) {
+                  event.preventDefault();
+                  trigger.focus();
+                }
+              }}
               className="deck-drawer fixed inset-y-0 left-0 z-50 flex w-[288px] max-w-[85vw] flex-col border-r border-line bg-canvas shadow-dialog focus:outline-none md:hidden"
             >
               <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
