@@ -34,8 +34,9 @@ import {
 } from "./manualResource.ts";
 
 const SELECT_CLASS =
-  "h-9 w-full rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink max-sm:h-11";
-const FIELD_CLASS = "mt-1";
+  "h-9 w-full rounded-control border border-line-field bg-surface px-2.5 text-sm text-ink max-sm:h-11 " +
+  "transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] " +
+  "hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none";
 
 interface AddResourceDialogProps {
   open: boolean;
@@ -146,7 +147,7 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
       description="Paste a link to file it yourself, without the extension."
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
-        <label htmlFor={`${fieldId}-url`} className="block">
+        <label htmlFor={`${fieldId}-url`} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-ink-3">URL</span>
           <Input
             id={`${fieldId}-url`}
@@ -156,12 +157,12 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             placeholder="https://example.com/page"
             required
             autoFocus
-            className={`${FIELD_CLASS} placeholder:text-ink-3`}
+            className="placeholder:text-ink-3"
             disabled={pending}
           />
         </label>
 
-        <label htmlFor={`${fieldId}-title`} className="block">
+        <label htmlFor={`${fieldId}-title`} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-ink-3">Title</span>
           <Input
             id={`${fieldId}-title`}
@@ -169,19 +170,18 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             value={values.title}
             onChange={(event) => update("title", event.target.value)}
             placeholder="Defaults to the URL"
-            className={FIELD_CLASS}
             disabled={pending}
           />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="block">
+          <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-ink-3">Type</span>
             <select
               aria-label="Type"
               value={values.type}
               onChange={(event) => update("type", event.target.value as ResourceType)}
-              className={`${SELECT_CLASS} ${FIELD_CLASS}`}
+              className={SELECT_CLASS}
               disabled={pending}
             >
               {RESOURCE_TYPES.map((type) => (
@@ -192,13 +192,13 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             </select>
           </label>
 
-          <label className="block">
+          <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-ink-3">Collection</span>
             <select
               aria-label="Collection"
               value={collectionChoice}
               onChange={(event) => setCollectionChoice(event.target.value)}
-              className={`${SELECT_CLASS} ${FIELD_CLASS}`}
+              className={SELECT_CLASS}
               disabled={pending}
             >
               <option value="">None</option>
@@ -213,7 +213,7 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
         </div>
 
         {collectionChoice === NEW_COLLECTION ? (
-          <label htmlFor={`${fieldId}-new-collection`} className="block">
+          <label htmlFor={`${fieldId}-new-collection`} className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-ink-3">New collection name</span>
             <Input
               id={`${fieldId}-new-collection`}
@@ -221,13 +221,12 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
               value={newCollectionName}
               onChange={(event) => setNewCollectionName(event.target.value)}
               placeholder="AI Tools"
-              className={FIELD_CLASS}
               disabled={pending}
             />
           </label>
         ) : null}
 
-        <label htmlFor={`${fieldId}-tags`} className="block">
+        <label htmlFor={`${fieldId}-tags`} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-ink-3">Tags</span>
           <Input
             id={`${fieldId}-tags`}
@@ -235,19 +234,18 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             value={values.tags}
             onChange={(event) => update("tags", event.target.value)}
             placeholder="Comma separated"
-            className={FIELD_CLASS}
             disabled={pending}
           />
         </label>
 
-        <label htmlFor={`${fieldId}-notes`} className="block">
+        <label htmlFor={`${fieldId}-notes`} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-ink-3">Notes</span>
           <textarea
             id={`${fieldId}-notes`}
             value={values.notes}
             onChange={(event) => update("notes", event.target.value)}
             rows={2}
-            className="mt-1 w-full rounded-control border border-line-strong bg-surface px-2.5 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:bg-raised"
+            className="w-full rounded-control border border-line-field bg-surface px-2.5 py-2 text-sm text-ink transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-raised"
             disabled={pending}
           />
         </label>
