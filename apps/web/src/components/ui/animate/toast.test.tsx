@@ -58,6 +58,21 @@ describe("Animate UI toast", () => {
     expect(region).toHaveAttribute("aria-live", "polite");
   });
 
+  it("sits in the bottom-right corner", async () => {
+    render(
+      <ToastProvider>
+        <Pusher />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "push" }));
+    await waitFor(() => expect(document.querySelector(".deck-toast")).not.toBeNull());
+
+    const region = screen.getByRole("status");
+    expect(region).toHaveClass("fixed", "bottom-4", "right-4", "items-end");
+    // The mobile override keeps the card off the screen edges.
+    expect(region).toHaveClass("max-sm:left-4");
+  });
+
   it("dismisses and unmounts cleanly", async () => {
     render(
       <ToastProvider>
