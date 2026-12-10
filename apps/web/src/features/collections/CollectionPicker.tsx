@@ -11,16 +11,19 @@
  * "Apply" step because a pending batch that the user forgets to apply is how a
  * resource silently ends up unfiled.
  *
- * The search field and the list motion are Animate UI's combobox. Source:
- * `@animate-ui/react/primitives/base-ui/combobox` and
- * https://animate-ui.com/docs/primitives/base-ui/combobox. Kept: opening rows
- * come in one after another, `33ms × √(10 / rows)` apart, each sliding 8px
- * from the right while it clears a 4px blur and fades in, over 0.3s on
- * `cubic-bezier(0.215, 0.61, 0.355, 1)`; typing filters on the next frame with
- * no per-row animation. Base UI's own popup and highlight are not used — this
- * list is a checkbox set inside the shared popover, and the popover already
- * animates. The keyboard contract is kept: ArrowDown/ArrowUp move between
- * rows, Escape clears the filter.
+ * The search field and the list motion are Animate UI's combobox, from
+ * `components/ui/animate/combobox.tsx` (`@animate-ui/react/primitives/base-ui/combobox`, https://animate-ui.com/docs/primitives/base-ui/combobox):
+ * opening rows come in one after another, `33ms × √(10 / rows)` apart, each
+ * sliding 8px from the right while it clears a 4px blur and fades in, over
+ * 0.3s on `cubic-bezier(0.215, 0.61, 0.355, 1)`; typing filters on the next
+ * frame with no per-row animation; one highlight surface glides between rows on
+ * the combobox spring ({stiffness: 500, damping: 40}).
+ *
+ * The rows stay a checkbox set, not a listbox: this picker adds and removes
+ * memberships, which is a multiple selection, so the group semantics are the
+ * honest ones and the e2e contract (`getByRole("checkbox", …)`) keeps working.
+ * The keyboard contract is kept: ArrowDown/ArrowUp move between rows, Escape
+ * clears the filter.
  *
  * Reduced motion: rows appear at rest, no slide and no blur.
  */
@@ -37,6 +40,12 @@ import {
 } from "../../hooks/queries.ts";
 import { summarizeAssignment } from "../../services/assignments.ts";
 import { fireBurst } from "../../components/ParticleBurst.tsx";
+import {
+  COMBOBOX_HIGHLIGHT_SPRING,
+  COMBOBOX_MAX_STAGGER_INDEX,
+  COMBOBOX_ROW_TRANSITION,
+  comboboxStaggerStep,
+} from "../../components/ui/animate/combobox.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { pickerRows, planQuickCreate, planToggle } from "./collection-picker.ts";
@@ -49,7 +58,7 @@ interface CollectionPickerProps {
 
 /** 33ms apart, closer past ten rows so a long list does not wait. */
 function staggerStep(rowCount: number): number {
-  return 0.033 * Math.sqrt(10 / Math.max(1, rowCount));
+  return comboboxStaggerStep(rowCount);
 }
 
 export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps) {
@@ -63,6 +72,7 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
   const [error, setError] = useState<string | null>(null);
   const reduce = useReducedMotion();
   const listRef = useRef<HTMLUListElement>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
 
   const byId = useMemo(
     () => new Map((collections.data ?? []).map((collection) => [collection.id, collection.name])),
@@ -87,9 +97,8 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
         x: 0,
         filter: "blur(0px)",
         transition: {
-          duration: 0.3,
-          ease: [0.215, 0.61, 0.355, 1] as const,
-          delay: Math.min(index, 12) * step,
+          ...COMBOBOX_ROW_TRANSITION,
+          delay: Math.min(index, COMBOBOX_MAX_STAGGER_INDEX) * step,
         },
       }),
     }),
@@ -211,9 +220,21 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
               {visibleRows.map((row, index) => (
                 <m.li key={row.id} variants={reduce ? undefined : rowVariants} custom={index}>
                   <label
-                    className="flex min-h-8 cursor-pointer items-center gap-2 rounded-control py-1 pr-1.5 text-sm text-ink transition-colors duration-[120ms] hover:bg-hover max-sm:min-h-11"
+                    onPointerEnter={() => setHovered(row.id)}
+                    onPointerLeave={() =>
+                      setHovered((current) => (current === row.id ? null : current))
+                    }
+                    className="relative flex min-h-8 cursor-pointer items-center gap-2 rounded-control py-1 pr-1.5 text-sm text-ink transition-colors duration-[120ms] max-sm:min-h-11"
                     style={{ paddingLeft: `${6 + (row.depth - 1) * 12}px` }}
                   >
+                    {hovered === row.id && !reduce ? (
+                      <m.span
+                        aria-hidden="true"
+                        layoutId="collection-picker-highlight"
+                        transition={COMBOBOX_HIGHLIGHT_SPRING}
+                        className="absolute inset-0 rounded-control bg-hover"
+                      />
+                    ) : null}
                     <input
                       type="checkbox"
                       checked={row.selected}
@@ -225,9 +246,9 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
                           moveFocus(event.key === "ArrowDown" ? 1 : -1);
                         }
                       }}
-                      className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                      className="relative h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
                     />
-                    <span className="truncate">{row.name}</span>
+                    <span className="relative truncate">{row.name}</span>
                   </label>
                 </m.li>
               ))}
