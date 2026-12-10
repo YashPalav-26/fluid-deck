@@ -229,7 +229,7 @@ export function ExportDialog({
               aria-label="Collection"
               value={collectionId}
               onChange={(event) => setCollectionId(event.target.value)}
-              className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink"
+              className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none"
             >
               <option value="">Choose a collection</option>
               {(collections.data ?? []).map((collection) => (
@@ -250,7 +250,7 @@ export function ExportDialog({
             aria-label="Format"
             value={format}
             onChange={(event) => setFormat(event.target.value as Format)}
-            className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink"
+            className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none"
           >
             {FORMATS.map((option) => (
               <option key={option.value} value={option.value}>
