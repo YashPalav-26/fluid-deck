@@ -3,7 +3,7 @@
  * new tag, rename/merge tag). Validates with the repo layer; the dialog
  * surfaces Zod errors textually, never silently.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { DialogShell } from "./DialogShell.tsx";
 import { Input } from "../../components/ui/Input.tsx";
@@ -33,6 +33,7 @@ export function FormDialog({
   onSubmit,
 }: FormDialogProps) {
   const [value, setValue] = useState(initialValue);
+  const inputId = useId();
 
   // The dialog keeps its state while closed, so adopt the new initial value on
   // each open instead of showing what the previous dialog left behind.
@@ -48,9 +49,10 @@ export function FormDialog({
   return (
     <DialogShell open={open} onOpenChange={onOpenChange} title={title} description={description}>
       <form onSubmit={handleSubmit} className="space-y-3">
-        <label className="block">
+        <label htmlFor={inputId} className="block">
           <span className="text-xs font-medium text-ink-3">{inputLabel}</span>
           <Input
+            id={inputId}
             type="text"
             value={value}
             onChange={(event) => setValue(event.target.value)}
