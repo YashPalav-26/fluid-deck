@@ -39,7 +39,6 @@ import {
   useResourceCollectionIds,
 } from "../../hooks/queries.ts";
 import { summarizeAssignment } from "../../services/assignments.ts";
-import { fireBurst } from "../../components/ParticleBurst.tsx";
 import {
   COMBOBOX_HIGHLIGHT_SPRING,
   COMBOBOX_MAX_STAGGER_INDEX,
@@ -114,7 +113,6 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
       {
         onSuccess: (results) => {
           pushToast(summarizeAssignment(results, label(collectionId)));
-          fireBurst();
           onDone?.();
         },
         onError: () => pushToast(`Could not update "${label(collectionId)}"`),
@@ -139,7 +137,6 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
           onSuccess: (results) => {
             pushToast(summarizeAssignment(results, plan.collection.name));
             setName("");
-            fireBurst();
             onDone?.();
           },
           onError: () => pushToast(`Could not update "${plan.collection.name}"`),
@@ -154,7 +151,6 @@ export function CollectionPicker({ resourceIds, onDone }: CollectionPickerProps)
         onSuccess: ({ collection, results }) => {
           pushToast(summarizeAssignment(results, collection.name));
           setName("");
-          fireBurst();
           onDone?.();
         },
         onError: () => pushToast(`Could not create "${plan.name}"`),
