@@ -10,6 +10,7 @@ import { Plus } from "lucide-react";
 import { useCollectionSummaries } from "../../hooks/queries.ts";
 import { Button } from "../../components/ui/Button.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
+import { BlurFade } from "../../components/ui/blur-fade.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { CollectionCard } from "./CollectionCard.tsx";
 import { CollectionDialogs, useCollectionDialogs } from "./collection-dialogs.tsx";
@@ -68,14 +69,19 @@ export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
-          {items.map((summary) => (
-            <CollectionCard
+          {items.map((summary, index) => (
+            <BlurFade
               key={summary.collection.id}
-              summary={summary}
-              onOpen={() => onOpenCollection(summary.collection.id)}
-              onRename={() => dialogs.openRename(summary.collection)}
-              onDelete={() => dialogs.openDelete(summary.collection)}
-            />
+              delay={Math.min(index, 10) * 0.025}
+              className="min-w-0"
+            >
+              <CollectionCard
+                summary={summary}
+                onOpen={() => onOpenCollection(summary.collection.id)}
+                onRename={() => dialogs.openRename(summary.collection)}
+                onDelete={() => dialogs.openDelete(summary.collection)}
+              />
+            </BlurFade>
           ))}
         </div>
       )}
