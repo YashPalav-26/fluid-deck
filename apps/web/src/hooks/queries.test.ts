@@ -8,9 +8,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import { useTestDatabase } from "../testing/database-fixture.ts";
-import { createResource, softDeleteResource } from "../repositories/resources.ts";
+import { createResource, emptyTrash, softDeleteResource } from "../repositories/resources.ts";
 import { getLibraryResources } from "../services/library.ts";
-import { invalidateResourceQueries, queryKeys } from "./queries.ts";
+import { getSearchIndexState, rebuildSearchIndex } from "../services/search.ts";
+import { invalidateResourceQueries, queryKeys, removeFromSearchIndex } from "./queries.ts";
 
 const fixture = useTestDatabase();
 
@@ -41,6 +42,24 @@ describe("resource query invalidation", () => {
 
     const second = await client.fetchQuery({ queryKey: key, queryFn: fetcher });
     expect(second).toEqual([]);
+  });
+
+  it("drops the search index entries of emptied resources", async () => {
+    const { resource } = await createResource(fixture.db, {
+      url: "https://example.com/indexed",
+      title: "Indexed",
+    });
+    await rebuildSearchIndex(fixture.db);
+    expect(getSearchIndexState().index?.mini.documentCount).toBe(1);
+
+    await softDeleteResource(fixture.db, resource.id);
+    const { ids } = await emptyTrash(fixture.db, { confirm: true });
+    expect(ids).toEqual([resource.id]);
+    // The repository only owns Dexie; the index entry is the query layer's job.
+    expect(getSearchIndexState().index?.mini.documentCount).toBe(1);
+
+    await removeFromSearchIndex(ids, fixture.db);
+    expect(getSearchIndexState().index?.mini.documentCount).toBe(0);
   });
 
   it("keeps semantic query keys per view", () => {
