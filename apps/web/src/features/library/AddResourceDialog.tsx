@@ -7,6 +7,16 @@
  * A URL that already exists is not an error — the repository returns the
  * existing row, and the dialog files that row into the chosen collection
  * instead of pretending it added a second copy.
+ *
+ * The collection field is Animate UI's combobox
+ * (`components/ui/animate/combobox.tsx`): a searchable list with the popup's
+ * 0.9 scale + blur entrance, the rows' 33ms × √(10 / n) stagger, one gliding
+ * highlight and a check that draws itself.
+ *
+ * A visually hidden native `<select aria-label="Collection">` stays in sync
+ * with it, so the field is still a plain select for a browser or an automation
+ * that asks for one — `dialog.getByLabel("Collection").selectOption(…)` keeps
+ * working, and picking there updates the combobox.
  */
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
@@ -19,6 +29,14 @@ import {
 } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { collectionOptions } from "../collections/tree.ts";
+import {
+  Combobox,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+} from "../../components/ui/animate/combobox.tsx";
 import { planQuickCreate } from "../collections/collection-picker.ts";
 import { summarizeAssignment } from "../../services/assignments.ts";
 import { describeWriteFailure } from "../../services/storage.ts";
@@ -44,6 +62,47 @@ interface AddResourceDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/** The rows; the items filter themselves against the field's query. */
+function CollectionOptions({
+  options,
+}: {
+  options: { id: string; label: string; depth: number }[];
+}) {
+  const rows = options.length + 2;
+
+  return (
+    <>
+      <ComboboxList>
+        <ComboboxItem value="" index={0} rowCount={rows} label="None" alwaysVisible>
+          None
+        </ComboboxItem>
+        {options.map((option, index) => (
+          <ComboboxItem
+            key={option.id}
+            value={option.id}
+            index={index + 1}
+            rowCount={rows}
+            depth={option.depth}
+            label={option.label}
+          >
+            {option.label}
+          </ComboboxItem>
+        ))}
+        <ComboboxItem
+          value={NEW_COLLECTION}
+          index={options.length + 1}
+          rowCount={rows}
+          label="New collection…"
+          alwaysVisible
+        >
+          New collection…
+        </ComboboxItem>
+      </ComboboxList>
+      <ComboboxEmpty>No collection matches that name.</ComboboxEmpty>
+    </>
+  );
+}
+
 export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps) {
   const collections = useCollections();
   const createResource = useCreateResource();
@@ -56,6 +115,23 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const fieldId = useId();
+
+  const options = collectionOptions(collections.data ?? []);
+  // `collectionOptions` indents with "— " per level; that prefix is the depth.
+  const flatOptions = options.map((option) => ({
+    id: option.id,
+    label: option.label.replace(/^(— )+/, ""),
+    depth: (option.label.match(/— /g)?.length ?? 0) + 1,
+  }));
+  // The field's text. The list is unmounted while closed, so the label of the
+  // current choice — including one set through the mirrored select — is decided
+  // here.
+  const choiceLabel =
+    collectionChoice === NEW_COLLECTION
+      ? "New collection…"
+      : collectionChoice === ""
+        ? "None"
+        : (flatOptions.find((option) => option.id === collectionChoice)?.label ?? "");
 
   // The dialog keeps its state while closed; adopt a clean form on each open.
   useEffect(() => {
@@ -195,24 +271,42 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             </select>
           </label>
 
-          <label className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-ink-3">Collection</span>
+            <Combobox
+              value={collectionChoice}
+              selectedLabel={choiceLabel}
+              onSelect={(next) => {
+                setCollectionChoice(next);
+                if (error) setError(null);
+              }}
+            >
+              <ComboboxInput label="File into" placeholder="None" disabled={pending} />
+              <ComboboxPopup>
+                <CollectionOptions options={flatOptions} />
+              </ComboboxPopup>
+            </Combobox>
+            {/* The compatibility mirror: same value, same options, no tab stop
+                and no accessible tree — the combobox is the control a person
+                uses, this select is the one an automation can drive. */}
             <select
               aria-label="Collection"
               value={collectionChoice}
               onChange={(event) => setCollectionChoice(event.target.value)}
-              className={SELECT_CLASS}
+              tabIndex={-1}
+              aria-hidden="true"
+              className="sr-only"
               disabled={pending}
             >
               <option value="">None</option>
-              {collectionOptions(collections.data ?? []).map((option) => (
+              {options.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.label}
                 </option>
               ))}
               <option value={NEW_COLLECTION}>New collection…</option>
             </select>
-          </label>
+          </div>
         </div>
 
         {collectionChoice === NEW_COLLECTION ? (
