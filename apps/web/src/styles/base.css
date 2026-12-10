@@ -78,6 +78,40 @@
   box-shadow: var(--shadow-pop) !important;
   font-family: inherit !important;
   font-size: 13px !important;
+  /*
+   * Animate UI's popup timing (docs/primitives/base-ui/toast: 220ms on
+   * cubic-bezier(0.215, 0.61, 0.355, 1)). Sonner animates its own transform and
+   * opacity through `--y`/`--lift`, so only the timing is replaced, never the
+   * mechanics: the toast still rises from where Sonner puts it.
+   */
+  transition:
+    transform 0.22s cubic-bezier(0.215, 0.61, 0.355, 1),
+    opacity 0.22s cubic-bezier(0.215, 0.61, 0.355, 1),
+    height 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) !important;
+}
+
+/*
+ * Alert dialog exit only: the entrance is Motion's spring (AlertDialogShell).
+ * Radix waits for an animation on the element it removes, so the exit has to
+ * sit on the Overlay and the Content themselves.
+ */
+.deck-alert-overlay[data-state="closed"] {
+  animation: deck-fade-out var(--dur-base) var(--ease-curve);
+}
+
+.deck-alert-content[data-state="closed"] {
+  animation: deck-pop-out 0.2s cubic-bezier(0.33, 0.17, 0.67, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toast].deck-toast {
+    transition: opacity 0.01ms linear !important;
+  }
+
+  .deck-alert-overlay,
+  .deck-alert-content {
+    animation: none !important;
+  }
 }
 
 /* Dark cards are flat, with a single 4% top highlight to catch the edge. */
