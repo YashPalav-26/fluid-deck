@@ -95,6 +95,11 @@ describe("SearchInput", () => {
     expect(onChange).toHaveBeenLastCalledWith("grid");
   });
 
+  it("gives the clear button an accessible name", () => {
+    render(<SearchInput value="react" onChange={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeInTheDocument();
+  });
+
   it("is disabled with a reason in trash", () => {
     render(
       <SearchInput
