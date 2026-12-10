@@ -15,6 +15,11 @@ interface DialogShellProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  /**
+   * `full` fills the mobile sheet (forms with a lot of content); `auto` hugs
+   * short content such as a confirmation, capped at the sheet height.
+   */
+  height?: "full" | "auto";
   children: ReactNode;
 }
 
@@ -23,6 +28,7 @@ export function DialogShell({
   onOpenChange,
   title,
   description,
+  height = "full",
   children,
 }: DialogShellProps) {
   // These dialogs are opened by plain buttons, not by a Radix `Dialog.Trigger`,
@@ -60,7 +66,10 @@ export function DialogShell({
             "overflow-auto rounded-dialog border border-line bg-surface p-6 shadow-dialog focus:outline-none",
             "max-w-lg",
             // Sheet: anchored to the bottom edge, full width, rounded top only.
-            "max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-none max-md:h-[92dvh]",
+            "max-md:inset-x-0 max-md:top-auto max-md:bottom-0",
+            height === "full"
+              ? "max-md:max-h-none max-md:h-[92dvh]"
+              : "max-md:h-auto max-md:max-h-[92dvh]",
             "max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0",
             "max-md:rounded-t-dialog max-md:rounded-b-none max-md:px-4 max-md:pt-5",
           ].join(" ")}
