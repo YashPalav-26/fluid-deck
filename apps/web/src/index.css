@@ -172,28 +172,6 @@
   }
 }
 
-@keyframes deck-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes deck-sheet-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-}
-
 @keyframes deck-drawer-in {
   from {
     transform: translateX(-100%);
@@ -228,31 +206,12 @@
   animation: deck-pop-up-out var(--dur-fast) var(--ease-curve);
 }
 
-.deck-dialog[data-state="open"] {
-  animation: deck-pop-in var(--dur-base) var(--ease-curve);
-}
-
-.deck-dialog[data-state="closed"] {
-  animation: deck-pop-out var(--dur-fast) var(--ease-curve);
-}
-
 .deck-drawer[data-state="open"] {
   animation: deck-drawer-in var(--dur-slow) var(--ease-curve);
 }
 
 .deck-drawer[data-state="closed"] {
   animation: deck-drawer-out var(--dur-base) var(--ease-curve);
-}
-
-/* The bottom sheet slides instead of scaling: same dialog, different geometry. */
-@media (max-width: 767px) {
-  .deck-dialog[data-state="open"] {
-    animation: deck-sheet-in var(--dur-slow) var(--ease-curve);
-  }
-
-  .deck-dialog[data-state="closed"] {
-    animation: deck-sheet-out var(--dur-base) var(--ease-curve);
-  }
 }
 
 /* cmdk renders its own Radix dialog and does not expose the class props. */
@@ -285,7 +244,6 @@
 @media (prefers-reduced-motion: reduce) {
   .deck-overlay,
   .deck-pop,
-  .deck-dialog,
   .deck-drawer,
   .deck-palette,
   [cmdk-overlay],
