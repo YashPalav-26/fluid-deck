@@ -119,29 +119,11 @@
   }
 }
 
-/*
- * Alert dialog exit only: the entrance is Motion's spring (AlertDialogShell).
- * Radix waits for an animation on the element it removes, so the exit has to
- * sit on the Overlay and the Content themselves.
- */
-.deck-alert-overlay[data-state="closed"] {
-  animation: deck-fade-out var(--dur-base) var(--ease-curve);
-}
-
-.deck-alert-content[data-state="closed"] {
-  animation: deck-pop-out 0.2s cubic-bezier(0.33, 0.17, 0.67, 0.5);
-}
-
 @media (prefers-reduced-motion: reduce) {
   /* The bar is a clock, not motion: it keeps its own duration. */
   .deck-toast-progress-bar {
     animation-duration: 4s !important;
     animation-timing-function: linear !important;
-  }
-
-  .deck-alert-overlay,
-  .deck-alert-content {
-    animation: none !important;
   }
 }
 
