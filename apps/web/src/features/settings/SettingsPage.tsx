@@ -31,6 +31,7 @@ import { Input } from "../../components/ui/Input.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
 import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
 import { useTrashCounts } from "../../hooks/queries.ts";
+import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 
 /** Short label for the readout; the advice line carries the sentence. */
 const STORAGE_LABEL: Record<StorageLevel, string> = {
@@ -57,19 +58,26 @@ interface SettingsPageProps {
 }
 
 function Section({
+  index = 0,
   title,
   description,
   children,
 }: {
+  /** Position on the page; feeds the reveal delay. */
+  index?: number;
   title: string;
   description?: string;
   children: React.ReactNode;
 }) {
   return (
     <section className="border-t border-line pt-6 first:border-t-0 first:pt-0">
-      <h3 className="text-sm font-medium text-ink">{title}</h3>
-      {description ? <p className="mt-1 text-sm text-ink-2">{description}</p> : null}
-      <div className="mt-3">{children}</div>
+      {/* The reveal wraps the copy and the controls, not the section's border,
+          and it never delays focus: a field is typeable during the blur. */}
+      <Blur inView initialBlur={6} delay={blurStaggerDelay(index)}>
+        <h3 className="text-sm font-medium text-ink">{title}</h3>
+        {description ? <p className="mt-1 text-sm text-ink-2">{description}</p> : null}
+        <div className="mt-3">{children}</div>
+      </Blur>
     </section>
   );
 }
@@ -128,6 +136,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
 
       <div className="space-y-6">
         <Section
+          index={0}
           title="Appearance"
           description="Dark is the designed theme; light is warm neutral."
         >
@@ -174,6 +183,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
+          index={1}
           title="Trash retention"
           description="Items in trash older than this are eligible for purge (explicit confirm required)."
         >
@@ -199,6 +209,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
+          index={2}
           title="Import"
           description="Bring in browser bookmarks (HTML) or a Raindrop export (JSON). You see a preview and resolve duplicates before anything is saved."
         >
@@ -208,6 +219,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
+          index={3}
           title="Export"
           description="Download everything, the current filter, a selection, or one collection, as JSON, HTML bookmarks, Markdown or CSV."
         >
@@ -217,6 +229,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
+          index={4}
           title="Storage"
           description="How much room this browser gives your library, and what happens when it runs out."
         >
@@ -289,6 +302,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
+          index={5}
           title="Danger zone"
           description={
             totalTrashCount === 0
