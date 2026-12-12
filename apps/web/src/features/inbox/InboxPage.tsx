@@ -20,7 +20,7 @@ import { useAssignTag, useMarkOpened, useTags, useTrashResource } from "../../ho
 import { useToast } from "../../contexts/toast.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
-import { BlurFade } from "../../components/ui/blur-fade.tsx";
+import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { Thumbnail } from "../library/Thumbnail.tsx";
@@ -158,83 +158,85 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
         />
       ) : (
         <>
-          {/* One entrance for the list, keyed to the tab: a row-level wrapper
-              would put a div between `ul` and its `li`s. */}
-          <BlurFade key={tab}>
-            <ul className="divide-y divide-line">
-              {resources.map((resource) => {
-                const selected = selectedIds.has(resource.id);
-                return (
-                  <li
-                    key={resource.id}
-                    data-selected={selected ? "" : undefined}
-                    className="group relative flex h-13 items-center gap-2"
+          {/* Each row is its own `li` and its own blur: Animate UI's `as="li"`
+              keeps the `ul > li` shape the e2e suite selects on. */}
+          <ul className="divide-y divide-line">
+            {resources.map((resource, index) => {
+              const selected = selectedIds.has(resource.id);
+              return (
+                <Blur
+                  as="li"
+                  key={resource.id}
+                  inView
+                  initialBlur={7}
+                  delay={blurStaggerDelay(index)}
+                  data-selected={selected ? "" : undefined}
+                  className="group relative flex h-13 items-center gap-2"
+                >
+                  {/* A capture or a hand-added resource bursts on its own row. */}
+                  <CreationParticles
+                    id={resource.id}
+                    kind="resource"
+                    side="left"
+                    sideOffset={-24}
+                  />
+                  <label
+                    className={cn(
+                      "flex h-8 w-6 shrink-0 items-center justify-center",
+                      "opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100 has-[:checked]:opacity-100",
+                      selectedIds.size > 0 && "opacity-100",
+                      "max-sm:h-11 max-sm:opacity-100",
+                    )}
                   >
-                    {/* A capture or a hand-added resource bursts on its own row. */}
-                    <CreationParticles
-                      id={resource.id}
-                      kind="resource"
-                      side="left"
-                      sideOffset={-24}
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${resource.title}`}
+                      checked={selected}
+                      onChange={(event) => toggleSelection(resource.id, event.target.checked)}
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
                     />
-                    <label
-                      className={cn(
-                        "flex h-8 w-6 shrink-0 items-center justify-center",
-                        "opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100 has-[:checked]:opacity-100",
-                        selectedIds.size > 0 && "opacity-100",
-                        "max-sm:h-11 max-sm:opacity-100",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${resource.title}`}
-                        checked={selected}
-                        onChange={(event) => toggleSelection(resource.id, event.target.checked)}
-                        className="h-3.5 w-3.5 accent-[var(--accent)]"
-                      />
-                    </label>
-                    {/* The capture is the proof of what was saved: show it first. */}
-                    <Thumbnail
-                      layout="compact"
-                      thumbnail={resource.thumbnail}
-                      thumbnailUrl={resource.thumbnailUrl}
-                      domain={resource.domain}
-                      title={resource.title}
-                      faviconUrl={resource.faviconUrl}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink">{resource.title}</p>
-                      <p className="truncate font-mono text-xs text-ink-3">{resource.domain}</p>
-                    </div>
-                    <CollectionPopover
-                      resourceId={resource.id}
-                      title={resource.title}
-                      className="shrink-0"
-                    />
-                    <a
-                      href={resource.url}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      onClick={() => markOpened.mutate(resource.id)}
-                      aria-label={`Open ${resource.title}`}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-sm:h-11"
-                    >
-                      Open
-                      <ExternalLink aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
-                    </a>
-                    <IconButton
-                      aria-label={`Move ${resource.title} to trash`}
-                      tone="danger"
-                      className="shrink-0"
-                      onClick={() => void moveToTrash([resource.id])}
-                    >
-                      <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </IconButton>
-                  </li>
-                );
-              })}
-            </ul>
-          </BlurFade>
+                  </label>
+                  {/* The capture is the proof of what was saved: show it first. */}
+                  <Thumbnail
+                    layout="compact"
+                    thumbnail={resource.thumbnail}
+                    thumbnailUrl={resource.thumbnailUrl}
+                    domain={resource.domain}
+                    title={resource.title}
+                    faviconUrl={resource.faviconUrl}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-ink">{resource.title}</p>
+                    <p className="truncate font-mono text-xs text-ink-3">{resource.domain}</p>
+                  </div>
+                  <CollectionPopover
+                    resourceId={resource.id}
+                    title={resource.title}
+                    className="shrink-0"
+                  />
+                  <a
+                    href={resource.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    onClick={() => markOpened.mutate(resource.id)}
+                    aria-label={`Open ${resource.title}`}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-sm:h-11"
+                  >
+                    Open
+                    <ExternalLink aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
+                  </a>
+                  <IconButton
+                    aria-label={`Move ${resource.title} to trash`}
+                    tone="danger"
+                    className="shrink-0"
+                    onClick={() => void moveToTrash([resource.id])}
+                  >
+                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </IconButton>
+                </Blur>
+              );
+            })}
+          </ul>
 
           <SelectionBar
             open={selectedIds.size > 0}
