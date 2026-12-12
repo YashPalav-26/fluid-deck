@@ -7,11 +7,16 @@
  * 4px, and comes upright on a spring; the exit is the quicker 0.2s push. Radix
  * still provides the focus trap, focus restore, Esc stack and `aria-modal`.
  *
- * Below 768px the same component becomes a bottom sheet at 92dvh: it is the
- * same dialog, not a second implementation. (No `vaul` dependency is added —
- * the sheet is a layout, not a new interaction model.)
+ * Below 768px the same component becomes a bottom sheet at 92svh: it is the
+ * same dialog, not a second implementation. The sheet height is `svh`, not
+ * `dvh`, so the opening phone keyboard cannot grow the sheet under the field
+ * the user is typing in, and the scroll box contains its own overscroll so a
+ * flick at the end of a form does not move the page behind it.
+ *
+ * `aria-label` stays on the content: it names the dialog for the e2e suite
+ * (`e2e/accessibility.spec.ts` asserts the attribute) as well as the title.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@fluid-deck/ui";
 import {
@@ -23,6 +28,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "../../components/ui/animate/dialog.tsx";
+import { useReturnFocus } from "./useReturnFocus.ts";
 
 interface DialogShellProps {
   open: boolean;
@@ -45,45 +51,27 @@ export function DialogShell({
   height = "full",
   children,
 }: DialogShellProps) {
-  // These dialogs are opened by plain buttons, not by a Radix `Dialog.Trigger`,
-  // so Radix has no trigger to restore focus to and the focus would fall back
-  // to the document. Remember the last focused element outside the dialog and
-  // put the focus back when it closes.
-  const restoreFocusTo = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (open) return;
-    const remember = (event: FocusEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && target !== document.body) restoreFocusTo.current = target;
-    };
-    document.addEventListener("focusin", remember);
-    return () => document.removeEventListener("focusin", remember);
-  }, [open]);
+  // Opened by plain buttons, not by a Radix `Dialog.Trigger`, so Radix has no
+  // trigger to restore focus to; the hook remembers the opener instead.
+  const onCloseAutoFocus = useReturnFocus(open);
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogPortal>
-        <DialogOverlay className="z-50" />
+        <DialogOverlay />
         <DialogContent
           aria-label={title}
-          onCloseAutoFocus={(event) => {
-            const target = restoreFocusTo.current;
-            if (target && target.isConnected) {
-              event.preventDefault();
-              target.focus();
-            }
-          }}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             "deck-dialog",
-            "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
-            "overflow-auto rounded-dialog border border-line bg-surface p-6 shadow-dialog focus:outline-none",
+            "fixed top-1/2 left-1/2 z-[var(--z-dialog)] max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
+            "overflow-auto overscroll-contain rounded-dialog border border-line bg-surface p-6 shadow-dialog focus:outline-none",
             "max-w-lg",
             // Sheet: anchored to the bottom edge, full width, rounded top only.
             "max-md:inset-x-0 max-md:top-auto max-md:bottom-0",
             height === "full"
-              ? "max-md:max-h-none max-md:h-[92dvh]"
-              : "max-md:h-auto max-md:max-h-[92dvh]",
+              ? "max-md:max-h-none max-md:h-[92svh]"
+              : "max-md:h-auto max-md:max-h-[92svh]",
             "max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0",
             "max-md:rounded-t-dialog max-md:rounded-b-none max-md:px-4 max-md:pt-5",
           )}
