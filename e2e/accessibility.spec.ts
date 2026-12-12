@@ -11,7 +11,7 @@
  * (1280px reference -> 640 / 427 / 320 CSS px).
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** Layout CSS width for 200 / 300 / 400% zoom of a 1280px reference viewport. */
 const ZOOM_WIDTHS = [
@@ -41,6 +41,17 @@ async function seed(page: Page) {
     await repo.createResource(dbMod.db, mk("https://css-tricks.com/grid", "CSS grid guide"));
   });
   await page.reload();
+}
+
+/**
+ * Waits until a dialog's entrance has settled. axe samples colours from the
+ * pixels as they are, so scanning a panel that is still at 0.97 opacity reports
+ * a contrast violation that no user ever sees.
+ */
+async function settled(dialog: Locator) {
+  await expect
+    .poll(async () => dialog.evaluate((element) => getComputedStyle(element).opacity))
+    .toBe("1");
 }
 
 /** Fails the test with the exact violation list instead of a generic message. */
@@ -73,6 +84,7 @@ test.describe("M9 WS-A accessibility", () => {
     await page.getByRole("button", { name: "Import bookmarks" }).click();
     const dialog = page.getByRole("dialog", { name: "Import bookmarks" });
     await expect(dialog).toBeVisible();
+    await settled(dialog);
 
     await expectNoViolations(page, '[role="dialog"]');
   });
@@ -85,8 +97,35 @@ test.describe("M9 WS-A accessibility", () => {
     await page.getByRole("button", { name: "Export library" }).click();
     const dialog = page.getByRole("dialog", { name: "Export library" });
     await expect(dialog).toBeVisible();
+    await settled(dialog);
 
     await expectNoViolations(page, '[role="dialog"]');
+  });
+
+  test("a dialog fades in place and closes cleanly under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?view=settings");
+    await page.getByRole("button", { name: "Import bookmarks" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Import bookmarks" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("data-dialog-motion", "fade");
+
+    // No rotation, no scale: the fade is the whole animation. (The static
+    // perspective stays; it is a projection, not a movement.)
+    const matrix = await dialog.evaluate((element) => {
+      const value = getComputedStyle(element).transform;
+      const parsed = new DOMMatrix(value === "none" ? undefined : value);
+      return [parsed.a, parsed.b, parsed.c, parsed.d];
+    });
+    expect(matrix).toEqual([1, 0, 0, 1]);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    // The page scrolls again as soon as the dialog is closed.
+    await expect
+      .poll(async () => page.evaluate(() => getComputedStyle(document.body).overflow))
+      .not.toBe("hidden");
   });
 
   test("the search flow is keyboard operable and announces its state", async ({ page }) => {
