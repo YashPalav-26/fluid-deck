@@ -15,6 +15,7 @@ import { useInboxCount, useTrashCounts } from "../hooks/queries.ts";
 import { useShell } from "../contexts/shell.tsx";
 import { Brand } from "./Brand.tsx";
 import { NavItem } from "./NavItem.tsx";
+import { Blur } from "./ui/animate/blur.tsx";
 import {
   SidebarContent,
   SidebarFooter,
@@ -22,6 +23,19 @@ import {
   SidebarHeader,
   SidebarMenu,
 } from "./ui/animate/sidebar.tsx";
+
+/**
+ * The rail reveals once, on mount: brand, then the three fixed rows, then the
+ * two panels, then the footer, 25ms apart and sharp by 300ms. Milliseconds,
+ * as the Animate UI primitive takes them.
+ *
+ * The blur never lands on the sticky `<aside>` itself (`ui/animate/sidebar.tsx`),
+ * only on these inner blocks: a `filter` there would take the sticky rail out of
+ * its containing block and trap the rows' popovers in a new stacking context.
+ */
+const REVEAL = { brand: 0, nav: 25, panels: 50, footer: 75 } as const;
+const REVEAL_MS = 0.28;
+const REVEAL_BLUR = 8;
 
 interface SidebarProps {
   route: RouteState;
@@ -60,101 +74,113 @@ export function Sidebar({
   return (
     <nav aria-label="Library" className="flex h-full min-h-0 flex-col">
       <SidebarHeader className={collapsed ? "px-2 pt-3" : "px-3 pt-3"}>
-        <Brand compact={collapsed} />
+        <Blur inView={false} duration={REVEAL_MS} initialBlur={REVEAL_BLUR} delay={REVEAL.brand}>
+          <Brand compact={collapsed} />
+        </Blur>
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarMenu>
-          <NavItem
-            label="All resources"
-            icon={Archive}
-            active={atLibraryRoot}
-            collapsed={collapsed}
-            onClick={() => {
-              goAll();
-              closeAfter();
-            }}
-          />
-          <NavItem
-            label="Capture inbox"
-            icon={Inbox}
-            active={page === "inbox"}
-            count={inboxCount.data}
-            collapsed={collapsed}
-            onClick={() => {
-              goInbox();
-              closeAfter();
-            }}
-          />
-          <NavItem
-            label="Collections"
-            icon={Layers}
-            active={page === "collections"}
-            collapsed={collapsed}
-            onClick={() => {
-              goCollections();
-              closeAfter();
-            }}
-          />
-        </SidebarMenu>
+        <Blur inView={false} duration={REVEAL_MS} initialBlur={REVEAL_BLUR} delay={REVEAL.nav}>
+          <SidebarMenu>
+            <NavItem
+              label="All resources"
+              icon={Archive}
+              active={atLibraryRoot}
+              collapsed={collapsed}
+              onClick={() => {
+                goAll();
+                closeAfter();
+              }}
+            />
+            <NavItem
+              label="Capture inbox"
+              icon={Inbox}
+              active={page === "inbox"}
+              count={inboxCount.data}
+              collapsed={collapsed}
+              onClick={() => {
+                goInbox();
+                closeAfter();
+              }}
+            />
+            <NavItem
+              label="Collections"
+              icon={Layers}
+              active={page === "collections"}
+              collapsed={collapsed}
+              onClick={() => {
+                goCollections();
+                closeAfter();
+              }}
+            />
+          </SidebarMenu>
+        </Blur>
 
         {/* The tree and the tag cloud only exist in the expanded sidebar: a 56px
             rail has no room for names, and hiding them beats truncating them. */}
+        {/* The blur sits inside the group, not on it: the group's own `hidden`
+            (collapsed rail) and `min-h-0` (scroll chain) must stay untouched. */}
         <SidebarGroup label="Collections" className={collapsed ? "hidden" : "min-h-0"}>
-          <CollectionsPanel
-            activeId={view.collection ?? null}
-            onSelect={(id) => {
-              updateView({ collection: id ?? undefined }, { trash: false });
-              closeAfter();
-            }}
-          />
+          <Blur inView={false} duration={REVEAL_MS} initialBlur={REVEAL_BLUR} delay={REVEAL.panels}>
+            <CollectionsPanel
+              activeId={view.collection ?? null}
+              onSelect={(id) => {
+                updateView({ collection: id ?? undefined }, { trash: false });
+                closeAfter();
+              }}
+            />
+          </Blur>
         </SidebarGroup>
 
         <SidebarGroup label="Tags" className={collapsed ? "hidden" : "min-h-0"}>
-          <TagsPanel
-            activeNames={view.tags}
-            onToggle={(normalizedName) => {
-              updateView(
-                {
-                  tags: view.tags.includes(normalizedName)
-                    ? view.tags.filter((name) => name !== normalizedName)
-                    : [...view.tags, normalizedName],
-                },
-                { trash: false },
-              );
-              closeAfter();
-            }}
-          />
+          <Blur inView={false} duration={REVEAL_MS} initialBlur={REVEAL_BLUR} delay={REVEAL.panels}>
+            <TagsPanel
+              activeNames={view.tags}
+              onToggle={(normalizedName) => {
+                updateView(
+                  {
+                    tags: view.tags.includes(normalizedName)
+                      ? view.tags.filter((name) => name !== normalizedName)
+                      : [...view.tags, normalizedName],
+                  },
+                  { trash: false },
+                );
+                closeAfter();
+              }}
+            />
+          </Blur>
         </SidebarGroup>
       </SidebarContent>
 
       <SidebarFooter className="border-t border-line">
-        <SidebarMenu>
-          <NavItem
-            label="Trash"
-            icon={Trash2}
-            active={trash}
-            count={trashCounts.data?.totalTrashCount}
-            collapsed={collapsed}
-            onClick={() => {
-              goTrash();
-              closeAfter();
-            }}
-          />
-          <NavItem
-            label="Settings"
-            icon={Settings}
-            active={page === "settings"}
-            collapsed={collapsed}
-            onClick={() => {
-              goSettings();
-              closeAfter();
-            }}
-          />
-        </SidebarMenu>
-        <p className={collapsed ? "sr-only" : "px-2.5 pt-1 text-xs text-ink-3"}>
-          Stored in this browser
-        </p>
+        <Blur inView={false} duration={REVEAL_MS} initialBlur={REVEAL_BLUR} delay={REVEAL.footer}>
+          <SidebarMenu>
+            <NavItem
+              label="Trash"
+              icon={Trash2}
+              active={trash}
+              count={trashCounts.data?.totalTrashCount}
+              collapsed={collapsed}
+              onClick={() => {
+                goTrash();
+                closeAfter();
+              }}
+            />
+            <NavItem
+              label="Settings"
+              icon={Settings}
+              active={page === "settings"}
+              collapsed={collapsed}
+              onClick={() => {
+                goSettings();
+                closeAfter();
+              }}
+            />
+          </SidebarMenu>
+          <p className={collapsed ? "sr-only" : "px-2.5 pt-1 text-xs text-ink-3"}>
+            Stored in this browser
+          </p>
+        </Blur>
       </SidebarFooter>
     </nav>
   );
