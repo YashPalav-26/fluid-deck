@@ -103,7 +103,9 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         !isEditableTarget(event.target) &&
         target !== null &&
         !target.disabled &&
-        document.querySelector('[role="dialog"]') === null
+        // A dialog that is closing is `inert`, so it no longer owns the
+        // keyboard: the shortcut works again the moment the dialog closes.
+        document.querySelector('[role="dialog"]:not([inert])') === null
       ) {
         event.preventDefault();
         target.focus();
