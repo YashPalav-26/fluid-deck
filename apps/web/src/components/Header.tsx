@@ -15,6 +15,19 @@ import { IconButton } from "./ui/IconButton.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "./ui/Popover.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Kbd } from "./ui/Kbd.tsx";
+import { Blur } from "./ui/animate/blur.tsx";
+
+/**
+ * The bar reveals once, on mount: title, then the search field, then the
+ * actions, 30ms apart. Milliseconds, as the Animate UI primitive takes them.
+ *
+ * The blur stays on these three clusters and never on the sticky `<header>`:
+ * a `filter` there would unpin it and trap the Add popover and the tooltips in
+ * a new stacking context.
+ */
+const REVEAL = { left: 0, search: 30, actions: 60 } as const;
+const REVEAL_MS = 0.28;
+const REVEAL_BLUR = 6;
 
 interface HeaderProps {
   title?: ReactNode;
@@ -65,7 +78,13 @@ export function Header({
           <Menu aria-hidden="true" className="h-4.5 w-4.5" strokeWidth={1.75} />
         </IconButton>
 
-        <div className="hidden min-w-0 flex-1 md:flex md:items-center md:gap-2">
+        <Blur
+          inView={false}
+          duration={REVEAL_MS}
+          initialBlur={REVEAL_BLUR}
+          delay={REVEAL.left}
+          className="hidden min-w-0 flex-1 md:flex md:items-center md:gap-2"
+        >
           <IconButton
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             tone="muted"
@@ -74,17 +93,37 @@ export function Header({
             <PanelLeft aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
           </IconButton>
           <div className="min-w-0 truncate">{title}</div>
-        </div>
+        </Blur>
 
         {wide ? (
-          <div className="flex min-w-0 flex-1 justify-center px-2">
+          <Blur
+            inView={false}
+            duration={REVEAL_MS}
+            initialBlur={REVEAL_BLUR}
+            delay={REVEAL.search}
+            className="flex min-w-0 flex-1 justify-center px-2"
+          >
             <div className="w-full max-w-[560px]">{search}</div>
-          </div>
+          </Blur>
         ) : (
-          <div className="min-w-0 flex-1 truncate">{title}</div>
+          <Blur
+            inView={false}
+            duration={REVEAL_MS}
+            initialBlur={REVEAL_BLUR}
+            delay={REVEAL.left}
+            className="min-w-0 flex-1 truncate"
+          >
+            {title}
+          </Blur>
         )}
 
-        <div className="flex shrink-0 items-center gap-1">
+        <Blur
+          inView={false}
+          duration={REVEAL_MS}
+          initialBlur={REVEAL_BLUR}
+          delay={REVEAL.actions}
+          className="flex shrink-0 items-center gap-1"
+        >
           {wide ? null : (
             <IconButton
               aria-label="Open search"
@@ -142,7 +181,7 @@ export function Header({
             </PopoverContent>
           </PopoverRoot>
           <ThemeToggle />
-        </div>
+        </Blur>
       </div>
 
       {!wide && searchOpen ? (
