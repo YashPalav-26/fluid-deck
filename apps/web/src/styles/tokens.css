@@ -19,6 +19,16 @@
    */
   --font-stack: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
+  /*
+   * Layering. A floating surface names the layer it belongs to instead of
+   * guessing a number, so a surface can never stack below another just because
+   * it happens to render earlier in the DOM.
+   */
+  --z-popover: 60;
+  --z-dialog: 50;
+  --z-palette: 70;
+  --z-toast: 80;
+
   /* Surfaces — warm neutral canvas, pure white cards. */
   --canvas: oklch(0.985 0.003 90);
   --surface: oklch(1 0 0);
