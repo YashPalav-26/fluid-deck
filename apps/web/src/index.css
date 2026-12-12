@@ -116,24 +116,6 @@
   }
 }
 
-@keyframes deck-pop-in {
-  from {
-    scale: 0.96;
-  }
-  to {
-    scale: 1;
-  }
-}
-
-@keyframes deck-pop-out {
-  from {
-    scale: 1;
-  }
-  to {
-    scale: 0.96;
-  }
-}
-
 /* Popovers only: the longhand `translate` keeps Radix's own transform intact. */
 @keyframes deck-pop-up-in {
   from {
@@ -214,29 +196,6 @@
   animation: deck-drawer-out var(--dur-base) var(--ease-curve);
 }
 
-/* cmdk renders its own Radix dialog and does not expose the class props. */
-[cmdk-overlay][data-state="open"],
-[cmdk-dialog][data-state="open"] {
-  animation: deck-fade-in var(--dur-base) var(--ease-curve);
-}
-
-[cmdk-overlay][data-state="closed"],
-[cmdk-dialog][data-state="closed"] {
-  animation: deck-fade-out var(--dur-fast) var(--ease-curve);
-}
-
-/*
- * cmdk keeps the dialog content in a static wrapper, so the scale runs on the
- * command surface inside it while the wrapper owns the exit lifetime.
- */
-[cmdk-dialog][data-state="open"] .deck-palette {
-  animation: deck-pop-in var(--dur-base) var(--ease-curve);
-}
-
-[cmdk-dialog][data-state="closed"] .deck-palette {
-  animation: deck-pop-out var(--dur-fast) var(--ease-curve);
-}
-
 /*
  * The OS preference wins over every deck animation, including the ones Radix
  * plays on exit: nothing above is allowed to move, fade or scale.
@@ -244,10 +203,7 @@
 @media (prefers-reduced-motion: reduce) {
   .deck-overlay,
   .deck-pop,
-  .deck-drawer,
-  .deck-palette,
-  [cmdk-overlay],
-  [cmdk-dialog] {
+  .deck-drawer {
     animation: none !important;
   }
 }
