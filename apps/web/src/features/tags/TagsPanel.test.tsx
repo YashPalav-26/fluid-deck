@@ -16,7 +16,6 @@ import { createResource } from "../../repositories/resources.ts";
 import { createTag, listTags, renameTag } from "../../repositories/tags.ts";
 import { addTagToResource, listResourceTags } from "../../repositories/relationships.ts";
 import { ToastProvider } from "../../contexts/toast.tsx";
-import { DialogProvider } from "../../contexts/dialog.tsx";
 import { TagsPanel } from "./TagsPanel.tsx";
 
 afterEach(() => cleanup());
@@ -43,9 +42,7 @@ describe("TagsPanel rename propagates (UI-007)", () => {
     render(
       <QueryClientProvider client={client}>
         <ToastProvider>
-          <DialogProvider>
-            <TagsPanel activeNames={[]} onToggle={() => undefined} />
-          </DialogProvider>
+          <TagsPanel activeNames={[]} onToggle={() => undefined} />
         </ToastProvider>
       </QueryClientProvider>,
     );
