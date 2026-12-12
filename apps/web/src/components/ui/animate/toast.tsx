@@ -79,7 +79,7 @@ export function ToastViewport({ toasts, onDismiss, onPausedChange }: ToastViewpo
       onPointerLeave={() => setPause(false)}
       onFocus={() => setPause(true)}
       onBlur={() => setPause(false)}
-      className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col items-end max-sm:right-4 max-sm:bottom-4 max-sm:left-4 max-sm:items-stretch"
+      className="pointer-events-none fixed right-4 bottom-4 z-[var(--z-toast)] flex flex-col items-end max-sm:right-4 max-sm:bottom-4 max-sm:left-4 max-sm:items-stretch"
     >
       {/* A fixed width, not `w-full`: the column is aligned to the end, so a
           percentage width would resolve against a shrink-to-fit parent and
