@@ -5,7 +5,6 @@ import { App } from "./App.tsx";
 import { Button } from "./components/ui/Button.tsx";
 import { ThemeProvider } from "./contexts/theme.tsx";
 import { ShellProvider } from "./contexts/shell.tsx";
-import { DialogProvider } from "./contexts/dialog.tsx";
 import { ToastProvider } from "./contexts/toast.tsx";
 import { MotionRoot } from "./motion/MotionRoot.tsx";
 import { db, openDatabase } from "./persistence/db.ts";
@@ -31,10 +30,7 @@ function render(app: React.ReactNode) {
         <MotionRoot>
           <ThemeProvider>
             <ShellProvider>
-              <DialogProvider>
-                {/* The provider renders Animate UI's stack itself. */}
-                <ToastProvider>{app}</ToastProvider>
-              </DialogProvider>
+              <ToastProvider>{app}</ToastProvider>
             </ShellProvider>
           </ThemeProvider>
         </MotionRoot>
