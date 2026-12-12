@@ -10,7 +10,7 @@ import { Plus } from "lucide-react";
 import { useCollectionSummaries } from "../../hooks/queries.ts";
 import { Button } from "../../components/ui/Button.tsx";
 import { Skeleton } from "../../components/ui/Skeleton.tsx";
-import { BlurFade } from "../../components/ui/blur-fade.tsx";
+import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
 import { CollectionCard } from "./CollectionCard.tsx";
 import { CollectionDialogs, useCollectionDialogs } from "./collection-dialogs.tsx";
@@ -70,9 +70,11 @@ export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
           {items.map((summary, index) => (
-            <BlurFade
+            <Blur
               key={summary.collection.id}
-              delay={Math.min(index, 10) * 0.025}
+              inView
+              initialBlur={8}
+              delay={blurStaggerDelay(index)}
               className="min-w-0"
             >
               <CollectionCard
@@ -81,7 +83,7 @@ export function CollectionsPage({ onOpenCollection }: CollectionsPageProps) {
                 onRename={() => dialogs.openRename(summary.collection)}
                 onDelete={() => dialogs.openDelete(summary.collection)}
               />
-            </BlurFade>
+            </Blur>
           ))}
         </div>
       )}
