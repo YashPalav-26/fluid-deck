@@ -96,7 +96,8 @@ describe("SearchFilters", () => {
     const { onChange } = renderFilters();
     openFilters();
     const select = screen.getByLabelText("Collection");
-    const options = within(select).getAllByRole("option");
+    // The mirror is aria-hidden, so its options are only reachable as hidden.
+    const options = within(select).getAllByRole("option", { hidden: true });
     expect(options.map((option) => option.textContent)).toEqual([
       "Any collection",
       "Reading",
