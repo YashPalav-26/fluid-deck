@@ -43,25 +43,19 @@ body {
 
 .popup__mark svg {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
 }
 
+/* The same two-card geometry as the toolbar icon and the sidebar mark: the
+   rear card takes the accent, the front card takes the text colour, and the
+   bite in the front card lets the accent through. */
 .mark-back {
-  fill: var(--surface-hover);
-  stroke: var(--line);
-}
-.mark-middle {
-  fill: var(--surface-raised);
-  stroke: var(--line);
+  fill: var(--accent);
 }
 .mark-front {
-  fill: var(--surface);
-  stroke: var(--line-strong);
-}
-.mark-dot {
-  fill: var(--accent);
+  fill: var(--text);
 }
 
 .popup__brand {
