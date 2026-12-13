@@ -24,8 +24,19 @@
  * selection chips. The popup is anchored in flow under the field instead of in
  * a portal, which is what a field inside a Radix dialog wants anyway.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
@@ -119,6 +130,7 @@ export function Combobox({
 }: ComboboxProps) {
   const reduced = useReducedMotion() ?? false;
   const listId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpenState] = useState(defaultOpen);
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -158,6 +170,20 @@ export function Combobox({
     },
     [items, onSelect, setOpen],
   );
+
+  // Close on an outside press. A portalled popup is outside the wrapper, so a
+  // press on it is recognised by its marker instead of by containment.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target && rootRef.current?.contains(target)) return;
+      if (target?.closest("[data-combobox-surface]")) return;
+      setOpenState(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
 
   const selectedLabel = useMemo(() => {
     if (selectedLabelProp !== undefined) return selectedLabelProp;
@@ -204,7 +230,9 @@ export function Combobox({
 
   return (
     <ComboboxContext.Provider value={context}>
-      <div className={cn("relative", className)}>{children}</div>
+      <div ref={rootRef} className={cn("relative", className)}>
+        {children}
+      </div>
     </ComboboxContext.Provider>
   );
 }
@@ -229,6 +257,8 @@ export function ComboboxInput({ label, placeholder, className, disabled }: Combo
     select,
     activeId,
     setActiveId,
+    highlightedId,
+    setHighlightedId,
     selectedLabel,
   } = useCombobox();
 
@@ -238,6 +268,8 @@ export function ComboboxInput({ label, placeholder, className, disabled }: Combo
     const start = index === -1 ? (direction === 1 ? -1 : 0) : index;
     const next = (start + direction + items.length) % items.length;
     setActiveId(items[next]?.id ?? null);
+    // The pointer's row is not the lit row once the keys take over.
+    setHighlightedId(null);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -253,7 +285,7 @@ export function ComboboxInput({ label, placeholder, className, disabled }: Combo
     }
     if (event.key === "Enter") {
       // A pick, not a form submit.
-      const picked = items.find((item) => item.id === activeId);
+      const picked = items.find((item) => item.id === (highlightedId ?? activeId));
       if (open && picked) {
         event.preventDefault();
         select(picked.value);
@@ -286,6 +318,7 @@ export function ComboboxInput({ label, placeholder, className, disabled }: Combo
         setQuery(event.target.value);
         if (!open) setOpen(true);
         setActiveId(null);
+        setHighlightedId(null);
       }}
       onFocus={() => setOpen(true)}
       onClick={() => setOpen(true)}
@@ -296,29 +329,70 @@ export function ComboboxInput({ label, placeholder, className, disabled }: Combo
   );
 }
 
-/** The floating list box: fades and scales in from 0.9, and closes the same way. */
+/**
+ * The floating list box: fades and scales in from 0.9, and closes the same way.
+ *
+ * With `anchorRef` it renders in a portal on `--z-popover`, placed under the
+ * control, so a scroll container or dialog around the field cannot clip it.
+ */
 export function ComboboxPopup({
   children,
   className,
+  anchorRef,
 }: {
   children: ReactNode;
   className?: string;
+  anchorRef?: RefObject<HTMLElement | null>;
 }) {
   const { open, listId, reduced } = useCombobox();
+  const [box, setBox] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
 
-  return (
+  useLayoutEffect(() => {
+    if (!open || !anchorRef?.current) return;
+    const rect = anchorRef.current.getBoundingClientRect();
+    // Flip above the field when the room below is too small and above is not.
+    const flip = window.innerHeight - rect.bottom < 240 && rect.top > 240;
+    // Compact fields still get a comfortable list under them.
+    const width = Math.max(rect.width, 176);
+    setBox({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      width,
+      top: flip ? undefined : rect.bottom + 4,
+      bottom: flip ? window.innerHeight - rect.top + 4 : undefined,
+    });
+  }, [anchorRef, open]);
+
+  const surface = (
     <AnimatePresence>
       {open ? (
         <m.div
           key="combobox-popup"
           id={listId}
+          data-combobox-surface=""
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
           animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
           transition={COMBOBOX_POPUP_TRANSITION}
-          style={{ transformOrigin: "top center" }}
+          style={
+            anchorRef && box
+              ? {
+                  position: "fixed",
+                  left: box.left,
+                  width: box.width,
+                  top: box.top,
+                  bottom: box.bottom,
+                  transformOrigin: "top center",
+                }
+              : { transformOrigin: "top center" }
+          }
           className={cn(
-            "absolute top-full left-0 z-30 mt-1 w-full overflow-hidden rounded-card border border-line bg-surface p-1 shadow-popover",
+            "overflow-hidden rounded-card border border-line bg-surface p-1 shadow-popover",
+            anchorRef ? "z-[var(--z-popover)]" : "absolute top-full left-0 z-30 mt-1 w-full",
             className,
           )}
         >
@@ -327,6 +401,11 @@ export function ComboboxPopup({
       ) : null}
     </AnimatePresence>
   );
+
+  if (!anchorRef) return surface;
+  // The anchor is measured before the browser paints, so nothing is shown at 0,0.
+  if (!box) return null;
+  return createPortal(surface, document.body);
 }
 
 export function ComboboxList({ children, className }: { children: ReactNode; className?: string }) {
@@ -373,6 +452,7 @@ export function ComboboxItem({
     value: selected,
     select,
     activeId,
+    setActiveId,
     highlightedId,
     setHighlightedId,
     registerItem,
@@ -387,7 +467,8 @@ export function ComboboxItem({
   const needle = query.trim().toLocaleLowerCase();
   // Base UI filters the items it is given; here the rows know their own label.
   const matches = alwaysVisible || needle === "" || text.toLocaleLowerCase().includes(needle);
-  const lit = (highlightedId === id || isActive) && !disabled && matches;
+  // One lit row: the pointer's row while it rests on the list, else the key's.
+  const lit = (highlightedId ?? (isActive ? id : null)) === id && !disabled && matches;
 
   useEffect(() => {
     if (!matches) {
@@ -410,9 +491,14 @@ export function ComboboxItem({
       aria-disabled={disabled || undefined}
       data-highlighted={lit ? "" : undefined}
       onPointerEnter={() => {
-        if (!disabled) setHighlightedId(id);
+        if (disabled) return;
+        setHighlightedId(id);
+        setActiveId(id);
       }}
-      onPointerLeave={() => setHighlightedId(null)}
+      onPointerLeave={() => {
+        setHighlightedId(null);
+        setActiveId(null);
+      }}
       onPointerDown={(event) => {
         // Keep the field focused, so the list does not blur shut before the pick.
         event.preventDefault();
