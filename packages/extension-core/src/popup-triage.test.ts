@@ -13,6 +13,7 @@ import {
   DEFAULT_COLLECTION_NAME,
   collectionOptions,
   duplicateDecision,
+  acceptedCaptureNotice,
   saveButtonState,
 } from "./popup-triage.ts";
 import { normalizeOverrides } from "./index.ts";
@@ -82,14 +83,17 @@ describe("save button state", () => {
     expect(saveButtonState(NOT_CAPTURED, { submitted: false, blocked: false })).toEqual({
       label: "Save page",
       disabled: false,
+      openApp: false,
     });
   });
 
-  it("owns the button while the capture is on its way", () => {
-    for (const status of [QUEUED, RETRYING]) {
+  it("offers the app instead of spinning while the capture waits", () => {
+    const saving: PageCaptureStatus = { kind: "saving", captureId: "c1" };
+    for (const status of [QUEUED, RETRYING, saving]) {
       expect(saveButtonState(status, { submitted: true, blocked: false })).toEqual({
-        label: "Saving…",
-        disabled: true,
+        label: "Open Fluid Deck",
+        disabled: false,
+        openApp: true,
       });
     }
   });
@@ -98,6 +102,7 @@ describe("save button state", () => {
     expect(saveButtonState(SAVED, { submitted: true, blocked: false })).toEqual({
       label: "Saved ✓",
       disabled: false,
+      openApp: false,
     });
   });
 
@@ -105,6 +110,7 @@ describe("save button state", () => {
     expect(saveButtonState(SAVED, { submitted: false, blocked: false })).toEqual({
       label: "Update / Save copy",
       disabled: false,
+      openApp: false,
     });
   });
 
@@ -112,7 +118,13 @@ describe("save button state", () => {
     expect(saveButtonState(NOT_CAPTURED, { submitted: false, blocked: true })).toEqual({
       label: "Save page",
       disabled: true,
+      openApp: false,
     });
+  });
+
+  it("says where an accepted capture went", () => {
+    expect(acceptedCaptureNotice(true)).toBe("Sent to Fluid Deck");
+    expect(acceptedCaptureNotice(false)).toBe("Queued in outbox — open Fluid Deck tab to sync");
   });
 });
 
@@ -130,11 +142,7 @@ describe("override normalisation", () => {
 
   it("drops collection ids that are not uuids", () => {
     const overrides = normalizeOverrides({
-      collectionIds: [
-        "3f1b2c44-1111-4222-8333-444455556666",
-        "not-an-uuid",
-        "",
-      ],
+      collectionIds: ["3f1b2c44-1111-4222-8333-444455556666", "not-an-uuid", ""],
     });
     expect(overrides.collectionIds).toEqual(["3f1b2c44-1111-4222-8333-444455556666"]);
   });
