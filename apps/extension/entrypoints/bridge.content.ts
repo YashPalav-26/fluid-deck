@@ -21,6 +21,13 @@ export default defineContentScript({
     // mistake must never widen the allowlist.
     if (!APP_ORIGINS.some((origin) => origin === location.origin)) return;
 
+    // The background re-injects this file into an app tab that lost its
+    // receiver (extension reload). A second relay would forward every message
+    // twice, so the first instance in the tab wins.
+    const scope = window as unknown as { __fluidDeckBridgeRelay?: boolean };
+    if (scope.__fluidDeckBridgeRelay === true) return;
+    scope.__fluidDeckBridgeRelay = true;
+
     const relay = createBridgeRelay({
       allowedOrigin: location.origin,
       pageWindow: window,
