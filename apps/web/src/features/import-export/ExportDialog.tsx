@@ -20,6 +20,7 @@ import { downloadExport } from "../../export/source.ts";
 import { listCollections } from "../../repositories/collections.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
+import { AnimatedSelect } from "../../components/ui/Select.tsx";
 
 type ScopeKind = "all" | "filter" | "selected" | "collection";
 type Format = "json" | "html" | "markdown" | "csv";
@@ -223,42 +224,37 @@ export function ExportDialog({
         </fieldset>
 
         {kind === "collection" ? (
-          <label className="block text-sm">
+          <div className="text-sm">
             <span>Collection</span>
-            <select
-              aria-label="Collection"
+            <AnimatedSelect
+              label="Collection"
+              className="mt-1"
               value={collectionId}
-              onChange={(event) => setCollectionId(event.target.value)}
-              className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none"
-            >
-              <option value="">Choose a collection</option>
-              {(collections.data ?? []).map((collection) => (
-                <option key={collection.id} value={collection.id}>
-                  {collection.name}
-                </option>
-              ))}
-            </select>
+              onChange={setCollectionId}
+              options={[
+                { value: "", label: "Choose a collection" },
+                ...(collections.data ?? []).map((collection) => ({
+                  value: collection.id,
+                  label: collection.name,
+                })),
+              ]}
+            />
             {collections.isSuccess && collections.data.length === 0 ? (
               <span className="mt-1 block text-xs text-ink-3">No collections yet.</span>
             ) : null}
-          </label>
+          </div>
         ) : null}
 
-        <label className="block text-sm">
+        <div className="text-sm">
           <span>Format</span>
-          <select
-            aria-label="Format"
+          <AnimatedSelect
+            label="Format"
+            className="mt-1"
             value={format}
-            onChange={(event) => setFormat(event.target.value as Format)}
-            className="mt-1 block h-9 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none"
-          >
-            {FORMATS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(next) => setFormat(next as Format)}
+            options={FORMATS.map((option) => ({ value: option.value, label: option.label }))}
+          />
+        </div>
 
         <div className="space-y-2 text-sm">
           <label className="flex items-center gap-2">
