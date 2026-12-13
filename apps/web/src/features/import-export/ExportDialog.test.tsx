@@ -109,8 +109,11 @@ describe("ExportDialog", () => {
     const button = screen.getByRole("button", { name: "Export file" });
     expect(button).toBeDisabled();
 
+    // The mirror is aria-hidden, so its options are only reachable as hidden.
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Dialog folder" })).toBeInTheDocument(),
+      expect(
+        screen.getByRole("option", { name: "Dialog folder", hidden: true }),
+      ).toBeInTheDocument(),
     );
     fireEvent.change(screen.getByLabelText("Collection"), {
       target: { value: folder.collection.id },
