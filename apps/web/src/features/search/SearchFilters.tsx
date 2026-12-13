@@ -23,6 +23,7 @@ import { cn } from "@fluid-deck/ui";
 import { collectionOptions } from "../collections/tree.ts";
 import type { FacetCounts } from "../../services/search.ts";
 import { Chip } from "../../components/ui/Chip.tsx";
+import { AnimatedSelect } from "../../components/ui/Select.tsx";
 import { SPRING_CONTROL } from "../../motion/presets.ts";
 
 /**
@@ -59,17 +60,14 @@ interface SearchFiltersProps {
   trailing?: ReactNode;
 }
 
-const selectClass =
-  "h-8 w-full rounded-control border border-line-field bg-surface px-2 text-sm text-ink " +
-  "transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] " +
-  "hover:border-ink-3 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/20 focus-visible:outline-none";
-
+// A div, not a label: the control is a button and the labelled element is its
+// hidden native mirror, so wrapping both would name two controls.
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-xs font-medium text-ink-3">
-      {label}
+    <div className="flex flex-col gap-1 text-xs font-medium text-ink-3">
+      <span>{label}</span>
       {children}
-    </label>
+    </div>
   );
 }
 
@@ -165,98 +163,92 @@ export function SearchFilters({
             >
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Type">
-                  <select
-                    aria-label="Type"
-                    className={selectClass}
+                  <AnimatedSelect
+                    label="Type"
+                    className="h-8"
                     value={view.type ?? ""}
-                    onChange={(event) =>
-                      onChange({ type: (event.target.value || undefined) as ViewState["type"] })
+                    onChange={(next) =>
+                      onChange({ type: (next || undefined) as ViewState["type"] })
                     }
-                  >
-                    <option value="">Any type</option>
-                    {RESOURCE_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                        {counts ? ` (${counts.type[type] ?? 0})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "Any type" },
+                      ...RESOURCE_TYPES.map((type) => ({
+                        value: type,
+                        label: counts ? `${type} (${counts.type[type] ?? 0})` : type,
+                      })),
+                    ]}
+                  />
                 </Field>
 
                 <Field label="Source">
-                  <select
-                    aria-label="Source"
-                    className={selectClass}
+                  <AnimatedSelect
+                    label="Source"
+                    className="h-8"
                     value={view.source ?? ""}
-                    onChange={(event) =>
-                      onChange({ source: (event.target.value || undefined) as ViewState["source"] })
+                    onChange={(next) =>
+                      onChange({ source: (next || undefined) as ViewState["source"] })
                     }
-                  >
-                    <option value="">Any source</option>
-                    {RESOURCE_SOURCES.map((source) => (
-                      <option key={source} value={source}>
-                        {source}
-                        {counts ? ` (${counts.source[source] ?? 0})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "Any source" },
+                      ...RESOURCE_SOURCES.map((source) => ({
+                        value: source,
+                        label: counts ? `${source} (${counts.source[source] ?? 0})` : source,
+                      })),
+                    ]}
+                  />
                 </Field>
 
                 <Field label="Date">
-                  <select
-                    aria-label="Date"
-                    className={selectClass}
+                  <AnimatedSelect
+                    label="Date"
+                    className="h-8"
                     value={customDate ? "custom" : (view.date ?? "")}
-                    onChange={(event) =>
-                      onChange({ date: (event.target.value || undefined) as ViewState["date"] })
+                    onChange={(next) =>
+                      onChange({ date: (next || undefined) as ViewState["date"] })
                     }
-                  >
-                    <option value="">Any date</option>
-                    <option value="week">Past week</option>
-                    <option value="month">Past month</option>
-                    <option value="year">Past year</option>
-                    {customDate ? (
-                      <option value="custom" disabled>
-                        Custom range
-                      </option>
-                    ) : null}
-                  </select>
+                    options={[
+                      { value: "", label: "Any date" },
+                      { value: "week", label: "Past week" },
+                      { value: "month", label: "Past month" },
+                      { value: "year", label: "Past year" },
+                      ...(customDate
+                        ? [{ value: "custom", label: "Custom range", disabled: true }]
+                        : []),
+                    ]}
+                  />
                 </Field>
 
                 <Field label="Domain">
-                  <select
-                    aria-label="Domain"
-                    className={selectClass}
+                  <AnimatedSelect
+                    label="Domain"
+                    className="h-8"
                     value={view.domain ?? ""}
-                    onChange={(event) => onChange({ domain: event.target.value || undefined })}
-                  >
-                    <option value="">Any domain</option>
-                    {domains.map((domain) => (
-                      <option key={domain} value={domain}>
-                        {domain}
-                        {counts ? ` (${counts.domain[domain] ?? 0})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => onChange({ domain: next || undefined })}
+                    options={[
+                      { value: "", label: "Any domain" },
+                      ...domains.map((domain) => ({
+                        value: domain,
+                        label: counts ? `${domain} (${counts.domain[domain] ?? 0})` : domain,
+                      })),
+                    ]}
+                  />
                 </Field>
 
                 <div className="col-span-2">
                   <Field label="Collection">
-                    <select
-                      aria-label="Collection"
-                      className={selectClass}
+                    <AnimatedSelect
+                      label="Collection"
+                      className="h-8"
                       value={view.collection ?? ""}
-                      onChange={(event) =>
-                        onChange({ collection: event.target.value || undefined })
-                      }
-                    >
-                      <option value="">Any collection</option>
-                      {collectionOptions(collections).map((option) => (
-                        <option key={option.id} value={option.id}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => onChange({ collection: next || undefined })}
+                      options={[
+                        { value: "", label: "Any collection" },
+                        ...collectionOptions(collections).map((option) => ({
+                          value: option.id,
+                          label: option.label,
+                        })),
+                      ]}
+                    />
                   </Field>
                 </div>
               </div>
@@ -331,23 +323,18 @@ export function SearchFilters({
         Clear filters
       </button>
 
-      <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-ink-3">
+      <div className="ml-auto inline-flex items-center gap-1.5 text-xs text-ink-3">
         Sort
-        <select
-          aria-label="Sort"
-          className={cn(selectClass, "w-auto")}
+        <AnimatedSelect
+          label="Sort"
+          className="h-8 w-auto"
           value={view.sort}
-          onChange={(event) => onChange({ sort: event.target.value as ViewState["sort"] })}
-        >
-          {VIEW_SORT_OPTIONS.filter((option) => option !== "relevance" || view.q.trim() !== "").map(
-            (option) => (
-              <option key={option} value={option}>
-                {SORT_LABELS[option]}
-              </option>
-            ),
-          )}
-        </select>
-      </label>
+          onChange={(next) => onChange({ sort: next as ViewState["sort"] })}
+          options={VIEW_SORT_OPTIONS.filter(
+            (option) => option !== "relevance" || view.q.trim() !== "",
+          ).map((option) => ({ value: option, label: SORT_LABELS[option] }))}
+        />
+      </div>
 
       {trailing}
 
