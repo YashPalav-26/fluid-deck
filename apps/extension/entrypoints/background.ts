@@ -58,6 +58,13 @@ import type { ScriptPublicPath } from "wxt/utils/inject-script";
 
 const STORAGE_KEY = OUTBOX_STORAGE_KEY;
 
+/**
+ * Internal liveness probe — never a bridge protocol message. The relay ignores
+ * the type (it parses only `capture.deliver` / `library.verify`) and answers
+ * nothing, so a resolved `tabs.sendMessage` means "a receiver is listening".
+ */
+const BRIDGE_PING_MESSAGE = "fluiddeck:bridge:ping";
+
 const storageAdapter: OutboxStorage = {
   async load() {
     const stored = await browser.storage.local.get(STORAGE_KEY);
@@ -179,9 +186,97 @@ function payloadFor(captureId: string): { url?: string; canonicalUrlHint?: strin
   };
 }
 
-const transport = new BridgeTransport({
-  sendToTab: (tabId, message) => browser.tabs.sendMessage(tabId, message),
-});
+/**
+ * The bridge relay's built file list, read from the manifest so a rename
+ * cannot leave a stale path behind. Two content scripts run in an app tab:
+ * the capture relay (`<all_urls>`) and the bridge relay (exact app origins).
+ * The `<all_urls>` entry is the capture one, so it is skipped.
+ */
+function bridgeContentScriptFiles(): string[] {
+  try {
+    const manifest = browser.runtime.getManifest();
+    for (const entry of manifest.content_scripts ?? []) {
+      const files = entry.js ?? [];
+      if (files.length === 0) continue;
+      const matches = entry.matches ?? [];
+      if (matches.includes("<all_urls>")) continue;
+      if (matches.some((pattern) => APP_URL_PATTERNS.includes(pattern))) return [...files];
+    }
+  } catch {
+    // No manifest means no recovery; delivery keeps retrying on its own.
+  }
+  return [];
+}
+
+/**
+ * Restores the bridge relay in one tab (`chrome.scripting.executeScript`).
+ *
+ * Chrome destroys a content-script context when the extension is reloaded or
+ * re-uploaded, while the app tab keeps running. `tabs.sendMessage` then fails
+ * with "receiving end does not exist" until the user reloads the page — which
+ * is exactly the loop the user saw. Injecting repairs the receiver without
+ * user action; the relay re-reads its nonce from the tab's sessionStorage, so
+ * the still-open page keeps the handshake it already had.
+ */
+async function injectBridgeRelay(tabId: number): Promise<boolean> {
+  const files = bridgeContentScriptFiles();
+  if (files.length === 0) {
+    console.info("[Fluid Deck] bridge: no relay file in the manifest; tab %d left alone", tabId);
+    return false;
+  }
+  try {
+    await browser.scripting.executeScript({
+      target: { tabId },
+      // Manifest paths are validated by Chrome; WXT brands the literal union
+      // from `.wxt/types/paths.d.ts`, so the recovered list is bridged.
+      files: files as ScriptPublicPath[],
+    });
+    console.info("[Fluid Deck] bridge: injected relay into tab %d (%o)", tabId, files);
+    return true;
+  } catch (error) {
+    console.info("[Fluid Deck] bridge: injection into tab %d failed %o", tabId, error);
+    return false;
+  }
+}
+
+/** True when the tab answers, injecting the relay first when it does not. */
+async function ensureBridgeRelay(tabId: number): Promise<boolean> {
+  try {
+    await browser.tabs.sendMessage(tabId, { type: BRIDGE_PING_MESSAGE });
+    return true;
+  } catch {
+    // No receiver in this tab: the extension was reloaded under an open page.
+  }
+  if (!(await injectBridgeRelay(tabId))) return false;
+  try {
+    await browser.tabs.sendMessage(tabId, { type: BRIDGE_PING_MESSAGE });
+    return true;
+  } catch (error) {
+    console.info(
+      "[Fluid Deck] bridge: tab %d still has no receiver after injection %o",
+      tabId,
+      error,
+    );
+    return false;
+  }
+}
+
+/**
+ * One delivery hop. A tab that rejects the send has lost its receiver, so the
+ * relay is restored and the same envelope is sent once more inside the same
+ * outbox attempt — the user does not have to reload the tab, and the record
+ * does not wait a whole backoff cycle for a problem the extension can fix.
+ */
+async function sendToAppTab(tabId: number, message: unknown): Promise<void> {
+  try {
+    await browser.tabs.sendMessage(tabId, message);
+  } catch (error) {
+    if (!(await injectBridgeRelay(tabId))) throw error;
+    await browser.tabs.sendMessage(tabId, message);
+  }
+}
+
+const transport = new BridgeTransport({ sendToTab: sendToAppTab });
 
 const alarmApi: AlarmApi = {
   create(name, whenSec) {
@@ -221,17 +316,29 @@ function reconcileAlarm() {
 /**
  * Worker restarts lose the in-memory ready registry but not the app tab or the
  * relay's nonce. Querying app tabs restores delivery targets without a new
- * handshake (a page that never ran the relay simply times out and retries).
+ * handshake, and re-injects the relay where an extension reload left the tab
+ * without one. Returns true when at least one app tab can take a delivery.
  */
-async function discoverAppTabs(): Promise<void> {
+async function discoverAppTabs(): Promise<boolean> {
+  let reachable = false;
   try {
     const tabs = await browser.tabs.query({ url: APP_URL_PATTERNS });
+    console.info("[Fluid Deck] bridge: %d app tab(s) for %o", tabs.length, APP_URL_PATTERNS);
     for (const tab of tabs) {
-      if (tab.id !== undefined) transport.markCandidate(tab.id);
+      if (tab.id === undefined) continue;
+      if (await ensureBridgeRelay(tab.id)) {
+        transport.markCandidate(tab.id);
+        reachable = true;
+      } else {
+        // Nothing can be delivered there; a stale target would only add a
+        // failed attempt to every record.
+        transport.forgetTab(tab.id);
+      }
     }
   } catch (error) {
     console.info("[Fluid Deck] bridge: app tab discovery skipped (%o)", error);
   }
+  return reachable;
 }
 
 /** Reconcile durable state on boot, then attempt the head if anything is queued. */
@@ -478,8 +585,7 @@ async function handlePopupPreview(request: { tabId?: number }): Promise<{ thumbn
  * on every answer, so a worker that was suspended still reports the truth.
  */
 async function handlePopupBridgeStatus(): Promise<{ connected: boolean }> {
-  await discoverAppTabs();
-  return { connected: transport.knownTabs().length > 0 };
+  return { connected: await discoverAppTabs() };
 }
 
 /** Keyboard command path: the command event carries no tab, so resolve the active one. */
@@ -683,8 +789,12 @@ export default defineBackground(() => {
   });
   // EXT-005 — context menu: the browser supplies the tab that was clicked, so
   // no extra query (and no `tabs` permission) is needed.
+  // An install or update is the moment Chrome drops every content-script
+  // context. Re-injecting the bridge and draining the outbox here means an
+  // already-open app tab works again without a manual page reload.
   browser.runtime.onInstalled.addListener(() => {
     void registerContextMenus();
+    void reconcile();
   });
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== SAVE_MENU_ID) return;
