@@ -29,9 +29,7 @@ export interface CollectionOption {
  * always present: when the bridge has not synced a collection list yet, the
  * picker still works and the capture still lands somewhere sensible.
  */
-export function collectionOptions(
-  collections: readonly CollectionSummary[],
-): CollectionOption[] {
+export function collectionOptions(collections: readonly CollectionSummary[]): CollectionOption[] {
   const options: CollectionOption[] = [
     { id: DEFAULT_COLLECTION_ID, name: DEFAULT_COLLECTION_NAME },
   ];
@@ -69,24 +67,47 @@ export function duplicateDecision(status: PageCaptureStatus): DuplicateDecision 
   return { badge: "New", tone: "neutral", cta: "Save page", duplicate: false };
 }
 
+/** The secondary action a queued capture offers while it waits for the app. */
+export const OPEN_APP_LABEL = "Open Fluid Deck";
+
 /**
- * The primary button's label and enabled state. A capture that is on its way
- * owns the button; a page that is already saved offers the copy instead of a
- * second save.
+ * What the popup says about a capture the background has just accepted (the
+ * record is durable). "Sent" only means an open app tab took the delivery;
+ * the ACK is still the only thing that makes a page "saved".
+ */
+export function acceptedCaptureNotice(appReachable: boolean): string {
+  return appReachable ? "Sent to Fluid Deck" : "Queued in outbox — open Fluid Deck tab to sync";
+}
+
+export interface SaveButtonState {
+  label: string;
+  disabled: boolean;
+  /** The button opens the app tab instead of capturing the page again. */
+  openApp: boolean;
+}
+
+/**
+ * The primary button's label and enabled state. A page that is already saved
+ * offers the copy instead of a second save.
+ *
+ * A capture that left the popup is durable: it is in the outbox and no amount
+ * of waiting in the popup moves it. So the button never spins on "Saving…" —
+ * it offers the one action that does move the queue, opening the app tab.
  */
 export function saveButtonState(
   status: PageCaptureStatus,
   options: { submitted: boolean; blocked: boolean },
-): { label: string; disabled: boolean } {
-  if (options.blocked) return { label: "Save page", disabled: true };
-  if (status.kind === "queued" || status.kind === "saving" || status.kind === "retrying") {
-    return { label: "Saving…", disabled: true };
-  }
+): SaveButtonState {
+  if (options.blocked) return { label: "Save page", disabled: true, openApp: false };
   if (status.kind === "saved") {
     return {
       label: options.submitted ? "Saved ✓" : duplicateDecision(status).cta,
       disabled: false,
+      openApp: false,
     };
   }
-  return { label: "Save page", disabled: false };
+  if (status.kind === "queued" || status.kind === "saving" || status.kind === "retrying") {
+    return { label: OPEN_APP_LABEL, disabled: false, openApp: true };
+  }
+  return { label: "Save page", disabled: false, openApp: false };
 }
