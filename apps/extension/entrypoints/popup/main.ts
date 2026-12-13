@@ -26,6 +26,7 @@ import {
   POPUP_CAPTURE_MESSAGE,
   POPUP_PREVIEW_MESSAGE,
   SAVED_CAPTURES_STORAGE_KEY,
+  acceptedCaptureNotice,
   collectionOptions,
   derivePageCaptureStatus,
   domainCoverStyle,
@@ -40,7 +41,7 @@ import {
   type PageCaptureStatus,
   type SavedCaptureEntry,
 } from "@fluid-deck/extension-core/popup";
-import { APP_ORIGINS } from "../../src/bridge-config.ts";
+import { APP_ORIGINS, APP_URL_PATTERNS } from "../../src/bridge-config.ts";
 import { shouldSaveOnEnter } from "../../src/popup-keyboard.ts";
 
 interface TabLike {
@@ -66,6 +67,10 @@ interface PopupState {
   /** The user edited the title, so it replaces the extracted one. */
   titleDirty: boolean;
   tags: string[];
+  /** One line about an accepted capture; cleared once the truth arrives. */
+  notice: string | undefined;
+  /** The primary button opens the app instead of capturing. */
+  buttonOpensApp: boolean;
   /** The popup is closing after a successful save. */
   closing: boolean;
 }
@@ -82,6 +87,8 @@ const state: PopupState = {
   submitted: false,
   titleDirty: false,
   tags: [],
+  notice: undefined,
+  buttonOpensApp: false,
   closing: false,
 };
 
@@ -223,7 +230,10 @@ function renderStatus(status: PageCaptureStatus, now: number): void {
   els.status.dataset.kind = status.kind;
   els.icon.dataset.icon = ICON_FOR_KIND[status.kind];
   els.icon.innerHTML = ICONS[ICON_FOR_KIND[status.kind]] ?? "";
-  els.text.textContent = describeStatus(status, now);
+  // The ACK (saved) or a permanent failure is the truth; a notice never
+  // outlives it.
+  if (status.kind === "saved" || status.kind === "failed") state.notice = undefined;
+  els.text.textContent = state.notice ?? describeStatus(status, now);
 
   const decision = duplicateDecision(status);
   els.badge.textContent = decision.badge;
@@ -236,6 +246,7 @@ function renderStatus(status: PageCaptureStatus, now: number): void {
   });
   els.save.disabled = button.disabled;
   els.saveLabel.textContent = button.label;
+  state.buttonOpensApp = button.openApp;
 }
 
 function renderQueue(): void {
@@ -433,7 +444,7 @@ async function loadPreview(tab: TabLike | undefined): Promise<void> {
 }
 
 /** The dot reflects the real bridge state, not a timer. */
-async function loadBridgeStatus(): Promise<void> {
+async function loadBridgeStatus(): Promise<boolean> {
   const offline = () => {
     els.bridge.dataset.state = "offline";
     els.bridge.setAttribute("aria-label", "App bridge offline");
@@ -444,12 +455,14 @@ async function loadBridgeStatus(): Promise<void> {
     })) as { connected?: boolean } | undefined;
     if (result?.connected !== true) {
       offline();
-      return;
+      return false;
     }
     els.bridge.dataset.state = "connected";
     els.bridge.setAttribute("aria-label", "App bridge connected");
+    return true;
   } catch {
     offline();
+    return false;
   }
 }
 
@@ -480,11 +493,36 @@ function applyTab(tab: TabLike | undefined): void {
   void applyFavicon(tab);
 }
 
+/**
+ * Opens the app in this browser: the existing app tab if there is one, a new
+ * tab otherwise. The outbox drains on the next handshake either way.
+ */
+async function openApp(): Promise<void> {
+  try {
+    const [existing] = await browser.tabs.query({ url: APP_URL_PATTERNS });
+    if (existing?.id !== undefined) {
+      await browser.tabs.update(existing.id, { active: true });
+      if (existing.windowId !== undefined) {
+        await browser.windows.update(existing.windowId, { focused: true });
+      }
+    } else {
+      const url = APP_ORIGINS[0];
+      if (url === undefined) return;
+      await browser.tabs.create({ url });
+    }
+  } catch (error) {
+    console.info("[Fluid Deck] popup: could not open the app %o", error);
+    return;
+  }
+  if (await isPopupWindow()) window.close();
+}
+
 /** The save button posts the internal popup message; no second capture path. */
 async function triggerCapture(): Promise<void> {
   if (state.submitting) return;
   state.submitting = true;
   state.submitted = true;
+  state.notice = undefined;
   try {
     const result = (await browser.runtime.sendMessage({
       type: POPUP_CAPTURE_MESSAGE,
@@ -493,7 +531,12 @@ async function triggerCapture(): Promise<void> {
     })) as { status?: string; errorMessage?: string } | undefined;
     // Rejected/failed results are surfaced immediately; accepted results are
     // confirmed only when the outbox record appears (storage listener below).
-    if (result?.status === "accepted") return;
+    if (result?.status === "accepted") {
+      // Leave "Saving…" at once: the record is durable, so the popup says
+      // where it went and, when the app is not open, offers the app tab.
+      state.notice = acceptedCaptureNotice(await loadBridgeStatus());
+      return;
+    }
     if (result?.status === "failed" || result?.status === "rejected") {
       els.status.dataset.kind = "failed";
       els.icon.dataset.icon = "failed";
@@ -546,9 +589,7 @@ async function bootstrap(): Promise<void> {
   // The e2e seam may have already resolved the active tab (including an
   // explicit "none"); a fresh tabs.query must not clobber it.
   if (state.activeTab === undefined && !state.activeTabResolved) {
-    const queried = (
-      await browser.tabs.query({ active: true, currentWindow: true })
-    )[0] as TabLike;
+    const queried = (await browser.tabs.query({ active: true, currentWindow: true }))[0] as TabLike;
     // The seam may have answered while the query was in flight.
     if (state.activeTab === undefined && !state.activeTabResolved) {
       state.activeTab = queried;
@@ -568,13 +609,16 @@ async function bootstrap(): Promise<void> {
 
 els.form.addEventListener("submit", (event) => {
   event.preventDefault();
+  // The capture is already durable: the button now opens the app.
+  if (state.buttonOpensApp) {
+    void openApp();
+    return;
+  }
   void triggerCapture();
 });
 
 els.open.addEventListener("click", () => {
-  const url = APP_ORIGINS[0];
-  if (url === undefined) return;
-  void browser.tabs.create({ url }).then(() => window.close());
+  void openApp();
 });
 
 els.title.addEventListener("input", () => {
@@ -608,6 +652,10 @@ document.addEventListener("keydown", (event) => {
   const target = event.target as HTMLElement | null;
   if (!shouldSaveOnEnter(target, { ctrlKey: event.ctrlKey, metaKey: event.metaKey })) return;
   event.preventDefault();
+  if (state.buttonOpensApp) {
+    void openApp();
+    return;
+  }
   void triggerCapture();
 });
 
@@ -638,8 +686,7 @@ requestAnimationFrame(() => {
     const readyMs = Math.round(performance.now());
     document.documentElement.dataset.readyMs = String(readyMs);
     const seam = (window as unknown as Record<string, unknown>).__fluidDeckPopup as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     if (seam !== undefined) seam.readyMs = readyMs;
   });
 });
