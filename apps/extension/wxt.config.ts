@@ -15,6 +15,23 @@ export default defineConfig({
     version: "0.1.0",
     permissions: ["storage", "activeTab", "scripting", "contextMenus", "alarms"],
     host_permissions: ["<all_urls>"],
+    // The deck mark on its own obsidian plate. A toolbar icon cannot rely on
+    // the browser chrome behind it, so the plate travels with the raster; the
+    // four sizes are rendered from `icons/icon.svg` at exact pixel dimensions.
+    icons: {
+      16: "icons/icon-16.png",
+      32: "icons/icon-32.png",
+      48: "icons/icon-48.png",
+      128: "icons/icon-128.png",
+    },
+    action: {
+      default_icon: {
+        16: "icons/icon-16.png",
+        32: "icons/icon-32.png",
+        48: "icons/icon-48.png",
+        128: "icons/icon-128.png",
+      },
+    },
     // EXT-005: the only keyboard trigger. `Ctrl+Shift+S` / `⌘⇧S` per PRD
     // FR-CAP-008; `commands` is a manifest key, not an extra permission, and
     // the user can rebind it in the browser's extension shortcuts page.
