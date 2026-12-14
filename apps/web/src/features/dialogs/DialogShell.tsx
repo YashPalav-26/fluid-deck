@@ -15,7 +15,16 @@
  *
  * `aria-label` stays on the content: it names the dialog for the e2e suite
  * (`e2e/accessibility.spec.ts` asserts the attribute) as well as the title.
+ *
+ * A modal dialog also owns the dropdowns inside it. It provides
+ * `DialogPopupContainerContext` — a host element covering its own content that
+ * scrolls with it — so `AnimatedSelect` and `Combobox` lists render inside the
+ * dialog instead of beside it. There, a list inherits the dialog's pointer
+ * events, stays inside its focus trap, and a press on it is not an outside
+ * press. The outside-press guards below are the second half of that: a floating
+ * surface that does portal to `<body>` is still the dialog's own control.
  */
+import { useRef } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@fluid-deck/ui";
@@ -28,7 +37,16 @@ import {
   DialogRoot,
   DialogTitle,
 } from "../../components/ui/animate/dialog.tsx";
+import { DialogPopupContainerContext } from "../../components/ui/animate/combobox.tsx";
 import { useReturnFocus } from "./useReturnFocus.ts";
+
+/** Anything a dropdown or popover renders for a field inside this dialog. */
+function isFloatingTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(target.closest("[data-select-popup], [data-base-ui-portal], .deck-pop"))
+  );
+}
 
 interface DialogShellProps {
   open: boolean;
@@ -54,6 +72,8 @@ export function DialogShell({
   // Opened by plain buttons, not by a Radix `Dialog.Trigger`, so Radix has no
   // trigger to restore focus to; the hook remembers the opener instead.
   const onCloseAutoFocus = useReturnFocus(open);
+  // Where this dialog's dropdown lists render; set once the content mounts.
+  const popupHost = useRef<HTMLDivElement | null>(null);
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
@@ -62,6 +82,19 @@ export function DialogShell({
         <DialogContent
           aria-label={title}
           onCloseAutoFocus={onCloseAutoFocus}
+          // A press or a focus that lands in a dropdown of a field in this
+          // dialog is not the user leaving the dialog.
+          onPointerDownOutside={(event) => {
+            if (isFloatingTarget(event.detail.originalEvent.target)) event.preventDefault();
+          }}
+          onFocusOutside={(event) => {
+            if (isFloatingTarget(event.detail.originalEvent.target)) event.preventDefault();
+          }}
+          // Escape closes the open dropdown first. The list's own handler closes
+          // it; the dialog must not read the same press as "close me".
+          onEscapeKeyDown={(event) => {
+            if (popupHost.current?.querySelector("[data-select-popup]")) event.preventDefault();
+          }}
           className={cn(
             "deck-dialog",
             "fixed top-1/2 left-1/2 z-[var(--z-dialog)] max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
@@ -90,7 +123,14 @@ export function DialogShell({
               </DialogDescription>
             ) : null}
           </div>
-          <div className="mt-4">{children}</div>
+          <DialogPopupContainerContext.Provider value={popupHost}>
+            <div className="mt-4">{children}</div>
+            {/* The dropdown host: it covers the content's padding box, scrolls
+                with it, and never takes a press itself. It is not hidden from
+                the accessibility tree — the lists that render in it must not
+                be either. */}
+            <div ref={popupHost} className="pointer-events-none absolute inset-0" />
+          </DialogPopupContainerContext.Provider>
           {/* Rendered last so the dialog's first tabbable element stays the one
               the content focuses (e.g. the import file picker). */}
           <DialogClose asChild>
