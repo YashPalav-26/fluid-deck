@@ -6,6 +6,10 @@
  * The Collection field is `<AnimatedSelect>` with a hidden native select kept
  * in sync, so both paths are pinned: picking in the list, and `selectOption` on
  * the select that the e2e contract drives.
+ *
+ * The second behaviour is the modal one: the Type list opens inside the dialog,
+ * lights the row under the pointer, picks on a click, and Escape closes the
+ * list without closing the dialog.
  */
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -41,6 +45,32 @@ describe("AddResourceDialog", () => {
     }
     // The visible control is the button; the labelled select is its mirror.
     expect(screen.getByRole("button", { name: /^Collection:/ })).toBeInTheDocument();
+  });
+
+  it("picks the Type from the list inside the modal", async () => {
+    await openDatabase();
+    renderDialog();
+
+    await screen.findByRole("dialog", { name: "Add resource" });
+    const field = screen.getByRole("button", { name: /^Type:/ });
+
+    fireEvent.click(field);
+    const option = await screen.findByRole("option", { name: "video" });
+    fireEvent.pointerOver(option);
+    expect(option).toHaveAttribute("data-highlighted");
+
+    fireEvent.click(option);
+    expect(screen.getByLabelText("Type")).toHaveValue("video");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    // The pick is a pick, not a dismissal.
+    expect(screen.getByRole("dialog", { name: "Add resource" })).toBeInTheDocument();
+
+    // Escape while the list is open closes the list only.
+    fireEvent.click(field);
+    await screen.findByRole("listbox");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add resource" })).toBeInTheDocument();
   });
 
   it("keeps the combobox and the native Collection select in sync", async () => {
