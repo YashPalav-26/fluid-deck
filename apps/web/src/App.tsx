@@ -48,9 +48,18 @@ import {
 import { useToast } from "./contexts/toast.tsx";
 import { useTheme } from "./contexts/theme.tsx";
 import { useShell } from "./contexts/shell.tsx";
-import { getDbLifecycle, subscribeDbLifecycle } from "./persistence/db.ts";
+import { Button } from "./components/ui/Button.tsx";
+import { db, getDbLifecycle, subscribeDbLifecycle } from "./persistence/db.ts";
 import type { DbLifecycle } from "./persistence/db.ts";
 import type { IntegrityReport } from "./persistence/integrity.ts";
+import { getPreference } from "./repositories/preferences.ts";
+import {
+  BACKUP_REMINDER_SESSION_KEY,
+  LAST_BACKUP_PREFERENCE,
+  backupMessage,
+  backupNeedsReminder,
+  backupStatus,
+} from "./services/backup.ts";
 
 export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const route = useViewState();
@@ -85,6 +94,30 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => subscribeDbLifecycle(setLifecycle), []);
+
+  // Durability: one gentle reminder per session when no backup exists or the last
+  // one is old. A toast, never a modal, and never on the first paint's critical path.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [lastBackupAt, count] = await Promise.all([
+          getPreference(db, LAST_BACKUP_PREFERENCE).catch(() => ""),
+          db.resources.filter((row) => row.deletedAt === null).count(),
+        ]);
+        const status = backupStatus(lastBackupAt ?? "", count);
+        if (!backupNeedsReminder(status)) return;
+        if (sessionStorage.getItem(BACKUP_REMINDER_SESSION_KEY) === "1") return;
+        sessionStorage.setItem(BACKUP_REMINDER_SESSION_KEY, "1");
+        if (!cancelled) pushToast(backupMessage(status));
+      } catch {
+        // A reminder must never break boot.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pushToast]);
 
   // UI-005 Ctrl/Cmd+K palette; UI-004 `/` focuses search unless typing.
   useEffect(() => {
@@ -282,14 +315,17 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         </p>
       ) : null}
       {integrity && !integrity.ok ? (
-        <p
+        <div
           role="alert"
           className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-ink"
         >
           Some records failed validation and were quarantined ({integrity.invalid.length} invalid,{" "}
           {integrity.orphanJoins.length} orphaned, {integrity.usageMismatches.length} tag-count
           mismatches). The rest of your library is usable.
-        </p>
+          <Button variant="secondary" size="sm" className="mt-2" onClick={route.goSettings}>
+            Review in Settings
+          </Button>
+        </div>
       ) : null}
 
       <ExportDialog
