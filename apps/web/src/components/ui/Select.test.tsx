@@ -3,6 +3,9 @@
  * The AnimatedSelect contract: it opens from the button, picks with a click or
  * the arrow keys, lights the hovered row, filters a long list, and keeps the
  * hidden native select in sync for `getByLabel` / `selectOption`.
+ *
+ * The last block is the modal case: inside `DialogShell` the list must render
+ * in the dialog, hover and pick, and close on Escape without closing the dialog.
  */
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -10,6 +13,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AnimatedSelect } from "./Select.tsx";
 import type { SelectOption } from "./Select.tsx";
+import { DialogShell } from "../../features/dialogs/DialogShell.tsx";
 
 const FRUIT: SelectOption[] = [
   { value: "", label: "Any fruit" },
@@ -66,6 +70,24 @@ function Picker({
 }
 
 const trigger = () => screen.getByRole("button", { name: /^Fruit:/ });
+
+/** The same picker, mounted in a modal dialog. */
+function DialogPicker({ onChange }: { onChange?: (value: string) => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <DialogShell open onOpenChange={() => undefined} title="Pick a fruit">
+      <AnimatedSelect
+        label="Fruit"
+        value={value}
+        options={FRUIT}
+        onChange={(next) => {
+          setValue(next);
+          onChange?.(next);
+        }}
+      />
+    </DialogShell>
+  );
+}
 
 describe("AnimatedSelect", () => {
   it("opens the list and reports the clicked option", () => {
@@ -128,6 +150,42 @@ describe("AnimatedSelect", () => {
     expect(onChange).toHaveBeenCalledWith("mango");
     expect(trigger()).toHaveTextContent("Mango");
     expect(select).toHaveValue("mango");
+  });
+
+  it("renders its list inside the dialog that holds it", async () => {
+    render(<DialogPicker />);
+    fireEvent.click(trigger());
+
+    const list = await screen.findByRole("listbox");
+    // Portalled into the dialog, not beside it: that is what keeps it
+    // hoverable, clickable and inside the focus trap of a modal dialog.
+    expect(list.closest("[data-dialog-content]")).not.toBeNull();
+  });
+
+  it("lights and picks a row inside a dialog without closing it", async () => {
+    const onChange = vi.fn();
+    render(<DialogPicker onChange={onChange} />);
+
+    fireEvent.click(trigger());
+    const banana = await screen.findByRole("option", { name: "Banana" });
+    fireEvent.pointerOver(banana);
+    expect(banana).toHaveAttribute("data-highlighted");
+
+    fireEvent.click(banana);
+    expect(onChange).toHaveBeenCalledWith("banana");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Pick a fruit" })).toBeInTheDocument();
+  });
+
+  it("closes only the list on Escape inside a dialog", async () => {
+    render(<DialogPicker />);
+
+    fireEvent.click(trigger());
+    await screen.findByRole("listbox");
+
+    fireEvent.keyDown(trigger(), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Pick a fruit" })).toBeInTheDocument();
   });
 
   it("still opens and picks with reduced motion on", () => {
