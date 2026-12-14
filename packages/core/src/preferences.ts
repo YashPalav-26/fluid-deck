@@ -14,6 +14,10 @@ export const PREFERENCE_KEYS = [
   "purgeRetentionDays",
   "onboardingSeen",
   "searchSchemaVersion",
+  // Durability: when the user last downloaded a backup, and when they last
+  // dismissed the reminder card. ISO timestamps; "" means never.
+  "lastBackupAt",
+  "backupReminderDismissedAt",
 ] as const;
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
@@ -31,6 +35,8 @@ export const DEFAULT_PREFERENCES: Readonly<Record<PreferenceKey, string>> = {
   purgeRetentionDays: String(DEFAULT_PURGE_RETENTION_DAYS),
   onboardingSeen: "false",
   searchSchemaVersion: "1",
+  lastBackupAt: "",
+  backupReminderDismissedAt: "",
 };
 
 export const THEME_VALUES = ["light", "dark"] as const;
