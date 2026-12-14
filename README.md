@@ -30,9 +30,10 @@ with its title, description, favicon and a 640×400 thumbnail. Captures wait in 
 durable outbox and retry until the app acknowledges them.
 
 **The keyboard comes first.** `⌘K` opens the palette, `/` jumps to search, and every
-list, dialog and dropdown answers to arrows and Escape. With
-`prefers-reduced-motion: reduce` set, all deck motion stops — no fades, no slides,
-no scale.
+list, dialog and dropdown answers to arrows and Escape. Dropdowns are all one
+`<AnimatedSelect />`, and the Animate UI primitives built on Motion share a single
+switch: with `prefers-reduced-motion: reduce` set, all deck motion stops — no fades,
+no slides, no scale.
 
 **Durability is a feature, not a promise.** The app asks the browser for persistent
 storage, reminds you when a backup is due, verifies each JSON export with SHA-256,
@@ -70,7 +71,7 @@ fluid-deck/
 │   ├── extension-core/      Capture protocol, outbox, metadata, thumbnails, bridge relay
 │   └── ui/                  Shared UI helpers
 ├── e2e/                     Playwright specs — a11y, bridge, capture, import/export, search
-├── docs/                    PRD, architecture decisions, sprint reports
+├── docs/                    PRD, architecture notes, extension setup guide
 └── package.json             pnpm workspace root and verification scripts
 ```
 
@@ -90,6 +91,9 @@ only presentation helpers. Neither package touches `chrome.*` or the DOM.
 
 Requirements: **Node.js 26** (`>=26.0.0 <27`) and **pnpm 11.13.0**.
 
+The root has no `dev` script. Start a surface directly: `pnpm dev:web` for the app,
+`pnpm dev:ext` for the extension.
+
 ```bash
 pnpm install
 ```
@@ -101,7 +105,9 @@ pnpm dev:web
 ```
 
 Vite serves the app on **http://localhost:5199** (port is strict, so a second
-instance fails instead of drifting to another port).
+instance fails instead of drifting to another port). The extension bridge accepts
+only `http://localhost:5199` and `http://127.0.0.1:5199`; any other host or port is
+ignored on purpose.
 
 ### Browser extension
 
@@ -161,6 +167,23 @@ Run these from the repository root.
 
 Playwright starts its own dev server on `http://127.0.0.1:5199` and reuses one that
 is already running.
+
+---
+
+## Troubleshooting
+
+| Symptom                                                       | Fix                                                                                     |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Capture stays queued                                          | Open the app on port `5199` in a tab and leave it loaded; the queue drains on handshake |
+| Extension does nothing on `Ctrl+Shift+S`                      | Check the browser's extension shortcuts page; another extension may hold the shortcut   |
+| Captures still queued after a rebuild                         | Click **Reload** on the extension card; open app tabs do not need a refresh             |
+| "Storage is full" on save                                     | Settings shows usage; empty trash or delete resources, after exporting a backup         |
+| "Another Fluid Deck tab is holding an older database version" | Close the other tab and reload                                                          |
+| Popup collection list is empty                                | Create a collection in the app; the popup receives them on the next handshake           |
+
+Extension logs live in the service worker console (`chrome://extensions` → the
+extension card → **service worker**), prefixed `[Fluid Deck]`. Deeper setup notes:
+`docs/EXTENSION_SETUP_AND_TROUBLESHOOTING.md`.
 
 ---
 
