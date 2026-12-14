@@ -56,6 +56,12 @@ describe("DB-004 boot integrity check (FR-STO-008)", () => {
     // Excluded from reads and recorded as quarantined:
     expect((await listResources(db)).map((row) => row.id)).toEqual([resource.id]);
     expect(listQuarantined().map((row) => row.id)).toContain(corruptId);
+    // The inspector needs the raw row to show and repair it.
+    expect(listQuarantined().find((row) => row.id === corruptId)?.payload).toMatchObject({
+      id: corruptId,
+      url: "not-a-url",
+    });
+    expect(listQuarantined().find((row) => row.id === corruptId)?.preview).toContain("not-a-url");
 
     // Repeated checks do not duplicate quarantine entries.
     await checkIntegrity(db);
