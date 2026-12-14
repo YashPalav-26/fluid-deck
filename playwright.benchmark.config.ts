@@ -4,6 +4,10 @@
  * they overwrite `docs/SPRINT_6_BENCHMARK_RESULTS.json` and
  * `docs/SPRINT_6_BENCHMARK_WORKER_RESULTS.json` with the new measurement.
  *
+ * `import-benchmark.spec.ts` (M9-030/031) is the same kind of run for the 10k
+ * import: no CPU throttling, repeated runs, and it writes
+ * `docs/M9_IMPORT_BENCHMARK_RESULTS.json` instead of the Sprint 6 artifacts.
+ *
  * Run with `pnpm test:e2e:benchmark` when a fresh measurement is wanted, and
  * commit the regenerated artifacts deliberately - they are evidence, not noise.
  */
@@ -14,7 +18,7 @@ export const APP_URL = "http://127.0.0.1:5199";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /search-benchmark(-worker)?\.spec\.ts/,
+  testMatch: /(search-benchmark(-worker)?|import-benchmark)\.spec\.ts/,
   timeout: 1_800_000,
   fullyParallel: false,
   reporter: [["list"]],
