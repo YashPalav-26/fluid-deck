@@ -45,9 +45,16 @@ function formatIssues(issues: readonly { path: PropertyKey[]; message: string }[
   return issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
 }
 
-function record(invalid: IntegrityIssue[], store: string, id: string, reason: string): void {
+function record(
+  invalid: IntegrityIssue[],
+  store: string,
+  id: string,
+  reason: string,
+  payload: unknown,
+): void {
   invalid.push({ store, id, message: reason });
-  quarantineRecord({ store, id, reason, quarantinedAt: Date.now() });
+  // The payload lets the Settings inspector show and repair the row.
+  quarantineRecord({ store, id, reason, quarantinedAt: Date.now(), payload });
 }
 
 export async function checkIntegrity(database: FluidDeckDatabase): Promise<IntegrityReport> {
@@ -62,21 +69,21 @@ export async function checkIntegrity(database: FluidDeckDatabase): Promise<Integ
   for (const row of await database.resources.toArray()) {
     const parsed = resourceSchema.safeParse(row);
     if (parsed.success) resources.push(parsed.data);
-    else record(invalid, "resources", row.id, formatIssues(parsed.error.issues));
+    else record(invalid, "resources", row.id, formatIssues(parsed.error.issues), row);
   }
 
   const collections: Collection[] = [];
   for (const row of await database.collections.toArray()) {
     const parsed = collectionSchema.safeParse(row);
     if (parsed.success) collections.push(parsed.data);
-    else record(invalid, "collections", row.id, formatIssues(parsed.error.issues));
+    else record(invalid, "collections", row.id, formatIssues(parsed.error.issues), row);
   }
 
   const tags: Tag[] = [];
   for (const row of await database.tags.toArray()) {
     const parsed = tagSchema.safeParse(row);
     if (parsed.success) tags.push(parsed.data);
-    else record(invalid, "tags", row.id, formatIssues(parsed.error.issues));
+    else record(invalid, "tags", row.id, formatIssues(parsed.error.issues), row);
   }
 
   const resourceCollections: ResourceCollection[] = [];
@@ -84,7 +91,7 @@ export async function checkIntegrity(database: FluidDeckDatabase): Promise<Integ
     const parsed = resourceCollectionSchema.safeParse(row);
     const id = `${row.resourceId}/${row.collectionId}`;
     if (parsed.success) resourceCollections.push(parsed.data);
-    else record(invalid, "resourceCollections", id, formatIssues(parsed.error.issues));
+    else record(invalid, "resourceCollections", id, formatIssues(parsed.error.issues), row);
   }
 
   const resourceTags: ResourceTag[] = [];
@@ -92,7 +99,7 @@ export async function checkIntegrity(database: FluidDeckDatabase): Promise<Integ
     const parsed = resourceTagSchema.safeParse(row);
     const id = `${row.resourceId}/${row.tagId}`;
     if (parsed.success) resourceTags.push(parsed.data);
-    else record(invalid, "resourceTags", id, formatIssues(parsed.error.issues));
+    else record(invalid, "resourceTags", id, formatIssues(parsed.error.issues), row);
   }
 
   const resourceIds = new Set(resources.map((row) => row.id));
