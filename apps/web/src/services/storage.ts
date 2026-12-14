@@ -122,6 +122,35 @@ export function describeWriteFailure(fallback: string, error: unknown): string {
 interface StorageApi {
   estimate?: () => Promise<{ usage?: number; quota?: number }>;
   persisted?: () => Promise<boolean>;
+  /** Present only in browsers that support `navigator.storage.persist()`. */
+  persist?: () => Promise<boolean>;
+}
+
+/**
+ * Asks the browser to keep this origin's data under disk pressure.
+ *
+ * Returns the persistence state after the call, so a browser that grants the
+ * promise but reports "denied" reads as `false`. Unsupported browsers, private
+ * mode and a rejected promise all read as `false`: asking for protection must
+ * never fail boot.
+ *
+ * Chrome grants this silently for an installed or frequently used site; Firefox
+ * may show its own prompt.
+ */
+export async function requestPersistentStorage(api?: StorageApi): Promise<boolean> {
+  const storage = api ?? (typeof navigator === "undefined" ? undefined : navigator.storage);
+  if (typeof storage?.persist !== "function") return false;
+  try {
+    const granted = await storage.persist();
+    // `persist()` resolves true when granted; `persisted()` is the state the
+    // Settings readout shows, so it is the one that decides.
+    if (typeof storage.persisted === "function") {
+      return await storage.persisted();
+    }
+    return granted === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Reads the browser's own numbers. A browser without the API reads as unknown. */
