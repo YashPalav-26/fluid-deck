@@ -12,6 +12,7 @@
  */
 import type { Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
+import { CHECKSUM_FIELD, computeSha256Bytes } from "../services/integrity.ts";
 import type { ExportFile, ExportScope, ExportSource } from "./source.ts";
 import { exportFilename, loadExportSource } from "./source.ts";
 
@@ -71,12 +72,29 @@ function toItem(resource: Resource, source: ExportSource): ExportItem {
   };
 }
 
-/** Chunked serialization: one `JSON.stringify` per 500 records, no giant string. */
-function serialize(
+/** SHA-256 of the file text with the checksum value emptied, or null without Web Crypto. */
+async function checksumOf(parts: readonly BlobPart[]): Promise<string | null> {
+  try {
+    const bytes = new Uint8Array(await new Blob([...parts]).arrayBuffer());
+    return await computeSha256Bytes(bytes);
+  } catch {
+    // An old browser or a locked-down context: the file is written without a
+    // checksum, and import treats that as "not verifiable", never as corruption.
+    return null;
+  }
+}
+
+/**
+ * Chunked serialization: one `JSON.stringify` per 500 records, no giant string.
+ *
+ * The checksum is the SHA-256 of the file text with `"checksum":""`, so the
+ * import can verify the bytes it read without re-serializing the payload.
+ */
+async function serialize(
   items: readonly ExportItem[],
   source: ExportSource,
   meta: ExportSource["meta"],
-): Blob {
+): Promise<Blob> {
   const parts: string[] = [];
   const header = {
     result: true,
@@ -85,7 +103,8 @@ function serialize(
     resourceCount: meta.resourceCount,
     truncated: meta.truncated,
   };
-  parts.push(JSON.stringify(header).slice(0, -1));
+  const headerOpen = `${JSON.stringify(header).slice(0, -1)},"${CHECKSUM_FIELD}":"`;
+  parts.push(headerOpen);
   parts.push(
     `,"collections":${JSON.stringify(
       source.collections.map((collection) => ({
@@ -113,7 +132,11 @@ function serialize(
   }
   parts.push(`]}`);
 
-  return new Blob(parts, { type: "application/json" });
+  // Hash the exact text with the value empty, then fill the value in.
+  const tail = parts.slice(1);
+  const checksum = await checksumOf([headerOpen, '"', ...tail]);
+  if (checksum === null) return new Blob([headerOpen, '"', ...tail], { type: "application/json" });
+  return new Blob([headerOpen, checksum, '"', ...tail], { type: "application/json" });
 }
 
 export async function exportJson(
@@ -128,7 +151,7 @@ export async function exportJson(
   const items = source.resources.map((resource) => toItem(resource, source));
 
   return {
-    blob: serialize(items, source, source.meta),
+    blob: await serialize(items, source, source.meta),
     filename: exportFilename(source.meta, "json"),
     meta: source.meta,
   };
