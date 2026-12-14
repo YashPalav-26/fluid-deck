@@ -21,8 +21,9 @@
  *
  * Not ported: Base UI's floating layer (it needs `@base-ui/react`, whose
  * `motion` peer range does not include the installed 15.x) and the multiple-
- * selection chips. The popup is anchored in flow under the field instead of in
- * a portal, which is what a field inside a Radix dialog wants anyway.
+ * selection chips. The popup is placed from the field's own rect instead of by
+ * a floating-position library, and it can render into a host inside a Radix
+ * dialog (see `DialogPopupContainerContext`).
  */
 import {
   createContext,
@@ -98,6 +99,20 @@ interface ComboboxContextValue {
 }
 
 const ComboboxContext = createContext<ComboboxContextValue | null>(null);
+
+/**
+ * Where a modal dialog wants its dropdowns rendered.
+ *
+ * A Radix `Dialog` in modal mode locks the page to `pointer-events: none`,
+ * traps focus, and treats any press beside its content as an outside press. A
+ * popup portalled to `document.body` is on the wrong side of all three: it
+ * cannot be hovered or clicked, its search box loses focus at once, and using
+ * it closes the dialog. `DialogShell` provides a host element inside its own
+ * content, and the popup portals there instead.
+ */
+export const DialogPopupContainerContext = createContext<RefObject<HTMLElement | null> | null>(
+  null,
+);
 
 export function useCombobox(): ComboboxContextValue {
   const value = useContext(ComboboxContext);
@@ -329,11 +344,25 @@ export function ComboboxInput({ label, placeholder, className, disabled }: Combo
   );
 }
 
+interface PopupBox {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+  /** Room the dialog left for the list, so the scroll box cannot clip it. */
+  maxHeight?: number;
+}
+
 /**
  * The floating list box: fades and scales in from 0.9, and closes the same way.
  *
  * With `anchorRef` it renders in a portal on `--z-popover`, placed under the
- * control, so a scroll container or dialog around the field cannot clip it.
+ * control, so a scroll container cannot clip it. Inside a dialog it portals
+ * into `DialogPopupContainerContext` — the host the dialog provides inside its
+ * own content — so the list inherits the dialog's pointer events, stays inside
+ * its focus trap, and a press on it is not an outside press. Its coordinates
+ * are then measured against that host, which scrolls with the content, and the
+ * list is capped to the room left below (or above) it.
  */
 export function ComboboxPopup({
   children,
@@ -345,27 +374,43 @@ export function ComboboxPopup({
   anchorRef?: RefObject<HTMLElement | null>;
 }) {
   const { open, listId, reduced } = useCombobox();
-  const [box, setBox] = useState<{
-    left: number;
-    width: number;
-    top?: number;
-    bottom?: number;
-  } | null>(null);
+  const container = useContext(DialogPopupContainerContext)?.current ?? null;
+  const [box, setBox] = useState<PopupBox | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !anchorRef?.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
-    // Flip above the field when the room below is too small and above is not.
-    const flip = window.innerHeight - rect.bottom < 240 && rect.top > 240;
     // Compact fields still get a comfortable list under them.
     const width = Math.max(rect.width, 176);
+
+    if (container) {
+      // The dialog's own space: the host covers the content's padding box and
+      // scrolls with it, so these offsets hold while the form scrolls.
+      const host = container.getBoundingClientRect();
+      const scrollBox = container.closest("[data-dialog-content]");
+      const view = scrollBox?.getBoundingClientRect() ?? host;
+      const below = view.bottom - rect.bottom - 8;
+      const above = rect.top - view.top - 8;
+      const placeAbove = below < 176 && above > below;
+      setBox({
+        left: Math.max(4, Math.min(rect.left - host.left, host.width - width - 4)),
+        width,
+        maxHeight: Math.max(120, Math.round(placeAbove ? above : below)),
+        top: placeAbove ? undefined : rect.bottom - host.top + 4,
+        bottom: placeAbove ? host.top + host.height - rect.top + 4 : undefined,
+      });
+      return;
+    }
+
+    // Flip above the field when the room below is too small and above is not.
+    const flip = window.innerHeight - rect.bottom < 240 && rect.top > 240;
     setBox({
       left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
       width,
       top: flip ? undefined : rect.bottom + 4,
       bottom: flip ? window.innerHeight - rect.top + 4 : undefined,
     });
-  }, [anchorRef, open]);
+  }, [anchorRef, container, open]);
 
   const surface = (
     <AnimatePresence>
@@ -374,6 +419,7 @@ export function ComboboxPopup({
           key="combobox-popup"
           id={listId}
           data-combobox-surface=""
+          data-select-popup=""
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
           animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
@@ -381,17 +427,21 @@ export function ComboboxPopup({
           style={
             anchorRef && box
               ? {
-                  position: "fixed",
+                  position: container ? "absolute" : "fixed",
                   left: box.left,
                   width: box.width,
                   top: box.top,
                   bottom: box.bottom,
-                  transformOrigin: "top center",
+                  maxHeight: box.maxHeight,
+                  transformOrigin: box.top === undefined ? "bottom center" : "top center",
                 }
               : { transformOrigin: "top center" }
           }
           className={cn(
-            "overflow-hidden rounded-card border border-line bg-surface p-1 shadow-popover",
+            // The modal locks the page's pointer events; the list takes its own
+            // back, whether it sits in the dialog or beside it.
+            "pointer-events-auto rounded-card border border-line bg-surface p-1 shadow-popover",
+            container ? "overflow-y-auto overscroll-contain" : "overflow-hidden",
             anchorRef ? "z-[var(--z-popover)]" : "absolute top-full left-0 z-30 mt-1 w-full",
             className,
           )}
@@ -405,7 +455,7 @@ export function ComboboxPopup({
   if (!anchorRef) return surface;
   // The anchor is measured before the browser paints, so nothing is shown at 0,0.
   if (!box) return null;
-  return createPortal(surface, document.body);
+  return createPortal(surface, container ?? document.body);
 }
 
 export function ComboboxList({ children, className }: { children: ReactNode; className?: string }) {
