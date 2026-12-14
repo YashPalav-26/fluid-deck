@@ -19,15 +19,30 @@
  * resolved subset out. The preview never decides anything — the row the unique index
  * returns does, so a stale preview cannot apply the wrong resolution.
  */
-import type { ResourceInput, ResourcePatch } from "@fluid-deck/core";
-import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
-  createCollection,
-  listSiblings,
-  normalizeCollectionName,
-} from "../repositories/collections.ts";
-import { addResourceToCollection } from "../repositories/relationships.ts";
-import { createResourceWithMembers, updateResource } from "../repositories/resources.ts";
+  canonicalizeUrl,
+  collectionInputSchema,
+  collectionSchema,
+  extractDomain,
+  orderBetween,
+  resourceCollectionSchema,
+  resourceInputSchema,
+  resourceSchema,
+  resourceTagSchema,
+  tagSchema,
+  type Collection,
+  type Resource,
+  type ResourceCollection,
+  type ResourceInput,
+  type ResourcePatch,
+  type ResourceTag,
+  type Tag,
+} from "@fluid-deck/core";
+import type { FluidDeckDatabase } from "../persistence/db.ts";
+import { normalizeCollectionName } from "../repositories/collections.ts";
+import { parseOrThrow } from "../repositories/errors.ts";
+import { updateResource } from "../repositories/resources.ts";
+import { displayTagName, normalizeTagName } from "../repositories/tags.ts";
 import { syncResourcesBatch } from "../services/search.ts";
 import type { ImportConflictResolution, ImportResolutionMap } from "./preview.ts";
 import type { ValidatedImport, ValidatedImportCollection } from "./validate.ts";
@@ -36,8 +51,11 @@ import type { ValidatedImport, ValidatedImportCollection } from "./validate.ts";
 export const IMPORT_BATCH_SIZE = 500;
 
 const CHECKPOINT_KEY = "fluid-deck:import-checkpoint";
+const IMPORT_LOCK_KEY = "fluid-deck:import-lock";
+const IMPORT_LOCK_LEASE_MS = 30_000;
 
-export type ImportCommitErrorCode = "invalid_import" | "concurrent_import" | "batch_failed";
+export type ImportCommitErrorCode =
+  "invalid_import" | "concurrent_import" | "batch_failed" | "cancelled";
 
 export class ImportCommitError extends Error {
   readonly code: ImportCommitErrorCode;
@@ -117,6 +135,10 @@ export interface ImportCommitOptions {
   resolutions?: ImportResolutionMap;
   /** Resolution for conflicts without an entry in `resolutions`. Default "skip". */
   defaultResolution?: ImportConflictResolution;
+  /** Cancels cleanly between batches while keeping prior batches and checkpoint. */
+  signal?: AbortSignal;
+  /** Test seam: force Dexie lease-lock fallback even when Web Locks exist. */
+  lockMode?: "auto" | "fallback";
 }
 
 /**
@@ -182,8 +204,8 @@ function defaultStore(): CheckpointStore {
   return fallbackStore;
 }
 
-/** One commit at a time per JS context; a second caller is a programming error. */
-let activeCommit = false;
+/** One commit at a time per JS context per database; a second caller is rejected immediately. */
+const activeCommitDbs = new Set<string>();
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -231,26 +253,221 @@ function readCheckpoint(
   };
 }
 
-/**
- * Stable identity of an import run: same format + same resource list + same order.
- * FNV-1a with two seeds keeps accidental collisions out of practical range; a wrong
- * match is still safe because canonical-URL dedup prevents duplicate rows.
- */
-function fingerprintOf(validated: ValidatedImport): string {
+function fnv1aHex(bytes: Uint8Array): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x01000193;
-  for (const resource of validated.resources) {
-    const url = typeof resource.input.url === "string" ? resource.input.url : "";
-    for (let index = 0; index < url.length; index += 1) {
-      const code = url.charCodeAt(index);
-      h1 = Math.imul(h1 ^ code, 0x01000193);
-      h2 = Math.imul(h2 ^ code, 0x85ebca6b);
-    }
-    h1 = Math.imul(h1 ^ 0x2f, 0x01000193);
-    h2 = Math.imul(h2 ^ 0x5f, 0x85ebca6b);
+  for (let i = 0; i < bytes.length; i += 1) {
+    const b = bytes[i]!;
+    h1 = Math.imul(h1 ^ b, 0x01000193);
+    h2 = Math.imul(h2 ^ b, 0x85ebca6b);
   }
   const part = (value: number) => (value >>> 0).toString(16).padStart(8, "0");
-  return `${validated.format}:${validated.resources.length}:${part(h1)}${part(h2)}`;
+  return `${part(h1)}${part(h2)}`;
+}
+
+async function sha256Bytes(bytes: Uint8Array): Promise<Uint8Array> {
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle && typeof subtle.digest === "function") {
+    const buffer = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
+    return new Uint8Array(await subtle.digest("SHA-256", buffer));
+  }
+  const fallback = new TextEncoder().encode(fnv1aHex(bytes));
+  return fallback;
+}
+
+function toHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i]!.toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+/**
+ * Stable SHA-256 identity of an import run: format + collection tree + every
+ * resource's validated fields and metadata, hashed in 500-item chunks so memory
+ * stays bounded even for 100k-record files.
+ */
+export async function computeImportFingerprint(validated: ValidatedImport): Promise<string> {
+  const encoder = new TextEncoder();
+  const chunkDigests: Uint8Array[] = [];
+
+  const header = JSON.stringify({
+    format: validated.format,
+    total: validated.resources.length,
+    collections: validated.collections.map((c) => [
+      c.sourceId,
+      c.parentSourceId,
+      c.name,
+      c.orderIndex,
+    ]),
+  });
+  chunkDigests.push(await sha256Bytes(encoder.encode(header)));
+
+  for (let i = 0; i < validated.resources.length; i += IMPORT_BATCH_SIZE) {
+    const slice = validated.resources.slice(i, i + IMPORT_BATCH_SIZE);
+    const payload = JSON.stringify(
+      slice.map(({ input, meta }) => [
+        input.url,
+        input.title,
+        input.description,
+        input.type,
+        input.notes,
+        input.thumbnailUrl,
+        input.faviconUrl,
+        meta.createdAt ?? null,
+        meta.tags,
+        meta.collectionSourceIds,
+      ]),
+    );
+    chunkDigests.push(await sha256Bytes(encoder.encode(payload)));
+  }
+
+  const totalBytes = chunkDigests.reduce((sum, item) => sum + item.length, 0);
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const digest of chunkDigests) {
+    combined.set(digest, offset);
+    offset += digest.length;
+  }
+  const finalHash = toHex(await sha256Bytes(combined));
+  return `${validated.format}:${validated.resources.length}:${finalHash}`;
+}
+
+/**
+ * Read-only inspection for preview UX: returns an incomplete checkpoint matching
+ * `validated`, or null when the import would start from index 0.
+ */
+export async function peekImportCheckpoint(
+  validated: ValidatedImport,
+  store: CheckpointStore = defaultStore(),
+): Promise<ImportCheckpoint | null> {
+  assertValidatedImport(validated);
+  const fingerprint = await computeImportFingerprint(validated);
+  const existing = readCheckpoint(store, fingerprint, validated.resources.length);
+  if (!existing || existing.completed || existing.nextIndex <= 0) return null;
+  return existing;
+}
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function acquireFallbackLease(database: FluidDeckDatabase, ownerId: string): Promise<void> {
+  await database.transaction("rw", [database.preferences], async () => {
+    const existing = await database.preferences.get(IMPORT_LOCK_KEY);
+    if (existing) {
+      try {
+        const parsed = JSON.parse(existing.value) as { ownerId?: string; expiresAt?: number };
+        if (
+          typeof parsed.expiresAt === "number" &&
+          parsed.expiresAt > Date.now() &&
+          parsed.ownerId !== ownerId
+        ) {
+          throw new ImportCommitError(
+            "concurrent_import",
+            "Another tab is already importing bookmarks. Wait for it to finish, then try again.",
+          );
+        }
+      } catch (error) {
+        if (error instanceof ImportCommitError) throw error;
+        // Corrupt lock record: safe to replace.
+      }
+    }
+    await database.preferences.put({
+      key: IMPORT_LOCK_KEY,
+      value: JSON.stringify({ ownerId, expiresAt: Date.now() + IMPORT_LOCK_LEASE_MS }),
+    });
+  });
+}
+
+async function renewFallbackLease(database: FluidDeckDatabase, ownerId: string): Promise<void> {
+  try {
+    await database.transaction("rw", [database.preferences], async () => {
+      const existing = await database.preferences.get(IMPORT_LOCK_KEY);
+      if (!existing) return;
+      const parsed = JSON.parse(existing.value) as { ownerId?: string };
+      if (parsed.ownerId !== ownerId) return;
+      await database.preferences.put({
+        key: IMPORT_LOCK_KEY,
+        value: JSON.stringify({ ownerId, expiresAt: Date.now() + IMPORT_LOCK_LEASE_MS }),
+      });
+    });
+  } catch {
+    // Non-fatal: lease renewal failure is tolerated until natural completion.
+  }
+}
+
+async function releaseFallbackLease(database: FluidDeckDatabase, ownerId: string): Promise<void> {
+  try {
+    await database.transaction("rw", [database.preferences], async () => {
+      const existing = await database.preferences.get(IMPORT_LOCK_KEY);
+      if (!existing) return;
+      try {
+        const parsed = JSON.parse(existing.value) as { ownerId?: string };
+        if (parsed.ownerId === ownerId) {
+          await database.preferences.delete(IMPORT_LOCK_KEY);
+        }
+      } catch {
+        await database.preferences.delete(IMPORT_LOCK_KEY);
+      }
+    });
+  } catch {
+    // Database closed or unavailable during cleanup; TTL bounds stale leases.
+  }
+}
+
+async function withImportLock<T>(
+  database: FluidDeckDatabase,
+  lockMode: "auto" | "fallback",
+  run: (renewLease: () => Promise<void>) => Promise<T>,
+): Promise<T> {
+  if (activeCommitDbs.has(database.name)) {
+    throw new ImportCommitError(
+      "concurrent_import",
+      "An import is already committing in this tab.",
+    );
+  }
+  activeCommitDbs.add(database.name);
+  const lockKey = `fluid-deck:import-commit:${database.name}`;
+
+  try {
+    const locks =
+      lockMode !== "fallback" && typeof globalThis.navigator !== "undefined"
+        ? globalThis.navigator.locks
+        : undefined;
+    if (locks && typeof locks.request === "function") {
+      return await locks.request(lockKey, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          throw new ImportCommitError(
+            "concurrent_import",
+            "Another tab is already importing bookmarks. Wait for it to finish, then try again.",
+          );
+        }
+        return run(async () => undefined);
+      });
+    }
+
+    const ownerId = crypto.randomUUID();
+    await acquireFallbackLease(database, ownerId);
+    const heartbeat = setInterval(() => {
+      void renewFallbackLease(database, ownerId);
+    }, 10_000);
+    if (typeof heartbeat === "object" && heartbeat !== null && "unref" in heartbeat) {
+      (heartbeat as { unref: () => void }).unref();
+    }
+    try {
+      return await run(() => renewFallbackLease(database, ownerId));
+    } finally {
+      clearInterval(heartbeat);
+      await releaseFallbackLease(database, ownerId);
+    }
+  } finally {
+    activeCommitDbs.delete(database.name);
+  }
 }
 
 /**
@@ -291,87 +508,138 @@ interface PersistedCollections {
 }
 
 /**
- * Creates the collection tree once, before batching. A sibling with the same
- * normalized name is reused, so a resumed run never duplicates folders and never
- * throws the repository's sibling-name CONSTRAINT.
+ * Creates the collection tree once, before batching, inside a single transaction.
+ * A sibling with the same normalized name is reused, so a resumed run never
+ * duplicates folders and never throws the repository's sibling-name CONSTRAINT.
  */
 async function persistCollections(
   database: FluidDeckDatabase,
   collections: readonly ValidatedImportCollection[],
 ): Promise<PersistedCollections> {
-  const ids = new Map<string, string>();
-  const known = new Set<string>();
-  for (const collection of collections) {
-    if (collection.sourceId !== null) known.add(collection.sourceId);
+  if (collections.length === 0) {
+    return { ids: new Map(), created: 0, reused: 0, warnings: [] };
   }
 
-  const warnings: string[] = [];
-  let created = 0;
-  let reused = 0;
+  return database.transaction("rw", [database.collections], async () => {
+    const existingAll = await database.collections.toArray();
+    const siblingsByParent = new Map<string, Map<string, Collection>>();
+    const lastOrderByParent = new Map<string, number | null>();
 
-  const resolve = async (
-    collection: ValidatedImportCollection,
-    parentId: string | null,
-  ): Promise<void> => {
-    const normalized = normalizeCollectionName(collection.name);
-    const siblings = await listSiblings(database, parentId);
-    const existing = siblings.find(
-      (sibling) => normalizeCollectionName(sibling.name) === normalized,
-    );
-
-    let id: string;
-    if (existing) {
-      reused += 1;
-      id = existing.id;
-    } else {
-      created += 1;
-      id = (await createCollection(database, { name: collection.name, parentId })).collection.id;
-    }
-    if (collection.sourceId !== null) ids.set(collection.sourceId, id);
-  };
-
-  // Ascending source order per parent: appending yields the exported order.
-  let pending = [...collections].sort((a, b) => a.orderIndex - b.orderIndex);
-
-  while (pending.length > 0) {
-    const deferred: ValidatedImportCollection[] = [];
-    let progressed = false;
-
-    for (const collection of pending) {
-      const parentSourceId = collection.parentSourceId;
-      if (parentSourceId !== null) {
-        const parentId = ids.get(parentSourceId);
-        if (parentId === undefined && known.has(parentSourceId)) {
-          deferred.push(collection);
-          continue;
-        }
-        if (parentId === undefined) {
-          warnings.push(
-            `collection "${collection.name}" references a parent that was not imported; created at the top level`,
-          );
-        }
+    for (const existing of existingAll) {
+      const parentKey = existing.parentId ?? "__root__";
+      let byName = siblingsByParent.get(parentKey);
+      if (!byName) {
+        byName = new Map();
+        siblingsByParent.set(parentKey, byName);
       }
-      await resolve(
-        collection,
-        collection.parentSourceId === null ? null : (ids.get(collection.parentSourceId) ?? null),
+      byName.set(normalizeCollectionName(existing.name), existing);
+      const prevLast = lastOrderByParent.get(parentKey);
+      if (prevLast === undefined || prevLast === null || existing.orderIndex > prevLast) {
+        lastOrderByParent.set(parentKey, existing.orderIndex);
+      }
+    }
+
+    const ids = new Map<string, string>();
+    const known = new Set<string>();
+    for (const collection of collections) {
+      if (collection.sourceId !== null) known.add(collection.sourceId);
+    }
+
+    const warnings: string[] = [];
+    const toCreate: Collection[] = [];
+    let created = 0;
+    let reused = 0;
+
+    const resolve = (collection: ValidatedImportCollection, parentId: string | null): void => {
+      const valid = parseOrThrow(
+        collectionInputSchema,
+        { name: collection.name, parentId },
+        "collection",
       );
-      progressed = true;
-    }
-
-    if (!progressed) {
-      // Every remaining parent is pending too: a cycle. Flatten rather than hang.
-      for (const collection of pending) {
-        warnings.push(
-          `collection "${collection.name}" is part of a parent cycle; created at the top level`,
-        );
-        await resolve(collection, null);
+      const parentKey = valid.parentId ?? "__root__";
+      const normalized = normalizeCollectionName(valid.name);
+      let byName = siblingsByParent.get(parentKey);
+      if (!byName) {
+        byName = new Map();
+        siblingsByParent.set(parentKey, byName);
       }
-      break;
-    }
-    pending = deferred;
-  }
+      const existing = byName.get(normalized);
 
-  return { ids, created, reused, warnings };
+      let id: string;
+      if (existing) {
+        reused += 1;
+        id = existing.id;
+      } else {
+        created += 1;
+        const last = lastOrderByParent.get(parentKey) ?? null;
+        const now = Date.now();
+        const createdCollection = parseOrThrow(
+          collectionSchema,
+          {
+            id: crypto.randomUUID(),
+            name: valid.name,
+            parentId: valid.parentId,
+            orderIndex: orderBetween(last, null),
+            createdAt: now,
+            updatedAt: now,
+          },
+          "collection",
+        );
+        id = createdCollection.id;
+        byName.set(normalized, createdCollection);
+        lastOrderByParent.set(parentKey, createdCollection.orderIndex);
+        toCreate.push(createdCollection);
+      }
+      if (collection.sourceId !== null) ids.set(collection.sourceId, id);
+    };
+
+    // Ascending source order per parent: appending yields the exported order.
+    let pending = [...collections].sort((a, b) => a.orderIndex - b.orderIndex);
+
+    while (pending.length > 0) {
+      const deferred: ValidatedImportCollection[] = [];
+      let progressed = false;
+
+      for (const collection of pending) {
+        const parentSourceId = collection.parentSourceId;
+        if (parentSourceId !== null) {
+          const parentId = ids.get(parentSourceId);
+          if (parentId === undefined && known.has(parentSourceId)) {
+            deferred.push(collection);
+            continue;
+          }
+          if (parentId === undefined) {
+            warnings.push(
+              `collection "${collection.name}" references a parent that was not imported; created at the top level`,
+            );
+          }
+        }
+        resolve(
+          collection,
+          collection.parentSourceId === null ? null : (ids.get(collection.parentSourceId) ?? null),
+        );
+        progressed = true;
+      }
+
+      if (!progressed) {
+        // Every remaining parent is pending too: a cycle. Flatten rather than hang.
+        for (const collection of pending) {
+          warnings.push(
+            `collection "${collection.name}" is part of a parent cycle; created at the top level`,
+          );
+          resolve(collection, null);
+        }
+        break;
+      }
+      pending = deferred;
+    }
+
+    if (toCreate.length > 0) {
+      await database.collections.bulkAdd(toCreate);
+    }
+
+    return { ids, created, reused, warnings };
+  });
 }
 
 /** Source timestamps in the future or outside the schema are ignored, not clamped. */
@@ -451,57 +719,222 @@ async function commitBatch(
       database.resourceTags,
     ],
     async () => {
+      const prepared = batch.map(({ input, meta }) => {
+        const validInput = parseOrThrow(resourceInputSchema, input, "resource");
+        const canonicalUrl = canonicalizeUrl(validInput.url);
+        const memberships: string[] = [];
+        const seenCols = new Set<string>();
+        for (const sourceId of meta.collectionSourceIds) {
+          const id = collectionIds.get(sourceId);
+          if (id !== undefined && !seenCols.has(id)) {
+            seenCols.add(id);
+            memberships.push(id);
+          }
+        }
+        return { validInput, meta, canonicalUrl, memberships };
+      });
+
+      const uniqueCanonicals = [...new Set(prepared.map((item) => item.canonicalUrl))];
+      const existingRows =
+        uniqueCanonicals.length > 0
+          ? await database.resources.where("canonicalUrl").anyOf(uniqueCanonicals).toArray()
+          : [];
+      const existingByCanonical = new Map(existingRows.map((row) => [row.canonicalUrl, row]));
+
+      const referencedCollectionIds = new Set<string>();
+      for (const item of prepared) {
+        for (const id of item.memberships) referencedCollectionIds.add(id);
+      }
+      const existingCollections =
+        referencedCollectionIds.size > 0
+          ? await database.collections.bulkGet([...referencedCollectionIds])
+          : [];
+      const validCollectionIds = new Set(
+        existingCollections.flatMap((collection) => (collection ? [collection.id] : [])),
+      );
+
+      // Only new (non-duplicate) resources create or attach tags.
+      const neededTags = new Map<string, string>();
+      const seenCanonicals = new Set(existingByCanonical.keys());
+      for (const item of prepared) {
+        if (seenCanonicals.has(item.canonicalUrl)) continue;
+        seenCanonicals.add(item.canonicalUrl);
+        for (const rawName of item.meta.tags) {
+          const display = parseOrThrow(tagSchema.shape.name, displayTagName(rawName), "tag name");
+          const normalized = normalizeTagName(display);
+          if (normalized && !neededTags.has(normalized)) {
+            neededTags.set(normalized, display);
+          }
+        }
+      }
+
+      const uniqueTagNorms = [...neededTags.keys()];
+      const existingTags =
+        uniqueTagNorms.length > 0
+          ? await database.tags.where("normalizedName").anyOf(uniqueTagNorms).toArray()
+          : [];
+      const tagByNorm = new Map<string, Tag>(
+        existingTags.map((tag) => [tag.normalizedName, { ...tag }]),
+      );
+      const tagById = new Map<string, Tag>([...tagByNorm.values()].map((tag) => [tag.id, tag]));
+      const newTags: Tag[] = [];
+      const tagBatchNow = Date.now();
+      for (const [normalizedName, display] of neededTags) {
+        if (tagByNorm.has(normalizedName)) continue;
+        const createdTag = parseOrThrow(
+          tagSchema,
+          {
+            id: crypto.randomUUID(),
+            name: display,
+            normalizedName,
+            usageCount: 0,
+            createdAt: tagBatchNow,
+          },
+          "tag",
+        );
+        tagByNorm.set(normalizedName, createdTag);
+        tagById.set(createdTag.id, createdTag);
+        newTags.push(createdTag);
+      }
+      if (newTags.length > 0) {
+        await database.tags.bulkAdd(newTags);
+      }
+
       let created = 0;
       let duplicates = 0;
       let updated = 0;
       let addedToCollections = 0;
       const touched: string[] = [];
 
-      for (const { input, meta } of batch) {
-        const memberships = meta.collectionSourceIds.flatMap((sourceId) => {
-          const id = collectionIds.get(sourceId);
-          return id === undefined ? [] : [id];
-        });
+      const newResources: Resource[] = [];
+      const newResourceCollections: ResourceCollection[] = [];
+      const newResourceTags: ResourceTag[] = [];
+      const tagUsageIncrements = new Map<string, number>();
+      const createdInBatchByCanonical = new Map<string, Resource>();
 
-        const result = await createResourceWithMembers(
-          database,
-          input,
-          { collectionIds: memberships, tagNames: meta.tags },
-          { dropMissingMembers: true },
-        );
+      for (const { validInput, meta, canonicalUrl, memberships } of prepared) {
+        const validMemberships = memberships.filter((id) => validCollectionIds.has(id));
+        const existing =
+          existingByCanonical.get(canonicalUrl) ?? createdInBatchByCanonical.get(canonicalUrl);
 
-        if (!result.duplicate) {
+        if (!existing) {
+          const now = Date.now();
+          const createdAt = usableTimestamp(meta.createdAt) ? meta.createdAt : now;
+          const updatedAt = Math.max(now, createdAt);
+          const resource = parseOrThrow(
+            resourceSchema,
+            {
+              ...validInput,
+              id: crypto.randomUUID(),
+              canonicalUrl,
+              domain: extractDomain(canonicalUrl),
+              createdAt,
+              updatedAt,
+              lastOpenedAt: null,
+              deletedAt: null,
+            },
+            "resource",
+          );
           created += 1;
-          touched.push(result.resource.id);
-          if (usableTimestamp(meta.createdAt)) {
-            await database.resources.update(result.resource.id, { createdAt: meta.createdAt });
+          touched.push(resource.id);
+          newResources.push(resource);
+          createdInBatchByCanonical.set(canonicalUrl, resource);
+
+          for (const collectionId of validMemberships) {
+            newResourceCollections.push(
+              parseOrThrow(
+                resourceCollectionSchema,
+                { resourceId: resource.id, collectionId, addedAt: updatedAt },
+                "resourceCollection",
+              ),
+            );
+          }
+
+          const seenTagIds = new Set<string>();
+          for (const rawName of meta.tags) {
+            const normalized = normalizeTagName(displayTagName(rawName));
+            if (!normalized) continue;
+            const tag = tagByNorm.get(normalized);
+            if (!tag || seenTagIds.has(tag.id)) continue;
+            seenTagIds.add(tag.id);
+            newResourceTags.push(
+              parseOrThrow(
+                resourceTagSchema,
+                { resourceId: resource.id, tagId: tag.id },
+                "resourceTag",
+              ),
+            );
+            tagUsageIncrements.set(tag.id, (tagUsageIncrements.get(tag.id) ?? 0) + 1);
           }
           continue;
         }
 
         duplicates += 1;
-        const resolution = resolve(result.resource.canonicalUrl);
+        const resolution = resolve(existing.canonicalUrl);
 
         if (resolution === "update") {
-          const patch = metadataPatch(input);
+          const patch = metadataPatch(validInput);
           if (Object.keys(patch).length > 0) {
-            await updateResource(database, result.resource.id, patch);
+            const updatedRow = await updateResource(database, existing.id, patch);
+            existingByCanonical.set(canonicalUrl, updatedRow);
             updated += 1;
-            touched.push(result.resource.id);
+            touched.push(existing.id);
           }
           continue;
         }
 
         if (resolution === "add-to-collections") {
-          for (const collectionId of memberships) {
-            await addResourceToCollection(database, result.resource.id, collectionId);
+          if (validMemberships.length > 0) {
+            const keys = validMemberships.map(
+              (collectionId) => [existing.id, collectionId] as [string, string],
+            );
+            const existingJoins = await database.resourceCollections.bulkGet(keys);
+            const joinNow = Date.now();
+            let addedAny = false;
+            validMemberships.forEach((collectionId, idx) => {
+              if (existingJoins[idx]) return;
+              newResourceCollections.push(
+                parseOrThrow(
+                  resourceCollectionSchema,
+                  { resourceId: existing.id, collectionId, addedAt: joinNow },
+                  "resourceCollection",
+                ),
+              );
+              addedAny = true;
+            });
+            if (addedAny) {
+              await database.resources.update(existing.id, { updatedAt: joinNow });
+            }
           }
           addedToCollections += 1;
           // Membership text is searchable, so the row must be re-indexed.
-          touched.push(result.resource.id);
+          touched.push(existing.id);
         }
         // "skip": existing row and its relationships stay untouched.
       }
+
+      if (newResources.length > 0) {
+        await database.resources.bulkAdd(newResources);
+      }
+      if (newResourceCollections.length > 0) {
+        await database.resourceCollections.bulkAdd(newResourceCollections);
+      }
+      if (newResourceTags.length > 0) {
+        await database.resourceTags.bulkAdd(newResourceTags);
+      }
+      if (tagUsageIncrements.size > 0) {
+        const updatedTags: Tag[] = [];
+        for (const [tagId, delta] of tagUsageIncrements) {
+          const tag = tagById.get(tagId);
+          if (!tag) continue;
+          tag.usageCount += delta;
+          updatedTags.push(tag);
+        }
+        if (updatedTags.length > 0) {
+          await database.tags.bulkPut(updatedTags);
+        }
+      }
+
       return { created, duplicates, updated, addedToCollections, touched };
     },
   );
@@ -518,13 +951,9 @@ export async function commitImport(
   options: ImportCommitOptions = {},
 ): Promise<ImportCommitResult> {
   assertValidatedImport(validated);
-  if (activeCommit) {
-    throw new ImportCommitError("concurrent_import", "An import is already committing");
-  }
-  activeCommit = true;
 
-  try {
-    const fingerprint = fingerprintOf(validated);
+  return withImportLock(database, options.lockMode ?? "auto", async (renewLease) => {
+    const fingerprint = await computeImportFingerprint(validated);
     const store = options.checkpointStore ?? defaultStore();
     const total = validated.resources.length;
     const previous = readCheckpoint(store, fingerprint, total);
@@ -552,6 +981,14 @@ export async function commitImport(
       });
     };
 
+    if (options.signal?.aborted) {
+      throw new ImportCommitError(
+        "cancelled",
+        `Import cancelled at ${startIndex} of ${total} resources (${created} committed).`,
+        { committed: created, fingerprint },
+      );
+    }
+
     const collections = await persistCollections(database, validated.collections);
     const resolve = makeResolver(options);
 
@@ -559,6 +996,15 @@ export async function commitImport(
     let batches = 0;
 
     while (index < total) {
+      if (options.signal?.aborted) {
+        persist(index, false);
+        throw new ImportCommitError(
+          "cancelled",
+          `Import cancelled at ${index} of ${total} resources (${created} committed).`,
+          { committed: created, fingerprint },
+        );
+      }
+
       const batch = validated.resources.slice(index, index + IMPORT_BATCH_SIZE);
       let outcome: {
         created: number;
@@ -590,6 +1036,7 @@ export async function commitImport(
 
       // Checkpoint after the transaction, never before it.
       persist(index, index >= total);
+      await renewLease();
 
       // The search index is derived state: sync exactly the rows this batch
       // committed, and only after the transaction resolved. A rolled-back batch
@@ -598,8 +1045,8 @@ export async function commitImport(
         try {
           await syncResourcesBatch(database, outcome.touched);
         } catch {
-          // The index is disposable and rebuilt on the next startup; a sync
-          // failure must not fail an import whose rows are already committed.
+          // The search service records pending IDs and schedules retry/replay;
+          // a sync failure must not fail an import whose rows are committed.
         }
       }
 
@@ -613,6 +1060,10 @@ export async function commitImport(
         total,
         batch: batches,
       });
+
+      if (index < total) {
+        await yieldToMain();
+      }
     }
 
     return {
@@ -627,7 +1078,5 @@ export async function commitImport(
       collectionsReused: collections.reused,
       warnings: collections.warnings,
     };
-  } finally {
-    activeCommit = false;
-  }
+  });
 }

@@ -2,7 +2,7 @@
  * IMPORT-004 — batch persistence + checkpoint resume, against fake-indexeddb.
  * Transaction boundaries are observed through committed rows, not mocks.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import path from "path";
 import { resourceInputSchema, resourceSchema } from "@fluid-deck/core";
@@ -11,12 +11,20 @@ import { createCollection, listSiblings } from "../repositories/collections.ts";
 import { createResource } from "../repositories/resources.ts";
 import { createTag } from "../repositories/tags.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
-import { getSearchIndexState, rebuildSearchIndex, searchResources } from "../services/search.ts";
+import {
+  flushPendingSearchSync,
+  getPendingSearchSyncCount,
+  getSearchIndexState,
+  rebuildSearchIndex,
+  searchResources,
+} from "../services/search.ts";
 import {
   commitImport,
+  computeImportFingerprint,
   IMPORT_BATCH_SIZE,
   ImportCommitError,
   memoryCheckpointStore,
+  peekImportCheckpoint,
   type ImportCheckpoint,
 } from "./commit.ts";
 import type { ImportConflictResolution } from "./preview.ts";
@@ -299,7 +307,7 @@ describe("IMPORT-004: checkpoints and idempotency", () => {
     expect((store.load() as ImportCheckpoint).completed).toBe(true);
   });
 
-  it("rolls back the failing batch, keeps earlier batches and can retry", async () => {
+  it("rolls back the failing batch, keeps earlier batches and restarts safely if the file changed", async () => {
     const imported = rows(1000, "https://rollback.example/");
     const broken = [
       ...imported.slice(0, 500),
@@ -320,9 +328,95 @@ describe("IMPORT-004: checkpoints and idempotency", () => {
     expect(await db.resources.count()).toBe(500);
     expect((store.load() as ImportCheckpoint).nextIndex).toBe(500);
 
+    // The fixed file has different content (SHA-256 changed), so it does not resume
+    // the stale checkpoint; canonical-URL dedup still keeps total rows at 1000.
     const retried = await commitImport(db, makeImport(imported), { checkpointStore: store });
-    expect(retried.resumedFrom).toBe(500);
+    expect(retried.resumedFrom).toBe(0);
+    expect(retried.duplicates).toBe(500);
+    expect(retried.created).toBe(500);
     expect(await db.resources.count()).toBe(1000);
+  });
+
+  it("rolls back a transient batch failure on the same file and resumes from checkpoint", async () => {
+    const imported = makeImport(rows(1000, "https://transient.example/"));
+    const store = memoryCheckpointStore();
+    const originalBulkAdd = db.resources.bulkAdd.bind(db.resources);
+    let callCount = 0;
+    const spy = vi.spyOn(db.resources, "bulkAdd").mockImplementation((...args) => {
+      callCount += 1;
+      if (callCount === 2) {
+        return Promise.reject(new Error("transient IDB write failure")) as ReturnType<
+          typeof originalBulkAdd
+        >;
+      }
+      return originalBulkAdd(...args);
+    });
+
+    try {
+      const failure = await commitImport(db, imported, { checkpointStore: store }).catch(
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(ImportCommitError);
+      expect(failure).toMatchObject({ code: "batch_failed", committed: 500 });
+      expect(await db.resources.count()).toBe(500);
+      expect((store.load() as ImportCheckpoint).nextIndex).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+
+    const retried = await commitImport(db, imported, { checkpointStore: store });
+    expect(retried.resumedFrom).toBe(500);
+    expect(retried.created).toBe(1000);
+    expect(await db.resources.count()).toBe(1000);
+  });
+
+  it("cancels cleanly at a batch boundary and resumes from the saved checkpoint", async () => {
+    const imported = makeImport(rows(1000, "https://cancel.example/"));
+    const store = memoryCheckpointStore();
+    const controller = new AbortController();
+
+    const failure = await commitImport(db, imported, {
+      checkpointStore: store,
+      signal: controller.signal,
+      onProgress: (progress) => {
+        if (progress.batch === 1) controller.abort();
+      },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ImportCommitError);
+    expect(failure).toMatchObject({ code: "cancelled", committed: 500 });
+    expect(await db.resources.count()).toBe(500);
+    const peeked = await peekImportCheckpoint(imported, store);
+    expect(peeked?.nextIndex).toBe(500);
+
+    const resumed = await commitImport(db, imported, { checkpointStore: store });
+    expect(resumed.resumedFrom).toBe(500);
+    expect(resumed.created).toBe(1000);
+    expect(await db.resources.count()).toBe(1000);
+    expect(await peekImportCheckpoint(imported, store)).toBeNull();
+  });
+
+  it("uses SHA-256 fingerprints so a modified file never resumes a stale checkpoint", async () => {
+    const original = makeImport([titled("https://fp.example/1", "Original Title")]);
+    const modified = makeImport([titled("https://fp.example/1", "Changed Title")]);
+    const fp1 = await computeImportFingerprint(original);
+    const fp2 = await computeImportFingerprint(modified);
+    expect(fp1).not.toBe(fp2);
+    expect(fp1.split(":")[2]).toHaveLength(64);
+  });
+
+  it("enforces the Dexie lease-lock fallback across concurrent callers", async () => {
+    await db.preferences.put({
+      key: "fluid-deck:import-lock",
+      value: JSON.stringify({ ownerId: "other-tab", expiresAt: Date.now() + 20_000 }),
+    });
+    const failure = await commitImport(db, makeImport(rows(2, "https://locked.example/")), {
+      lockMode: "fallback",
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ImportCommitError);
+    expect((failure as ImportCommitError).code).toBe("concurrent_import");
+    expect(await db.resources.count()).toBe(0);
   });
 
   it("ignores an invalid, foreign or completed checkpoint", async () => {
@@ -679,5 +773,32 @@ describe("IMPORT-004: import-to-search synchronization", () => {
     // not to the indexed document count.
     expect(state.index!.mini.documentCount).toBe(600);
     expect(searchResources(state.index!, "599").map((r) => r.id)).toContain(last?.id);
+  });
+
+  it("tracks pending upserts when an import runs before the search index exists and replays on flush", async () => {
+    // Ensure no live index exists for this database yet (import runs first).
+    await commitImport(
+      db,
+      makeImport([titled("https://pending.example/one", "Quantum Pending Bookmark")]),
+    );
+    expect(getPendingSearchSyncCount(db)).toBe(1);
+
+    await rebuildSearchIndex(db);
+    expect(getPendingSearchSyncCount(db)).toBe(0);
+    const state = getSearchIndexState();
+    expect(searchResources(state.index!, "quantum").map((r) => r.url)).toContain(
+      "https://pending.example/one",
+    );
+
+    // Also verify explicit flush works when an import lands while index is temporarily unavailable.
+    const second = await commitImport(
+      db,
+      makeImport([titled("https://pending.example/two", "Nebula Replay Bookmark")]),
+    );
+    expect(second.created).toBe(1);
+    await flushPendingSearchSync(db);
+    expect(searchResources(getSearchIndexState().index!, "nebula").map((r) => r.url)).toContain(
+      "https://pending.example/two",
+    );
   });
 });
