@@ -8,6 +8,7 @@ import { ShellProvider } from "./contexts/shell.tsx";
 import { ToastProvider } from "./contexts/toast.tsx";
 import { MotionRoot } from "./motion/MotionRoot.tsx";
 import { db, openDatabase } from "./persistence/db.ts";
+import { requestPersistentStorage } from "./services/storage.ts";
 import { checkIntegrity } from "./persistence/integrity.ts";
 import type { IntegrityReport } from "./persistence/integrity.ts";
 import { startInbox } from "./bridge/inbox.ts";
@@ -47,6 +48,9 @@ function render(app: React.ReactNode) {
 async function bootstrap(): Promise<void> {
   try {
     await openDatabase();
+    // Durability: ask the browser once to keep this origin's data under disk
+    // pressure. Unsupported browsers and private mode resolve false, never throw.
+    void requestPersistentStorage();
     const integrity: IntegrityReport = await checkIntegrity(db);
     // EXT-004: the capture inbox attaches only after IndexedDB is open, so an
     // inbound deliver can never race a closed database. A bridge failure must
