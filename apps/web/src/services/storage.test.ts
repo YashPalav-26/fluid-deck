@@ -2,12 +2,13 @@
  * The storage readout is pure arithmetic and copy, so it is pinned here without
  * a browser: a threshold that drifts would change what the user is told.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   formatBytes,
   isQuotaError,
   describeWriteFailure,
   readStorageEstimate,
+  requestPersistentStorage,
   STORAGE_GUARANTEE,
   STORAGE_STEPS,
   storageAdvice,
@@ -73,6 +74,37 @@ describe("quota failures", () => {
     expect(describeWriteFailure("Could not add the resource", new Error("bad"))).toBe(
       "Could not add the resource",
     );
+  });
+});
+
+describe("requestPersistentStorage", () => {
+  it("asks the browser and reports the state it grants", async () => {
+    const persist = vi.fn(async () => true);
+    expect(await requestPersistentStorage({ persist, persisted: async () => true })).toBe(true);
+    expect(persist).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads false when the browser refuses", async () => {
+    expect(
+      await requestPersistentStorage({ persist: async () => false, persisted: async () => false }),
+    ).toBe(false);
+    // A granted promise that is not reflected by `persisted()` is not protection.
+    expect(
+      await requestPersistentStorage({ persist: async () => true, persisted: async () => false }),
+    ).toBe(false);
+  });
+
+  it("reads false without the API, and survives a rejected call", async () => {
+    expect(await requestPersistentStorage({})).toBe(false);
+    expect(
+      await requestPersistentStorage({
+        persist: async () => {
+          throw new Error("private mode");
+        },
+      }),
+    ).toBe(false);
+    // No navigator at all (jsdom without the Storage API) is not an error.
+    expect(await requestPersistentStorage(undefined)).toBe(false);
   });
 });
 
