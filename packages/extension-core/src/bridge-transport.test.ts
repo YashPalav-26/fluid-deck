@@ -117,6 +117,26 @@ describe("bridge transport", () => {
     await expect(t.deliver(deliverEntry())).resolves.toBe("timeout");
   });
 
+  it("prunes a stale tab and delivers to the next known tab", async () => {
+    const STALE = 1;
+    const sendToTab = vi.fn(async (tabId: number) => {
+      if (tabId === STALE) throw new Error("No tab with id: 1.");
+    });
+    const { transport: t } = transport(sendToTab);
+    // Stale id registered first, exactly as a worker restart can leave it.
+    t.markCandidate(STALE);
+    t.markCandidate(TAB);
+    const entry = deliverEntry();
+
+    const outcome = t.deliver(entry);
+    await vi.waitFor(() => expect(sendToTab).toHaveBeenCalledTimes(2));
+
+    expect(sendToTab.mock.calls.map(([tabId]) => tabId)).toEqual([STALE, TAB]);
+    expect(t.knownTabs()).toEqual([TAB]);
+    expect(t.routeAck(TAB, ackEnvelope(entry.captureId))).toMatchObject({ consumed: true });
+    await expect(outcome).resolves.toBe("ack");
+  });
+
   it("ignores an ack from a different tab", async () => {
     const { transport: t } = transport();
     t.markCandidate(TAB);

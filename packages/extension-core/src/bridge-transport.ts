@@ -108,8 +108,7 @@ export class BridgeTransport {
 
   /** Outbox `deliver` implementation: one entry → one envelope → one outcome. */
   async deliver(entry: OutboxEntry): Promise<DeliveryOutcome> {
-    const tabId = this.#tabs.values().next().value;
-    if (tabId === undefined) return "timeout";
+    if (this.#tabs.size === 0) return "timeout";
 
     const envelope: Envelope = {
       protocol: PROTOCOL,
@@ -123,15 +122,32 @@ export class BridgeTransport {
     };
 
     return new Promise<DeliveryOutcome>((resolve) => {
-      this.#pending.set(entry.captureId, { tabId, resolve });
-      this.#sendToTab(tabId, envelope).catch(() => {
-        // No receiver (relay absent, tab navigated, extension reloaded):
-        // resolve as a timeout so the outbox backs off. Never reject — the
-        // machine would count the same failure from its catch path too.
-        const current = this.#pending.get(entry.captureId);
-        if (current?.resolve === resolve) this.#pending.delete(entry.captureId);
-        resolve("timeout");
-      });
+      // A tab id can outlive its tab (worker restart, a missed `onRemoved`,
+      // a discarded tab). Registry order is insertion order, so always trying
+      // only the first entry would pin the queue to a dead tab forever. Try
+      // each candidate in turn and prune the ones `sendMessage` rejects.
+      const tryNext = (candidates: number[]): void => {
+        const tabId = candidates[0];
+        if (tabId === undefined) {
+          resolve("timeout");
+          return;
+        }
+        // Registered before the send so an ack can never arrive for a pending
+        // id the transport has not recorded yet.
+        this.#pending.set(entry.captureId, { tabId, resolve });
+        this.#sendToTab(tabId, envelope).catch(() => {
+          // No receiver (relay absent, tab navigated/closed, extension
+          // reloaded): prune this target and try the next. Never reject — the
+          // machine would count the same failure from its catch path too.
+          const current = this.#pending.get(entry.captureId);
+          if (current?.resolve !== resolve || current.tabId !== tabId) return;
+          this.#pending.delete(entry.captureId);
+          this.#tabs.delete(tabId);
+          tryNext(candidates.slice(1));
+        });
+      };
+
+      tryNext([...this.#tabs]);
     });
   }
 
