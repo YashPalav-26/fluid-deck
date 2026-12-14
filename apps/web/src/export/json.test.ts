@@ -14,7 +14,12 @@ import { createTag } from "../repositories/tags.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { EXPORT_CHUNK_SIZE, EXPORT_FORMAT_VERSION, exportJson } from "./json.ts";
 import { countExportScope, viewHasCriteria } from "./source.ts";
-import { rebuildSearchIndex } from "../services/search.ts";
+import {
+  cancelSearchIndexBuild,
+  getPendingSearchSyncCount,
+  rebuildSearchIndex,
+  syncResource,
+} from "../services/search.ts";
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
 
@@ -304,5 +309,64 @@ describe("IMPORT-006: JSON export", () => {
     expect(validated.resources[0]?.meta.collectionSourceIds).toEqual([folder.collection.id]);
     expect(validated.resources[0]?.meta.tags).toEqual(["keep"]);
     expect(validated.collections.map((collection) => collection.name)).toEqual(["Reading"]);
+  });
+
+  it("refuses to silently omit resources from Current Filter export when the index is stale or unbuilt, and flushes once ready", async () => {
+    const first = await createResource(db, {
+      url: "https://stale-export.example/one",
+      title: "Nebula Guide",
+      type: "article",
+    });
+    // Record a pending sync while no index exists for this database yet.
+    await syncResource(db, first.resource.id);
+    expect(getPendingSearchSyncCount(db)).toBe(1);
+
+    // Current Filter with a keyword query must fail loudly instead of silently omitting.
+    await expect(
+      exportJson(db, {
+        kind: "filter",
+        view: { ...EMPTY_VIEW_STATE, q: "nebula" },
+      }),
+    ).rejects.toThrow(/search index/i);
+
+    // Once the index is built, pending sync clears and Current Filter exports the match.
+    await rebuildSearchIndex(db);
+    expect(getPendingSearchSyncCount(db)).toBe(0);
+    const exported = await exportJson(db, {
+      kind: "filter",
+      view: { ...EMPTY_VIEW_STATE, q: "nebula" },
+    });
+    const data = await readJson(exported.blob);
+    expect(data.items.map((item) => item.title)).toEqual(["Nebula Guide"]);
+
+    // Simulate a failed incremental sync after a new Dexie commit (e.g. build cancelled mid-flight).
+    const second = await createResource(db, {
+      url: "https://stale-export.example/two",
+      title: "Nebula Addendum",
+      type: "article",
+    });
+    const stalledBuild = rebuildSearchIndex(db, { chunkSize: 1 });
+    cancelSearchIndexBuild();
+    await stalledBuild.catch(() => undefined);
+    await syncResource(db, second.resource.id);
+    expect(getPendingSearchSyncCount(db)).toBe(1);
+
+    await expect(
+      exportJson(db, {
+        kind: "filter",
+        view: { ...EMPTY_VIEW_STATE, q: "nebula" },
+      }),
+    ).rejects.toThrow(/search index/i);
+
+    await rebuildSearchIndex(db);
+    const afterRecovery = await exportJson(db, {
+      kind: "filter",
+      view: { ...EMPTY_VIEW_STATE, q: "nebula" },
+    });
+    const recoveredData = await readJson(afterRecovery.blob);
+    expect(recoveredData.items.map((item) => item.title).sort()).toEqual([
+      "Nebula Addendum",
+      "Nebula Guide",
+    ]);
   });
 });

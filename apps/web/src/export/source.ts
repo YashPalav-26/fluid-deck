@@ -105,7 +105,7 @@ async function filterByView(
   let rank: Map<string, number> | null = null;
   const query = view.q.trim();
   if (query !== "") {
-    const ids = searchIds ?? (await searchAllMatchingIds(query));
+    const ids = searchIds ?? (await searchAllMatchingIds(query, database));
     if (ids === null) {
       throw new Error("The search index is still building. Try the export again in a moment.");
     }
@@ -273,7 +273,7 @@ export async function loadExportSource(
   // a native promise inside a Dexie transaction would let it commit early.
   let searchIds: readonly string[] | undefined;
   if (scope.kind === "filter" && scope.view.q.trim() !== "") {
-    const ids = await searchAllMatchingIds(scope.view.q);
+    const ids = await searchAllMatchingIds(scope.view.q, database);
     if (ids === null) {
       throw new Error("The search index is still building. Try the export again in a moment.");
     }
