@@ -1,8 +1,16 @@
 /**
- * UI-010 — settings screen. Theme, trash retention, import/export entry points
- * and the danger zone. Reading width is capped at 720px by the shell; the theme
- * control is a segmented switch because there are only two options and a select
- * hides the alternative.
+ * UI-010 — settings screen. Theme, trash retention, import/export entry points,
+ * storage safety, backup reminders, record recovery and the danger zone. Reading
+ * width is capped at 720px by the shell; the theme control is a segmented switch
+ * because there are only two options and a select hides the alternative.
+ *
+ * Durability additions (M9):
+ * - the persistence badge and the `Protect storage` button act on the browser's
+ *   own `navigator.storage` state, not on a value cached at boot;
+ * - the backup card uses the shared `services/backup.ts` rules, the same ones the
+ *   session toast uses, so the two cannot disagree;
+ * - quarantined rows are inspected here and repaired or deleted by explicit click;
+ * - the integrity action repairs join rows and tag counters only, never a resource.
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,10 +21,22 @@ import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
 import { SPRING_CONTROL } from "../../motion/presets.ts";
 import { db } from "../../persistence/db.ts";
+import { listQuarantined, type QuarantinedRecord } from "../../persistence/quarantine.ts";
 import { getPreference, setPreference } from "../../repositories/preferences.ts";
+import { deleteQuarantinedRow, repairQuarantinedResource } from "../../services/recovery.ts";
+import { repairLibraryOrphans } from "../../services/integrity.ts";
+import {
+  BACKUP_DISMISSED_PREFERENCE,
+  BACKUP_STALE_DAYS,
+  backupAgeDays,
+  backupMessage,
+  backupNeedsReminder,
+  backupStatus,
+} from "../../services/backup.ts";
 import {
   formatBytes,
   readStorageEstimate,
+  requestPersistentStorage,
   STORAGE_GUARANTEE,
   STORAGE_STEPS,
   storageAdvice,
@@ -29,6 +49,7 @@ import { useToast } from "../../contexts/toast.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
+import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
 import { useTrashCounts } from "../../hooks/queries.ts";
 import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
@@ -42,14 +63,23 @@ const STORAGE_LABEL: Record<StorageLevel, string> = {
 };
 
 async function readPrefs() {
-  const [theme, days] = await Promise.all([
+  const [theme, days, lastBackupAt, dismissedAt] = await Promise.all([
     getPreference(db, "theme").catch(() => undefined),
     getPreference(db, "purgeRetentionDays").catch(() => undefined),
+    getPreference(db, "lastBackupAt").catch(() => undefined),
+    getPreference(db, "backupReminderDismissedAt").catch(() => undefined),
   ]);
   return {
     theme: theme === "dark" || theme === "light" ? theme : "light",
     days: Number(days) || DEFAULT_PURGE_RETENTION_DAYS,
+    lastBackupAt: lastBackupAt ?? "",
+    dismissedAt: dismissedAt ?? "",
   };
+}
+
+/** Live (not trashed) resources; the reminder threshold counts what a backup saves. */
+async function countLibraryResources(): Promise<number> {
+  return db.resources.filter((row) => row.deletedAt === null).count();
 }
 
 interface SettingsPageProps {
@@ -91,6 +121,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: readPrefs });
   const [days, setDays] = useState(String(DEFAULT_PURGE_RETENTION_DAYS));
   const [importOpen, setImportOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<QuarantinedRecord | null>(null);
   // Always fresh: the number the user acts on must not be a five-minute-old cache.
   const storage = useQuery({
     queryKey: ["storage-estimate"],
@@ -100,6 +131,17 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const advice = storageAdvice(level);
   const ratio = storage.data ? storageRatio(storage.data) : null;
   const percent = ratio === null ? null : Math.round(ratio * 100);
+  const persisted = storage.data?.persisted ?? false;
+
+  const libraryCount = useQuery({ queryKey: ["resource-count"], queryFn: countLibraryResources });
+  // Memory-only quarantine list: re-read on mount, or a reload shows nothing.
+  const quarantine = useQuery({
+    queryKey: ["quarantine"],
+    queryFn: async () => listQuarantined(),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const quarantined = quarantine.data ?? [];
 
   useEffect(() => {
     if (prefs.data) setDays(String(prefs.data.days));
@@ -118,6 +160,71 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     onError: () => pushToast("Could not save settings"),
   });
 
+  const protect = useMutation({
+    mutationFn: () => requestPersistentStorage(),
+    onSuccess: (granted) => {
+      void storage.refetch();
+      pushToast(
+        granted
+          ? "This browser now keeps your library under disk pressure"
+          : "The browser did not grant protection",
+      );
+    },
+    onError: () => pushToast("Could not request storage protection"),
+  });
+
+  const dismissReminder = useMutation({
+    mutationFn: async () => {
+      await setPreference(db, BACKUP_DISMISSED_PREFERENCE, new Date().toISOString());
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["prefs"] });
+      pushToast("Reminder hidden for two weeks");
+    },
+    onError: () => pushToast("Could not save the reminder choice"),
+  });
+
+  const repair = useMutation({
+    mutationFn: (record: QuarantinedRecord) => repairQuarantinedResource(db, record),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["quarantine"] });
+      void queryClient.invalidateQueries({ queryKey: ["resources"] });
+      void queryClient.invalidateQueries({ queryKey: ["resource-count"] });
+      pushToast(
+        result.repaired
+          ? "Record repaired and restored to the capture inbox"
+          : (result.reason ?? "Could not repair the record"),
+      );
+    },
+    onError: () => pushToast("Could not repair the record"),
+  });
+
+  const remove = useMutation({
+    mutationFn: (record: QuarantinedRecord) => deleteQuarantinedRow(db, record),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["quarantine"] });
+      pushToast("Quarantined record deleted");
+    },
+    onError: () => pushToast("Could not delete the record"),
+  });
+
+  const health = useMutation({
+    mutationFn: () => repairLibraryOrphans(db),
+    onSuccess: (outcome) => {
+      void queryClient.invalidateQueries({ queryKey: ["quarantine"] });
+      void queryClient.invalidateQueries({ queryKey: ["resources"] });
+      void queryClient.invalidateQueries({ queryKey: ["tags"] });
+      void queryClient.invalidateQueries({ queryKey: ["collections"] });
+      pushToast(
+        outcome.report.ok
+          ? "Integrity check passed"
+          : "Integrity check found problems to review below",
+      );
+    },
+    onError: () => pushToast("The integrity check could not finish"),
+  });
+
   // The window the delete path will use: the field the user is looking at,
   // falling back to the default exactly like the purge call did.
   const effectiveDays = Number(days) || DEFAULT_PURGE_RETENTION_DAYS;
@@ -126,6 +233,21 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const trashCounts = useTrashCounts(effectiveDays);
   const totalTrashCount = trashCounts.data?.totalTrashCount ?? 0;
   const expiredTrashCount = trashCounts.data?.expiredTrashCount ?? 0;
+
+  const now = Date.now();
+  const backup = backupStatus(prefs.data?.lastBackupAt, libraryCount.data ?? 0, now);
+  const backupAge = backupAgeDays(prefs.data?.lastBackupAt, now);
+  const dismissedAge = backupAgeDays(prefs.data?.dismissedAt, now);
+  const reminderHidden = dismissedAge !== null && dismissedAge <= BACKUP_STALE_DAYS;
+  const showReminder = backupNeedsReminder(backup) && !reminderHidden;
+  const problemCount = health.data
+    ? health.data.report.invalid.length +
+      health.data.report.orphanJoins.length +
+      health.data.report.usageMismatches.length +
+      health.data.report.missingCanonicalUrl.length +
+      health.data.report.duplicateCanonicalUrls.length +
+      health.data.report.brokenParents.length
+    : 0;
 
   return (
     <section aria-label="Settings">
@@ -275,13 +397,35 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
               {advice.headline}
               {advice.detail === "" ? null : ` ${advice.detail}`}
             </p>
-            {storage.data === undefined ? null : (
-              <p className="mt-1 text-xs text-ink-3">
-                {storage.data.persisted
-                  ? "This browser promised to keep the data on this device."
-                  : "This browser may clear the data if the device runs short of space."}
-              </p>
-            )}
+
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span
+                data-testid="storage-persistence"
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-xs",
+                  persisted
+                    ? "border-accent/40 bg-accent-soft text-ink"
+                    : "border-line-strong text-ink-2",
+                )}
+              >
+                {persisted ? "Protected (Persistent)" : "Best-effort (Browser may evict)"}
+              </span>
+              {persisted ? null : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => protect.mutate()}
+                  disabled={protect.isPending}
+                >
+                  {protect.isPending ? "Asking…" : "Protect storage"}
+                </Button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-ink-3">
+              {persisted
+                ? "This browser promised to keep the data on this device."
+                : "This browser may clear the data if the device runs short of space. Protecting it asks the browser to keep it."}
+            </p>
           </div>
 
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-2">
@@ -303,6 +447,124 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
 
         <Section
           index={5}
+          title="Backup"
+          description="This library lives only in this browser. A backup file is the only copy that survives it."
+        >
+          {showReminder ? (
+            <div
+              data-testid="backup-reminder"
+              className="rounded-control border border-warning/40 bg-warning/10 p-3"
+            >
+              <p className="text-sm text-ink">{backupMessage(backup, backupAge)}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="primary" size="sm" onClick={() => onExport?.()}>
+                  Export backup now
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => dismissReminder.mutate()}
+                  disabled={dismissReminder.isPending}
+                >
+                  Remind me later
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-2" data-testid="backup-status">
+              {backupMessage(backup, backupAge)}
+            </p>
+          )}
+        </Section>
+
+        <Section
+          index={6}
+          title="Data health"
+          description="Quarantined records are kept, not deleted. They are hidden from the library while you decide what to do with them."
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => health.mutate()}
+              disabled={health.isPending}
+            >
+              {health.isPending ? "Checking…" : "Run integrity check & repair orphans"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void quarantine.refetch()}>
+              Refresh list
+            </Button>
+          </div>
+
+          {health.data ? (
+            <p role="status" data-testid="integrity-summary" className="mt-2 text-sm text-ink-2">
+              {health.data.report.ok
+                ? `No problems found. ${health.data.removedJoins} orphaned join ${
+                    health.data.removedJoins === 1 ? "row" : "rows"
+                  } removed, ${health.data.fixedUsageCounts} tag ${
+                    health.data.fixedUsageCounts === 1 ? "count" : "counts"
+                  } fixed.`
+                : `${problemCount} problem${problemCount === 1 ? "" : "s"} remain. ${health.data.removedJoins} orphaned join ${
+                    health.data.removedJoins === 1 ? "row" : "rows"
+                  } removed, ${health.data.fixedUsageCounts} tag ${
+                    health.data.fixedUsageCounts === 1 ? "count" : "counts"
+                  } fixed.`}
+            </p>
+          ) : null}
+
+          {quarantined.length === 0 ? (
+            <p className="mt-3 text-sm text-ink-2" data-testid="quarantine-empty">
+              No quarantined records.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2" aria-label="Quarantined records">
+              {quarantined.map((record) => {
+                const key = `${record.store}:${record.id}`;
+                return (
+                  <li
+                    key={key}
+                    data-testid="quarantine-row"
+                    className="rounded-control border border-line bg-raised p-3"
+                  >
+                    <p className="text-sm text-ink">
+                      {record.store}
+                      <span className="text-ink-3"> · {record.id}</span>
+                    </p>
+                    <p className="mt-1 text-xs text-ink-2">{record.reason}</p>
+                    {record.preview === "" ? null : (
+                      <p className="mt-1 break-all font-mono text-xs text-ink-3">
+                        {record.preview}
+                      </p>
+                    )}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {record.store === "resources" ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => repair.mutate(record)}
+                          disabled={repair.isPending}
+                        >
+                          Repair &amp; restore
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => setDeleteTarget(record)}
+                        disabled={remove.isPending}
+                      >
+                        Delete permanently
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <Section
+          index={7}
           title="Danger zone"
           description={
             totalTrashCount === 0
@@ -316,6 +578,24 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
           </div>
         </Section>
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete this quarantined record permanently?"
+        description={
+          deleteTarget === null
+            ? ""
+            : `${deleteTarget.store} · ${deleteTarget.id} will be removed from this browser. This cannot be undone.`
+        }
+        confirmLabel="Delete permanently"
+        isPending={remove.isPending}
+        onConfirm={() => {
+          if (deleteTarget) remove.mutate(deleteTarget);
+        }}
+      />
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
     </section>
