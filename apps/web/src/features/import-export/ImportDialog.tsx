@@ -29,6 +29,7 @@ import {
   validateRaindropImport,
 } from "../../import/validate.ts";
 import type { ValidatedImport } from "../../import/validate.ts";
+import { verifyExportChecksum } from "../../services/integrity.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 
 const RESOLUTIONS: Array<{ value: ImportConflictResolution; label: string }> = [
@@ -78,6 +79,8 @@ export function ImportDialog({
   const [resumeCheckpoint, setResumeCheckpoint] = useState<ImportCheckpoint | null>(null);
   const [progress, setProgress] = useState<ImportCommitProgress | null>(null);
   const [result, setResult] = useState<ImportCommitResult | null>(null);
+  // Only a checksum that is present and wrong is reported; older files are quiet.
+  const [checksumFailed, setChecksumFailed] = useState(false);
   const abortController = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const problemHeading = useRef<HTMLHeadingElement>(null);
@@ -96,6 +99,7 @@ export function ImportDialog({
     setResumeCheckpoint(null);
     setProgress(null);
     setResult(null);
+    setChecksumFailed(false);
   };
 
   // After a failed run or "Import another file", put focus back on the picker.
@@ -179,9 +183,9 @@ export function ImportDialog({
     try {
       setReading(true);
       const text = await file.text();
-      const parsed = /\.json$/i.test(file.name)
-        ? validateRaindropImport(text)
-        : validateHtmlImport(text);
+      const isJson = /\.json$/i.test(file.name);
+      if (isJson) setChecksumFailed((await verifyExportChecksum(text)) === "invalid");
+      const parsed = isJson ? validateRaindropImport(text) : validateHtmlImport(text);
       const [next, checkpoint] = await Promise.all([
         previewImport(database, parsed),
         peekImportCheckpoint(parsed, checkpointStore).catch(() => null),
@@ -196,6 +200,7 @@ export function ImportDialog({
       setValidated(null);
       setPreview(null);
       setResumeCheckpoint(null);
+      setChecksumFailed(false);
       setStage("idle");
       const known = cause instanceof ImportValidationError;
       setProblem({
@@ -331,6 +336,16 @@ export function ImportDialog({
               <dd className="font-medium">{preview.counts.skipped}</dd>
             </div>
           </dl>
+
+          {checksumFailed ? (
+            <p
+              role="alert"
+              className="rounded-md border border-amber-300 p-2 text-xs text-amber-800 dark:border-amber-700 dark:text-amber-300"
+            >
+              This file's checksum does not match its content, so it was changed after Fluid Deck
+              wrote it. Review the counts before you import; parts of the file may be missing.
+            </p>
+          ) : null}
 
           {validated && validated.warnings.length > 0 ? (
             <details className="rounded-md border border-amber-300 p-2 text-xs dark:border-amber-700">
