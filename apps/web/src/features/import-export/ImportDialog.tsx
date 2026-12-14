@@ -14,8 +14,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { db as defaultDatabase } from "../../persistence/db.ts";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
 import { useToast } from "../../contexts/toast.tsx";
-import { ImportCommitError, commitImport } from "../../import/commit.ts";
-import type { ImportCommitProgress, ImportCommitResult } from "../../import/commit.ts";
+import { ImportCommitError, commitImport, peekImportCheckpoint } from "../../import/commit.ts";
+import type {
+  CheckpointStore,
+  ImportCheckpoint,
+  ImportCommitProgress,
+  ImportCommitResult,
+} from "../../import/commit.ts";
 import { previewImport } from "../../import/preview.ts";
 import type { ImportConflictResolution, ImportPreview } from "../../import/preview.ts";
 import {
@@ -35,6 +40,8 @@ const RESOLUTIONS: Array<{ value: ImportConflictResolution; label: string }> = [
 /** The plan caps the summary at three rows; more detail is in the preview counts. */
 const MAX_PROBLEMS = 3;
 const MAX_WARNINGS = 5;
+/** Bound rendered conflict widgets so 10k-conflict re-imports stay responsive. */
+const MAX_DISPLAY_CONFLICTS = 100;
 
 type Stage = "idle" | "preview" | "done";
 
@@ -49,12 +56,15 @@ interface ImportDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Injectable for tests; defaults to the app database. */
   database?: FluidDeckDatabase;
+  /** Injectable for tests; defaults to browser localStorage checkpoint store. */
+  checkpointStore?: CheckpointStore;
 }
 
 export function ImportDialog({
   open,
   onOpenChange,
   database = defaultDatabase,
+  checkpointStore,
 }: ImportDialogProps) {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
@@ -63,20 +73,27 @@ export function ImportDialog({
   const [problem, setProblem] = useState<ImportProblem | null>(null);
   const [validated, setValidated] = useState<ValidatedImport | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [defaultResolution, setDefaultResolution] = useState<ImportConflictResolution>("skip");
   const [resolutions, setResolutions] = useState<Record<string, ImportConflictResolution>>({});
+  const [resumeCheckpoint, setResumeCheckpoint] = useState<ImportCheckpoint | null>(null);
   const [progress, setProgress] = useState<ImportCommitProgress | null>(null);
   const [result, setResult] = useState<ImportCommitResult | null>(null);
+  const abortController = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const problemHeading = useRef<HTMLHeadingElement>(null);
   const summary = useRef<HTMLParagraphElement>(null);
 
   const reset = () => {
+    abortController.current?.abort();
+    abortController.current = null;
     setStage("idle");
     setReading(false);
     setProblem(null);
     setValidated(null);
     setPreview(null);
+    setDefaultResolution("skip");
     setResolutions({});
+    setResumeCheckpoint(null);
     setProgress(null);
     setResult(null);
   };
@@ -102,14 +119,23 @@ export function ImportDialog({
   const commit = useMutation({
     mutationFn: async () => {
       if (!validated) throw new Error("No validated import to commit");
-      return commitImport(database, validated, {
-        defaultResolution: "skip",
-        resolutions: new Map(Object.entries(resolutions)),
-        onProgress: setProgress,
-      });
+      const controller = new AbortController();
+      abortController.current = controller;
+      try {
+        return await commitImport(database, validated, {
+          checkpointStore,
+          defaultResolution,
+          resolutions: new Map(Object.entries(resolutions)),
+          onProgress: setProgress,
+          signal: controller.signal,
+        });
+      } finally {
+        if (abortController.current === controller) abortController.current = null;
+      }
     },
     onSuccess: (outcome) => {
       setResult(outcome);
+      setResumeCheckpoint(null);
       setStage("done");
       // Invalidate only after the Dexie commit resolved.
       void queryClient.invalidateQueries({ queryKey: ["resources"] });
@@ -121,12 +147,26 @@ export function ImportDialog({
     onError: (cause) => {
       const known = cause instanceof ImportCommitError;
       setProgress(null);
+      if (validated) {
+        void peekImportCheckpoint(validated, checkpointStore)
+          .then(setResumeCheckpoint)
+          .catch(() => undefined);
+      }
+      if (known && cause.code === "concurrent_import") {
+        setProblem({
+          title: "Another import is in progress",
+          messages: [cause.message],
+          hint: "Wait for the other import to finish, then click Re-run.",
+        });
+        return;
+      }
+      const cancelled = known && cause.code === "cancelled";
       setProblem({
-        title: "Import stopped",
+        title: cancelled ? "Import cancelled" : "Import stopped",
         messages: [known ? cause.message : "The import could not be completed."],
         hint:
           known && cause.committed > 0
-            ? "Re-run to resume from the last saved batch; nothing is duplicated."
+            ? "Saved batches remain in this browser profile. Re-run to resume from the checkpoint; nothing is duplicated."
             : "Nothing was saved. Re-run to try again.",
       });
     },
@@ -135,22 +175,27 @@ export function ImportDialog({
   async function handleFile(file: File) {
     setProblem(null);
     setProgress(null);
+    setResumeCheckpoint(null);
     try {
       setReading(true);
       const text = await file.text();
       const parsed = /\.json$/i.test(file.name)
         ? validateRaindropImport(text)
         : validateHtmlImport(text);
-      const next = await previewImport(database, parsed);
+      const [next, checkpoint] = await Promise.all([
+        previewImport(database, parsed),
+        peekImportCheckpoint(parsed, checkpointStore).catch(() => null),
+      ]);
       setValidated(parsed);
       setPreview(next);
-      setResolutions(
-        Object.fromEntries(next.conflicts.map((conflict) => [conflict.canonicalUrl, "skip"])),
-      );
+      setDefaultResolution("skip");
+      setResolutions({});
+      setResumeCheckpoint(checkpoint);
       setStage("preview");
     } catch (cause) {
       setValidated(null);
       setPreview(null);
+      setResumeCheckpoint(null);
       setStage("idle");
       const known = cause instanceof ImportValidationError;
       setProblem({
@@ -170,16 +215,23 @@ export function ImportDialog({
 
   function applyToAll(resolution: ImportConflictResolution) {
     if (!preview) return;
-    setResolutions(
-      Object.fromEntries(preview.conflicts.map((conflict) => [conflict.canonicalUrl, resolution])),
-    );
+    setDefaultResolution(resolution);
+    setResolutions({});
   }
 
   function retry() {
     setProblem(null);
     setProgress(null);
-    // A failed commit keeps the parsed file and its resolutions: resume from the preview.
+    // A failed/cancelled commit keeps the parsed file and its resolutions: resume from the preview.
     setStage(preview ? "preview" : "idle");
+  }
+
+  function cancelOrDismiss() {
+    if (commit.isPending) {
+      abortController.current?.abort();
+      return;
+    }
+    handleOpenChange(false);
   }
 
   function handleOpenChange(nextOpen: boolean) {
@@ -300,6 +352,17 @@ export function ImportDialog({
             </details>
           ) : null}
 
+          {resumeCheckpoint ? (
+            <p className="rounded-md border border-slate-200 p-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+              Resuming from item {resumeCheckpoint.nextIndex + 1} of{" "}
+              {resumeCheckpoint.totalResources} using the saved checkpoint in this browser profile.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Checkpoints are saved per browser profile so interrupted imports can resume.
+            </p>
+          )}
+
           {preview.conflicts.length > 0 ? (
             <section aria-label="Conflicts" className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -316,42 +379,51 @@ export function ImportDialog({
                   </button>
                 ))}
               </div>
+              {preview.conflicts.length > MAX_DISPLAY_CONFLICTS ? (
+                <p className="text-xs text-slate-500">
+                  Showing first {MAX_DISPLAY_CONFLICTS} of {preview.conflicts.length} conflicts. Use
+                  “Apply to all” to set the default for the remaining conflicts.
+                </p>
+              ) : null}
               <ul className="max-h-56 space-y-3 overflow-auto pr-1">
-                {preview.conflicts.map((conflict) => (
-                  <li key={conflict.canonicalUrl}>
-                    <fieldset>
-                      <legend
-                        className="w-full truncate text-sm"
-                        title={conflict.incoming.title || conflict.incoming.url}
-                      >
-                        {conflict.incoming.title || conflict.incoming.url}
-                      </legend>
-                      <p className="truncate text-xs text-slate-500">
-                        Already saved: {conflict.existing.title || conflict.existing.url}
-                      </p>
-                      <div className="mt-1 flex flex-wrap gap-3">
-                        {RESOLUTIONS.map((option) => (
-                          <label key={option.value} className="flex items-center gap-1 text-xs">
-                            <input
-                              type="radio"
-                              name={`conflict-${conflict.resourceIndex}`}
-                              value={option.value}
-                              checked={resolutions[conflict.canonicalUrl] === option.value}
-                              disabled={commit.isPending}
-                              onChange={() =>
-                                setResolutions((current) => ({
-                                  ...current,
-                                  [conflict.canonicalUrl]: option.value,
-                                }))
-                              }
-                            />
-                            {option.label}
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  </li>
-                ))}
+                {preview.conflicts.slice(0, MAX_DISPLAY_CONFLICTS).map((conflict) => {
+                  const selected = resolutions[conflict.canonicalUrl] ?? defaultResolution;
+                  return (
+                    <li key={conflict.canonicalUrl}>
+                      <fieldset>
+                        <legend
+                          className="w-full truncate text-sm"
+                          title={conflict.incoming.title || conflict.incoming.url}
+                        >
+                          {conflict.incoming.title || conflict.incoming.url}
+                        </legend>
+                        <p className="truncate text-xs text-slate-500">
+                          Already saved: {conflict.existing.title || conflict.existing.url}
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-3">
+                          {RESOLUTIONS.map((option) => (
+                            <label key={option.value} className="flex items-center gap-1 text-xs">
+                              <input
+                                type="radio"
+                                name={`conflict-${conflict.resourceIndex}`}
+                                value={option.value}
+                                checked={selected === option.value}
+                                disabled={commit.isPending}
+                                onChange={() =>
+                                  setResolutions((current) => ({
+                                    ...current,
+                                    [conflict.canonicalUrl]: option.value,
+                                  }))
+                                }
+                              />
+                              {option.label}
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}
@@ -376,10 +448,9 @@ export function ImportDialog({
             <button
               type="button"
               className="rounded-md border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-              onClick={() => handleOpenChange(false)}
-              disabled={commit.isPending}
+              onClick={cancelOrDismiss}
             >
-              Cancel
+              {commit.isPending ? "Cancel import" : "Cancel"}
             </button>
             <button
               type="button"

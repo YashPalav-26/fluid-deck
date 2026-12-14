@@ -235,4 +235,47 @@ describe("ImportDialog", () => {
     expect(screen.getByLabelText("Bookmark file")).toBeInTheDocument();
     expect(await database.resources.count()).toBe(2);
   });
+
+  it("shows a resume banner when a matching incomplete checkpoint exists", async () => {
+    const database = fixture.db;
+    const { validateRaindropImport } = await import("../../import/validate.ts");
+    const { computeImportFingerprint, memoryCheckpointStore } =
+      await import("../../import/commit.ts");
+    const validated = validateRaindropImport(IMPORT_JSON);
+    const fingerprint = await computeImportFingerprint(validated);
+    const store = memoryCheckpointStore();
+
+    store.save({
+      fingerprint,
+      format: "raindrop",
+      totalResources: validated.resources.length,
+      nextIndex: 1,
+      created: 1,
+      duplicates: 0,
+      updated: 0,
+      addedToCollections: 0,
+      completed: false,
+      updatedAt: Date.now(),
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <ImportDialog
+            open={true}
+            onOpenChange={vi.fn()}
+            database={database}
+            checkpointStore={store}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    upload(IMPORT_JSON);
+    expect(
+      await screen.findByText(
+        /Resuming from item 2 of 2 using the saved checkpoint in this browser profile/i,
+      ),
+    ).toBeInTheDocument();
+  });
 });
