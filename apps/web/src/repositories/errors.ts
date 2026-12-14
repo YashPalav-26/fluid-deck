@@ -42,6 +42,8 @@ export function parsePersisted<T>(
   quarantineRecord({
     store,
     id,
+    // The raw row is kept so Settings can show it and repair it.
+    payload: value,
     reason: result.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
       .join("; "),
