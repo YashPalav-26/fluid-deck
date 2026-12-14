@@ -117,6 +117,8 @@ export function sanitizeBookmarkHtml(html: string): string {
 
 function enforceSize(text: string, format: ImportFormat): void {
   const limits = IMPORT_LIMITS[format];
+  // Each UTF-16 code unit encodes to at most 3 UTF-8 bytes (4 for surrogate pairs = 2 units).
+  if (text.length * 3 <= limits.maxBytes) return;
   const bytes = new TextEncoder().encode(text).length;
   if (bytes > limits.maxBytes) {
     throw new ImportValidationError(
@@ -124,6 +126,13 @@ function enforceSize(text: string, format: ImportFormat): void {
       `${format.toUpperCase()} import is ${bytes} bytes; the limit is ${limits.maxBytes} bytes`,
     );
   }
+}
+
+function countAnchorTags(html: string): number {
+  const re = /<a\s/gi;
+  let count = 0;
+  while (re.exec(html) !== null) count += 1;
+  return count;
 }
 
 function enforceRecordCount(count: number, format: ImportFormat): void {
@@ -364,7 +373,7 @@ function rainDropInput(resource: ParsedRaindropResource): z.input<typeof resourc
 /** Validates a Netscape bookmark export. */
 export function validateHtmlImport(html: string): ValidatedImport {
   enforceSize(html, "html");
-  enforceRecordCount((html.match(/<a\s/gi) ?? []).length, "html");
+  enforceRecordCount(countAnchorTags(html), "html");
 
   const parsed = parseHtmlBookmarks(sanitizeBookmarkHtml(html));
   enforceRecordCount(
@@ -452,8 +461,6 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
     const record = raw as Record<string, unknown>;
     const link = typeof record["link"] === "string" ? record["link"] : record["url"];
     if (typeof link !== "string") continue;
-    const key = canonicalKey(link);
-    if (key === null) continue;
     const ids = Array.isArray(record["collectionIds"])
       ? record["collectionIds"].filter(
           (value): value is string => typeof value === "string" && value.trim() !== "",
@@ -461,6 +468,9 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
       : [];
     const faviconUrl = typeof record["faviconUrl"] === "string" ? record["faviconUrl"].trim() : "";
     const usableFavicon = canonicalKey(faviconUrl) !== null ? faviconUrl : undefined;
+    if (ids.length === 0 && usableFavicon === undefined) continue;
+    const key = canonicalKey(link);
+    if (key === null) continue;
     extras.set(key, {
       collectionIds: [...new Set(ids.map((value) => value.trim()))],
       ...(usableFavicon === undefined ? {} : { faviconUrl: usableFavicon }),
