@@ -7,10 +7,14 @@ import { SearchWorkerCore } from "./search-worker-core.ts";
 import type { WorkerSearchRequest, WorkerSearchResponse } from "./search-worker-protocol.ts";
 import {
   cancelSearchIndexBuild,
+  flushPendingSearchSync,
+  getPendingSearchSyncCount,
   getSearchIndexState,
+  rebuildSearchIndex,
   searchFaceted,
   startSearch,
   syncResource,
+  syncResourcesBatch,
   type SearchWorkerLike,
 } from "./search.ts";
 
@@ -43,6 +47,7 @@ function makeResource(id: number, title: string, overrides: Partial<Resource> = 
 interface FakeWorkerOptions {
   failInit?: boolean;
   failCommit?: boolean;
+  failNextMutation?: boolean;
   staleQuery?: boolean;
   staleFirstQuery?: boolean;
   malformedQuery?: boolean;
@@ -81,6 +86,20 @@ class FakeWorker implements SearchWorkerLike {
         type: "error",
         code: "BUILD_FAILED",
         message: "commit failed",
+        retryable: true,
+      });
+      return;
+    }
+    if (
+      (request.type === "mutate" || request.type === "mutate:batch") &&
+      this.options.failNextMutation
+    ) {
+      this.options.failNextMutation = false;
+      this.deliver({
+        type: "error",
+        requestId: request.requestId,
+        code: "MUTATION_FAILED",
+        message: "transient mutation failure",
         retryable: true,
       });
       return;
@@ -287,5 +306,46 @@ describe("SEARCH-008 worker recovery and fallback", () => {
     expect(state.engine).toBe("main");
     expect(state.index).not.toBeNull();
     expect(await queryIds(database, "react")).toEqual([UUID(1)]);
+  });
+
+  it("retains pending upserts when incremental worker sync fails and replays them automatically", async () => {
+    await database.resources.add(makeResource(1, "React Hooks"));
+    const worker = new FakeWorker({ failNextMutation: true });
+    await startSearch(database, { workerFactory: () => worker });
+
+    const late = makeResource(2, "Zeppelin Recovery Guide");
+    await database.resources.add(late);
+    await syncResourcesBatch(database, [late.id]);
+
+    // The first mutate:batch failed transiently, so the pending queue must retain the id
+    // and the automatic replay must catch the worker index up without a full rebuild.
+    await waitFor(async () => {
+      return (
+        getPendingSearchSyncCount(database) === 0 &&
+        (await queryIds(database, "zeppelin")).includes(late.id)
+      );
+    });
+    expect(await queryIds(database, "zeppelin")).toEqual([late.id]);
+    expect(getSearchIndexState().engine).toBe("worker");
+  });
+
+  it("recovers pending mutations after a simulated tab reload from authoritative Dexie state", async () => {
+    // Commit to Dexie while no index exists for this database (or before reload).
+    const committed = makeResource(9, "Reloaded Horizon Notes");
+    await database.resources.add(committed);
+    await syncResource(database, committed.id);
+    expect(getPendingSearchSyncCount(database)).toBe(1);
+
+    // Simulate reload: startSearch / rebuildSearchIndex rebuilds from Dexie and clears pending.
+    await startSearch(database, { workerFactory: () => new FakeWorker() });
+    expect(getPendingSearchSyncCount(database)).toBe(0);
+    expect(await queryIds(database, "horizon")).toEqual([committed.id]);
+
+    // Also verify flushPendingSearchSync works explicitly on a ready main-thread index.
+    await rebuildSearchIndex(database);
+    const extra = makeResource(10, "Explicit Replay Entry");
+    await database.resources.add(extra);
+    await flushPendingSearchSync(database);
+    expect(await queryIds(database, "react")).toEqual([]);
   });
 });

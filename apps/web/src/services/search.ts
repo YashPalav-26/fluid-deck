@@ -147,8 +147,178 @@ let state: SearchIndexState = makeState("idle", null, null, null);
 const listeners = new Set<(next: SearchIndexState) => void>();
 let currentToken = 0;
 let mutationCounter = 0;
-const pendingUpsertIds = new Set<string>();
-const pendingRemovalIds = new Set<string>();
+let activeIndexDbName: string | null = null;
+
+interface PendingSyncBucket {
+  upserts: Map<string, number>;
+  removals: Map<string, number>;
+}
+
+const DEFAULT_DB_KEY = "__default__";
+const PENDING_STORAGE_PREFIX = "fluid-deck:search-pending:";
+const MAX_REPLAY_ATTEMPTS = 3;
+const REPLAY_DELAYS_MS = [50, 250, 1000] as const;
+
+const pendingSyncByDb = new Map<string, PendingSyncBucket>();
+const hydratedPendingDbs = new Set<string>();
+const replayTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const replayAttempts = new Map<string, number>();
+const flushingByDb = new Map<string, Promise<boolean>>();
+
+function pendingDbKey(database?: FluidDeckDatabase): string {
+  return database?.name ?? DEFAULT_DB_KEY;
+}
+
+function getPendingBucket(key: string): PendingSyncBucket {
+  let bucket = pendingSyncByDb.get(key);
+  if (!bucket) {
+    bucket = { upserts: new Map(), removals: new Map() };
+    pendingSyncByDb.set(key, bucket);
+  }
+  return bucket;
+}
+
+function readPersistedPending(key: string): { upserts: string[]; removals: string[] } | null {
+  if (key === DEFAULT_DB_KEY) return null;
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage?.getItem !== "function") {
+      return null;
+    }
+    const raw = window.localStorage.getItem(`${PENDING_STORAGE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { upserts?: unknown; removals?: unknown };
+    const upserts = Array.isArray(parsed.upserts)
+      ? parsed.upserts.filter((id): id is string => typeof id === "string")
+      : [];
+    const removals = Array.isArray(parsed.removals)
+      ? parsed.removals.filter((id): id is string => typeof id === "string")
+      : [];
+    return { upserts, removals };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedPending(key: string, bucket: PendingSyncBucket): void {
+  if (key === DEFAULT_DB_KEY) return;
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage?.setItem !== "function") {
+      return;
+    }
+    const storageKey = `${PENDING_STORAGE_PREFIX}${key}`;
+    if (bucket.upserts.size === 0 && bucket.removals.size === 0) {
+      window.localStorage.removeItem(storageKey);
+      return;
+    }
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        upserts: [...bucket.upserts.keys()],
+        removals: [...bucket.removals.keys()],
+      }),
+    );
+  } catch {
+    // Storage unavailable (private mode, quota): in-memory tracking remains active.
+  }
+}
+
+function hydratePendingBucket(database?: FluidDeckDatabase): PendingSyncBucket {
+  const key = pendingDbKey(database);
+  const bucket = getPendingBucket(key);
+  if (!hydratedPendingDbs.has(key)) {
+    hydratedPendingDbs.add(key);
+    const persisted = readPersistedPending(key);
+    if (persisted) {
+      for (const id of persisted.upserts) {
+        if (!bucket.upserts.has(id) && !bucket.removals.has(id)) {
+          bucket.upserts.set(id, mutationCounter);
+        }
+      }
+      for (const id of persisted.removals) {
+        if (!bucket.removals.has(id) && !bucket.upserts.has(id)) {
+          bucket.removals.set(id, mutationCounter);
+        }
+      }
+    }
+  }
+  return bucket;
+}
+
+function recordPendingUpserts(
+  database: FluidDeckDatabase | undefined,
+  ids: readonly string[],
+  seq: number,
+): void {
+  if (ids.length === 0) return;
+  const key = pendingDbKey(database);
+  const bucket = hydratePendingBucket(database);
+  for (const id of ids) {
+    bucket.removals.delete(id);
+    bucket.upserts.set(id, seq);
+  }
+  writePersistedPending(key, bucket);
+}
+
+function recordPendingRemovals(
+  database: FluidDeckDatabase | undefined,
+  ids: readonly string[],
+  seq: number,
+): void {
+  if (ids.length === 0) return;
+  const key = pendingDbKey(database);
+  const bucket = hydratePendingBucket(database);
+  for (const id of ids) {
+    bucket.upserts.delete(id);
+    bucket.removals.set(id, seq);
+  }
+  writePersistedPending(key, bucket);
+}
+
+function clearPendingIdsIfSeq(
+  database: FluidDeckDatabase | undefined,
+  upsertIds: readonly string[],
+  removalIds: readonly string[],
+  seq: number,
+): void {
+  const key = pendingDbKey(database);
+  const bucket = getPendingBucket(key);
+  for (const id of upsertIds) {
+    if (bucket.upserts.get(id) === seq) bucket.upserts.delete(id);
+  }
+  for (const id of removalIds) {
+    if (bucket.removals.get(id) === seq) bucket.removals.delete(id);
+  }
+  writePersistedPending(key, bucket);
+  if (bucket.upserts.size === 0 && bucket.removals.size === 0) {
+    replayAttempts.delete(key);
+    const timer = replayTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      replayTimers.delete(key);
+    }
+  }
+}
+
+function prunePendingUpToSeq(database: FluidDeckDatabase | undefined, maxSeq: number): void {
+  const key = pendingDbKey(database);
+  const bucket = hydratePendingBucket(database);
+  for (const [id, seq] of bucket.upserts) {
+    if (seq <= maxSeq) bucket.upserts.delete(id);
+  }
+  for (const [id, seq] of bucket.removals) {
+    if (seq <= maxSeq) bucket.removals.delete(id);
+  }
+  writePersistedPending(key, bucket);
+}
+
+export function getPendingSearchSyncCount(database?: FluidDeckDatabase): number {
+  const bucket = hydratePendingBucket(database ?? searchDatabase ?? undefined);
+  return bucket.upserts.size + bucket.removals.size;
+}
+
+export function hasPendingSearchSync(database?: FluidDeckDatabase): boolean {
+  return getPendingSearchSyncCount(database) > 0;
+}
 
 function setState(next: SearchIndexState): void {
   state = next;
@@ -215,10 +385,14 @@ async function loadSearchSnapshot(
   ]);
   checkCurrent();
 
-  const tagNameById = new Map(tags.map((tag) => [tag.id, tag.name]));
-  const collectionNameById = new Map(
-    collections.map((collection) => [collection.id, collection.name]),
-  );
+  const tagNameById = new Map<string, string>();
+  for (const tag of tags) {
+    if (tag) tagNameById.set(tag.id, tag.name);
+  }
+  const collectionNameById = new Map<string, string>();
+  for (const collection of collections) {
+    if (collection) collectionNameById.set(collection.id, collection.name);
+  }
   const tagNamesByResourceId = new Map<string, string[]>();
   const collectionNamesByResourceId = new Map<string, string[]>();
 
@@ -248,9 +422,11 @@ export async function rebuildSearchIndex(
   database: FluidDeckDatabase,
   options: { chunkSize?: number } = {},
 ): Promise<SearchIndex> {
+  searchDatabase = database;
   searchCancelled = false;
   stopSearchWorkerOnly();
   const chunkSize = Math.max(1, options.chunkSize ?? 200);
+  hydratePendingBucket(database);
 
   // SEARCH-004: restart the build if any write lands during it, so a stale
   // snapshot can never overwrite a committed mutation. Explicit cancellation
@@ -258,8 +434,6 @@ export async function rebuildSearchIndex(
   while (true) {
     const token = ++currentToken;
     const startMutations = mutationCounter;
-    pendingUpsertIds.clear();
-    pendingRemovalIds.clear();
 
     setState(makeState("indexing", null, null, { done: 0, total: 0 }));
 
@@ -287,9 +461,14 @@ export async function rebuildSearchIndex(
       if (mutationCounter !== startMutations) continue;
 
       const index: SearchIndex = { mini, resourcesById };
+      activeIndexDbName = database.name;
       setState(
         makeState("ready", index, null, { done: resources.length, total: resources.length }),
       );
+      prunePendingUpToSeq(database, startMutations);
+      if (hasPendingSearchSync(database)) {
+        await flushPendingSearchSync(database);
+      }
       return index;
     } catch (error) {
       if (token !== currentToken) {
@@ -304,6 +483,8 @@ export async function rebuildSearchIndex(
 
 export function cancelSearchIndexBuild(): void {
   searchCancelled = true;
+  for (const timer of replayTimers.values()) clearTimeout(timer);
+  replayTimers.clear();
   const worker = searchWorker;
   if (worker && workerBuild) {
     try {
@@ -578,25 +759,30 @@ function sendWorkerRequest(
   });
 }
 
-function enqueueWorkerMutation(mutation: WorkerMutation): Promise<void> {
-  const run = workerMutationChain.then(() => sendWorkerMutationNow(mutation));
+function enqueueWorkerBatchMutation(
+  upserts: WorkerSearchDocument[],
+  removals: string[],
+): Promise<void> {
+  if (upserts.length === 0 && removals.length === 0) return Promise.resolve();
+  const run = workerMutationChain.then(() => sendWorkerBatchMutationNow(upserts, removals));
   workerMutationChain = run.catch(() => undefined);
   return run;
 }
 
-async function sendWorkerMutationNow(mutation: WorkerMutation): Promise<void> {
+async function sendWorkerBatchMutationNow(
+  upserts: WorkerSearchDocument[],
+  removals: string[],
+): Promise<void> {
   if (!searchWorker || !workerIndexReady) throw new Error("Search worker index is not ready");
   const indexVersion = workerVersion;
   const response = await sendWorkerRequest(
-    mutation.op === "upsert"
-      ? {
-          type: "mutate",
-          requestId: 0,
-          indexVersion,
-          op: "upsert",
-          document: mutation.document,
-        }
-      : { type: "mutate", requestId: 0, indexVersion, op: "remove", id: mutation.id },
+    {
+      type: "mutate:batch",
+      requestId: 0,
+      indexVersion,
+      upserts,
+      removals,
+    },
     "mutation:ack",
   );
   if (response.type !== "mutation:ack")
@@ -607,13 +793,20 @@ async function sendWorkerMutationNow(mutation: WorkerMutation): Promise<void> {
   workerVersion = response.indexVersion;
 }
 
-function queueOrApplyWorkerMutation(mutation: WorkerMutation): Promise<void> | null {
+function queueOrApplyWorkerBatch(
+  upserts: WorkerSearchDocument[],
+  removals: string[],
+): Promise<void> | null {
   if (workerBuild) {
-    if (!workerBuild.snapshotLoaded) workerBuild.invalidated = true;
-    else workerBuild.queued.push(mutation);
+    if (!workerBuild.snapshotLoaded) {
+      workerBuild.invalidated = true;
+    } else {
+      for (const document of upserts) workerBuild.queued.push({ op: "upsert", document });
+      for (const id of removals) workerBuild.queued.push({ op: "remove", id });
+    }
     return null;
   }
-  return workerIndexReady ? enqueueWorkerMutation(mutation) : null;
+  return workerIndexReady ? enqueueWorkerBatchMutation(upserts, removals) : null;
 }
 
 async function initSearchWorker(worker: SearchWorkerLike): Promise<void> {
@@ -642,6 +835,7 @@ async function runWorkerBuild(
   workerFactory: () => SearchWorkerLike,
 ): Promise<void> {
   if (searchCancelled) throw new Error("Search index build cancelled");
+  hydratePendingBucket(database);
   const token = ++currentToken;
   const startMutations = mutationCounter;
   const worker = workerFactory();
@@ -715,10 +909,29 @@ async function runWorkerBuild(
   workerVersion = result.indexVersion;
   workerIndexReady = true;
   workerBuild = null;
+  activeIndexDbName = database.name;
   setState(
     makeState("ready", null, null, { done: documents.length, total: documents.length }, "worker"),
   );
-  for (const mutation of build.queued) await enqueueWorkerMutation(mutation);
+  prunePendingUpToSeq(database, startMutations);
+
+  if (build.queued.length > 0) {
+    const queuedUpserts: WorkerSearchDocument[] = [];
+    const queuedRemovals: string[] = [];
+    for (const mutation of build.queued) {
+      if (mutation.op === "upsert") queuedUpserts.push(mutation.document);
+      else queuedRemovals.push(mutation.id);
+    }
+    try {
+      await enqueueWorkerBatchMutation(queuedUpserts, queuedRemovals);
+      prunePendingUpToSeq(database, mutationCounter);
+    } catch {
+      schedulePendingReplay(database);
+    }
+  }
+  if (hasPendingSearchSync(database)) {
+    await flushPendingSearchSync(database);
+  }
 }
 
 export async function startSearchWorker(
@@ -772,6 +985,9 @@ export async function startSearch(
 ): Promise<void> {
   searchDatabase = database;
   searchCancelled = false;
+  if (options.workerFactory) {
+    workerDisabled = false;
+  }
   stopSearchWorkerOnly();
   searchWorkerFactory = options.workerFactory ?? defaultSearchWorkerFactory;
   if (workerDisabled) {
@@ -807,17 +1023,34 @@ async function requestWorkerQuery(query: string, limit: number, idsOnly: boolean
 }
 
 /**
- * M9-020 - every ranked id for a query, without the 500-result grid cap.
- * Exports need the complete match set; `null` means no index is available yet.
+ * M9-020 / WS-C - every ranked id for a query, without the 500-result grid cap.
+ * Exports need the complete match set; `null` means no index is available or
+ * pending Dexie mutations could not yet be synchronized.
  */
-export async function searchAllMatchingIds(query: string): Promise<string[] | null> {
+export async function searchAllMatchingIds(
+  query: string,
+  database?: FluidDeckDatabase,
+): Promise<string[] | null> {
   const trimmed = query.trim();
   if (trimmed === "") return [];
+  const targetDb = database ?? searchDatabase ?? undefined;
+  if (targetDb && activeIndexDbName !== null && targetDb.name !== activeIndexDbName) {
+    return null;
+  }
+  if (targetDb && hasPendingSearchSync(targetDb)) {
+    const synced = await flushPendingSearchSync(targetDb);
+    if (!synced || hasPendingSearchSync(targetDb)) {
+      return null;
+    }
+  }
   if (searchWorker && workerIndexReady) {
+    await workerMutationChain;
+    if (targetDb && hasPendingSearchSync(targetDb)) return null;
     const response = await requestWorkerQuery(trimmed, Number.MAX_SAFE_INTEGER, true);
     return response.hits.map((hit) => hit.id);
   }
   if (state.index) {
+    if (targetDb && hasPendingSearchSync(targetDb)) return null;
     return searchIndex(state.index, trimmed, { limit: Number.MAX_SAFE_INTEGER }).hits.map(
       (hit) => hit.resource.id,
     );
@@ -852,24 +1085,52 @@ async function loadSearchContext(
   database: FluidDeckDatabase,
   resourceIds?: readonly string[],
 ): Promise<SearchContext> {
-  const [tags, collections, resourceTags, resourceCollections] = await Promise.all([
-    database.tags.toArray(),
-    database.collections.toArray(),
-    database.resourceTags.toArray(),
-    database.resourceCollections.toArray(),
-  ]);
+  let resourceTags;
+  let resourceCollections;
+  let tags;
+  let collections;
 
-  const idSet = resourceIds ? new Set(resourceIds) : null;
-  const tagNameById = new Map(tags.map((tag) => [tag.id, tag.name]));
-  const collectionNameById = new Map(
-    collections.map((collection) => [collection.id, collection.name]),
-  );
+  if (resourceIds) {
+    const uniqueIds = [...new Set(resourceIds)];
+    if (uniqueIds.length === 0) {
+      return { tagNamesByResourceId: new Map(), collectionNamesByResourceId: new Map() };
+    }
+    [resourceTags, resourceCollections] = await Promise.all([
+      database.resourceTags.where("resourceId").anyOf(uniqueIds).toArray(),
+      database.resourceCollections.where("resourceId").anyOf(uniqueIds).toArray(),
+    ]);
+    const uniqueTagIds = [...new Set(resourceTags.map((join) => join.tagId))];
+    const uniqueCollectionIds = [...new Set(resourceCollections.map((join) => join.collectionId))];
+    const [tagRows, collectionRows] = await Promise.all([
+      uniqueTagIds.length > 0 ? database.tags.bulkGet(uniqueTagIds) : Promise.resolve([]),
+      uniqueCollectionIds.length > 0
+        ? database.collections.bulkGet(uniqueCollectionIds)
+        : Promise.resolve([]),
+    ]);
+    tags = tagRows.filter((row): row is NonNullable<typeof row> => Boolean(row));
+    collections = collectionRows.filter((row): row is NonNullable<typeof row> => Boolean(row));
+  } else {
+    [tags, collections, resourceTags, resourceCollections] = await Promise.all([
+      database.tags.toArray(),
+      database.collections.toArray(),
+      database.resourceTags.toArray(),
+      database.resourceCollections.toArray(),
+    ]);
+  }
+
+  const tagNameById = new Map<string, string>();
+  for (const tag of tags) {
+    if (tag) tagNameById.set(tag.id, tag.name);
+  }
+  const collectionNameById = new Map<string, string>();
+  for (const collection of collections) {
+    if (collection) collectionNameById.set(collection.id, collection.name);
+  }
 
   const tagNamesByResourceId = new Map<string, string[]>();
   const collectionNamesByResourceId = new Map<string, string[]>();
 
   for (const join of resourceTags) {
-    if (idSet && !idSet.has(join.resourceId)) continue;
     const name = tagNameById.get(join.tagId);
     if (name === undefined) continue;
     const existing = tagNamesByResourceId.get(join.resourceId);
@@ -877,7 +1138,6 @@ async function loadSearchContext(
     else tagNamesByResourceId.set(join.resourceId, [name]);
   }
   for (const join of resourceCollections) {
-    if (idSet && !idSet.has(join.resourceId)) continue;
     const name = collectionNameById.get(join.collectionId);
     if (name === undefined) continue;
     const existing = collectionNamesByResourceId.get(join.resourceId);
@@ -898,6 +1158,201 @@ function searchableChanged(previous: Resource | undefined, next: Resource): bool
   return false;
 }
 
+function schedulePendingReplay(database: FluidDeckDatabase): void {
+  if (searchCancelled) return;
+  const key = pendingDbKey(database);
+  const bucket = hydratePendingBucket(database);
+  if (bucket.upserts.size === 0 && bucket.removals.size === 0) return;
+  if (replayTimers.has(key)) return;
+
+  const attempts = replayAttempts.get(key) ?? 0;
+  if (attempts >= MAX_REPLAY_ATTEMPTS) return;
+  const delay = REPLAY_DELAYS_MS[Math.min(attempts, REPLAY_DELAYS_MS.length - 1)]!;
+  replayAttempts.set(key, attempts + 1);
+
+  const timer = setTimeout(() => {
+    replayTimers.delete(key);
+    if (searchCancelled) return;
+    void flushPendingSearchSync(database, { recoverIfUnavailable: true }).catch(() => undefined);
+  }, delay);
+  if (typeof timer === "object" && timer !== null && "unref" in timer) {
+    (timer as { unref: () => void }).unref();
+  }
+  replayTimers.set(key, timer);
+}
+
+async function applyBatchToLiveIndex(
+  database: FluidDeckDatabase | undefined,
+  resources: readonly Resource[],
+  removalIds: readonly string[],
+  context: SearchContext | undefined,
+  seq: number,
+): Promise<boolean> {
+  if (database) searchDatabase = database;
+  const liveResources: Resource[] = [];
+  const allRemovals = new Set<string>(removalIds);
+  for (const resource of resources) {
+    if (resource.deletedAt !== null) {
+      allRemovals.add(resource.id);
+    } else {
+      liveResources.push(resource);
+    }
+  }
+  const liveIds = liveResources.map((resource) => resource.id);
+  const removeList = [...allRemovals];
+
+  recordPendingUpserts(database, liveIds, seq);
+  recordPendingRemovals(database, removeList, seq);
+
+  if (database && activeIndexDbName !== null && database.name !== activeIndexDbName) {
+    return false;
+  }
+
+  try {
+    if (workerBuild || (searchWorker && workerIndexReady)) {
+      const ctx =
+        liveResources.length > 0
+          ? (context ?? (database ? await loadSearchContext(database, liveIds) : {}))
+          : {};
+      const documents = liveResources.map((resource) => buildSearchDocument(resource, ctx));
+      const pending = queueOrApplyWorkerBatch(documents, removeList);
+      if (pending) {
+        await pending;
+        clearPendingIdsIfSeq(database, liveIds, removeList, seq);
+        return true;
+      }
+      if (!workerBuild && database) schedulePendingReplay(database);
+      return false;
+    }
+
+    if (searchWorker) {
+      if (database) schedulePendingReplay(database);
+      return false;
+    }
+
+    const idx = state.index;
+    if (!idx) {
+      if (database && state.status === "error") schedulePendingReplay(database);
+      return false;
+    }
+
+    const ctx =
+      liveResources.length > 0
+        ? (context ?? (database ? await loadSearchContext(database, liveIds) : {}))
+        : {};
+    for (const resource of liveResources) {
+      const doc = buildSearchDocument(resource, ctx);
+      if (idx.resourcesById.has(resource.id)) {
+        idx.mini.replace(doc);
+      } else {
+        try {
+          idx.mini.add(doc);
+        } catch {
+          idx.mini.replace(doc);
+        }
+      }
+      idx.resourcesById.set(resource.id, resource);
+    }
+    for (const id of removeList) {
+      idx.mini.discard(id);
+      idx.resourcesById.delete(id);
+    }
+    clearPendingIdsIfSeq(database, liveIds, removeList, seq);
+    return true;
+  } catch {
+    if (database) schedulePendingReplay(database);
+    return false;
+  }
+}
+
+/**
+ * Replays any pending Dexie->index mutations against the authoritative database.
+ * Returns true when no pending mutations remain for `database`.
+ */
+export async function flushPendingSearchSync(
+  database: FluidDeckDatabase,
+  options: { recoverIfUnavailable?: boolean } = {},
+): Promise<boolean> {
+  const key = pendingDbKey(database);
+  const inFlight = flushingByDb.get(key);
+  if (inFlight) return inFlight;
+
+  const task = (async (): Promise<boolean> => {
+    const bucket = hydratePendingBucket(database);
+    if (bucket.upserts.size === 0 && bucket.removals.size === 0) return true;
+
+    if (options.recoverIfUnavailable && !searchCancelled && state.status === "error") {
+      try {
+        if (!workerDisabled && searchWorkerFactory) {
+          await startSearchWorker(database, { maxAttempts: 1 });
+        } else {
+          await rebuildSearchIndex(database);
+        }
+      } catch {
+        // Still unavailable; keep pending queue intact for later retry.
+      }
+    }
+
+    if (workerBuild) return false;
+    if (activeIndexDbName !== null && database.name !== activeIndexDbName) {
+      return false;
+    }
+    if (!state.index && !(searchWorker && workerIndexReady)) {
+      return false;
+    }
+
+    const allIds = [...new Set([...bucket.upserts.keys(), ...bucket.removals.keys()])];
+    if (allIds.length === 0) return true;
+
+    const BATCH = 500;
+    let allSucceeded = true;
+    for (let i = 0; i < allIds.length; i += BATCH) {
+      const chunkIds = allIds.slice(i, i + BATCH);
+      const snapshotSeq = mutationCounter;
+      try {
+        const rows = await database.resources.bulkGet(chunkIds);
+        const resources: Resource[] = [];
+        const removals: string[] = [];
+        chunkIds.forEach((id, idx) => {
+          const row = rows[idx];
+          if (!row || row.deletedAt !== null) removals.push(id);
+          else resources.push(row as Resource);
+        });
+        // Update seq in bucket to snapshotSeq only for items still at <= snapshotSeq
+        // so clearPendingIdsIfSeq matches cleanly while preserving newer mutations.
+        for (const id of chunkIds) {
+          const uSeq = bucket.upserts.get(id);
+          if (uSeq !== undefined && uSeq <= snapshotSeq) bucket.upserts.set(id, snapshotSeq);
+          const rSeq = bucket.removals.get(id);
+          if (rSeq !== undefined && rSeq <= snapshotSeq) bucket.removals.set(id, snapshotSeq);
+        }
+        const ok = await applyBatchToLiveIndex(
+          database,
+          resources,
+          removals,
+          undefined,
+          snapshotSeq,
+        );
+        if (!ok) allSucceeded = false;
+      } catch {
+        allSucceeded = false;
+        schedulePendingReplay(database);
+      }
+      if (i + BATCH < allIds.length) await yieldToMain();
+    }
+
+    const remaining = hydratePendingBucket(database);
+    return allSucceeded && remaining.upserts.size === 0 && remaining.removals.size === 0;
+  })();
+
+  flushingByDb.set(key, task);
+  try {
+    return await task;
+  } finally {
+    flushingByDb.delete(key);
+  }
+}
+
 async function applyUpsert(
   database: FluidDeckDatabase | undefined,
   resource: Resource,
@@ -905,79 +1360,16 @@ async function applyUpsert(
   bumpCounter: boolean = false,
 ): Promise<void> {
   if (bumpCounter) mutationCounter += 1;
-
-  if (resource.deletedAt !== null) {
-    if (workerBuild || (searchWorker && workerIndexReady)) {
-      const pending = queueOrApplyWorkerMutation({ op: "remove", id: resource.id });
-      if (pending) await pending;
-      return;
-    }
-    if (searchWorker) return;
-    const idx = state.index;
-    if (!idx) {
-      pendingUpsertIds.delete(resource.id);
-      pendingRemovalIds.add(resource.id);
-      return;
-    }
-    idx.mini.discard(resource.id);
-    idx.resourcesById.delete(resource.id);
-    pendingRemovalIds.add(resource.id);
-    return;
-  }
-
-  if (workerBuild || (searchWorker && workerIndexReady)) {
-    const ctx = context ?? (database ? await loadSearchContext(database, [resource.id]) : {});
-    const pending = queueOrApplyWorkerMutation({
-      op: "upsert",
-      document: buildSearchDocument(resource, ctx),
-    });
-    if (pending) await pending;
-    return;
-  }
-  if (searchWorker) return;
-
-  const idx = state.index;
-  if (!idx) {
-    pendingUpsertIds.add(resource.id);
-    return;
-  }
-
-  const ctx = context ?? (database ? await loadSearchContext(database, [resource.id]) : {});
-  const doc = buildSearchDocument(resource, ctx);
-
-  if (idx.resourcesById.has(resource.id)) {
-    idx.mini.replace(doc);
-  } else {
-    try {
-      idx.mini.add(doc);
-    } catch {
-      // Duplicate id: treat as replace to stay idempotent.
-      idx.mini.replace(doc);
-    }
-  }
-  idx.resourcesById.set(resource.id, resource);
-  pendingUpsertIds.delete(resource.id);
-  pendingRemovalIds.delete(resource.id);
+  await applyBatchToLiveIndex(database, [resource], [], context, mutationCounter);
 }
 
-async function applyRemoval(id: string, bumpCounter: boolean = false): Promise<void> {
+async function applyRemoval(
+  id: string,
+  bumpCounter: boolean = false,
+  database?: FluidDeckDatabase,
+): Promise<void> {
   if (bumpCounter) mutationCounter += 1;
-  if (workerBuild || (searchWorker && workerIndexReady)) {
-    const pending = queueOrApplyWorkerMutation({ op: "remove", id });
-    if (pending) await pending;
-    return;
-  }
-  if (searchWorker) return;
-  const idx = state.index;
-  if (!idx) {
-    pendingRemovalIds.add(id);
-    pendingUpsertIds.delete(id);
-    return;
-  }
-  idx.mini.discard(id);
-  idx.resourcesById.delete(id);
-  pendingRemovalIds.delete(id);
-  pendingUpsertIds.delete(id);
+  await applyBatchToLiveIndex(database, [], [id], undefined, mutationCounter);
 }
 
 // --- Public mutation API (flexible signatures) ---
@@ -1006,9 +1398,10 @@ export async function removeSearchDocument(
   first: FluidDeckDatabase | string,
   second?: string,
 ): Promise<void> {
+  const database = isDatabase(first) ? first : undefined;
   const id = typeof first === "string" ? first : (second as string);
   mutationCounter += 1;
-  await applyRemoval(id, false);
+  await applyRemoval(id, false, database);
 }
 
 export async function replaceSearchDocument(
@@ -1043,16 +1436,21 @@ export async function syncResource(
 
   if (typeof target === "string") {
     if (database) {
-      const row = await database.resources.get(target);
-      if (!row || row.deletedAt !== null) {
-        await applyRemoval(target, false);
+      try {
+        const row = await database.resources.get(target);
+        if (!row || row.deletedAt !== null) {
+          await applyRemoval(target, false, database);
+          return;
+        }
+        await applyUpsert(database, row as Resource, third, false);
+        return;
+      } catch {
+        recordPendingUpserts(database, [target], mutationCounter);
+        schedulePendingReplay(database);
         return;
       }
-      // Parse via persisted helper? row is already a Resource-shaped record.
-      await applyUpsert(database, row as Resource, third, false);
-      return;
     }
-    await applyRemoval(target, false);
+    await applyRemoval(target, false, database);
     return;
   }
 
@@ -1072,12 +1470,12 @@ export async function updateSearchDocument(
   const id = second;
   const row = await database.resources.get(id);
   if (!row) {
-    await applyRemoval(id, false);
+    await applyRemoval(id, false, database);
     return;
   }
   const resource = row as Resource;
   if (resource.deletedAt !== null) {
-    await applyRemoval(id, false);
+    await applyRemoval(id, false, database);
     return;
   }
 
@@ -1114,7 +1512,7 @@ export async function syncResourceMembership(
   mutationCounter += 1;
   const row = await database.resources.get(resourceId);
   if (!row || (row as Resource).deletedAt !== null) {
-    await applyRemoval(resourceId, false);
+    await applyRemoval(resourceId, false, database);
     return;
   }
   await applyUpsert(database, row as Resource, undefined, false);
@@ -1122,17 +1520,38 @@ export async function syncResourceMembership(
 
 // Tag / collection rename + merge + delete targeting.
 
+async function syncResourcesByIds(
+  database: FluidDeckDatabase,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const seq = mutationCounter;
+  const uniqueIds = [...new Set(ids)];
+  recordPendingUpserts(database, uniqueIds, seq);
+  try {
+    const rows = await database.resources.bulkGet(uniqueIds);
+    const liveResources = rows.filter(
+      (resource): resource is Resource => Boolean(resource) && resource!.deletedAt === null,
+    );
+    const removedIds = uniqueIds.filter((_, idx) => {
+      const row = rows[idx];
+      return !row || row.deletedAt !== null;
+    });
+    const liveIds = liveResources.map((r) => r.id);
+    const context = liveIds.length > 0 ? await loadSearchContext(database, liveIds) : undefined;
+    await applyBatchToLiveIndex(database, liveResources, removedIds, context, seq);
+  } catch {
+    schedulePendingReplay(database);
+  }
+}
+
 export async function syncTagRename(database: FluidDeckDatabase, tagId: string): Promise<void> {
   mutationCounter += 1;
   const joins = await database.resourceTags.where("tagId").equals(tagId).toArray();
-  const ids = joins.map((join) => join.resourceId);
-  if (ids.length === 0) return;
-  const resources = await database.resources.bulkGet(ids);
-  const context = await loadSearchContext(database, ids);
-  for (const resource of resources) {
-    if (!resource || resource.deletedAt !== null) continue;
-    await applyUpsert(database, resource as Resource, context, false);
-  }
+  await syncResourcesByIds(
+    database,
+    joins.map((join) => join.resourceId),
+  );
 }
 
 export async function syncTagMerge(
@@ -1141,14 +1560,10 @@ export async function syncTagMerge(
 ): Promise<void> {
   mutationCounter += 1;
   const joins = await database.resourceTags.where("tagId").equals(targetTagId).toArray();
-  const ids = joins.map((join) => join.resourceId);
-  if (ids.length === 0) return;
-  const resources = await database.resources.bulkGet(ids);
-  const context = await loadSearchContext(database, ids);
-  for (const resource of resources) {
-    if (!resource || resource.deletedAt !== null) continue;
-    await applyUpsert(database, resource as Resource, context, false);
-  }
+  await syncResourcesByIds(
+    database,
+    joins.map((join) => join.resourceId),
+  );
 }
 
 export async function syncTagDeleted(
@@ -1158,13 +1573,7 @@ export async function syncTagDeleted(
 ): Promise<void> {
   mutationCounter += 1;
   const ids = affectedResourceIds ? [...affectedResourceIds] : [];
-  if (ids.length === 0) return;
-  const resources = await database.resources.bulkGet(ids);
-  const context = await loadSearchContext(database, ids);
-  for (const resource of resources) {
-    if (!resource || resource.deletedAt !== null) continue;
-    await applyUpsert(database, resource as Resource, context, false);
-  }
+  await syncResourcesByIds(database, ids);
 }
 
 export async function syncCollectionRename(
@@ -1176,14 +1585,10 @@ export async function syncCollectionRename(
     .where("collectionId")
     .equals(collectionId)
     .toArray();
-  const ids = joins.map((join) => join.resourceId);
-  if (ids.length === 0) return;
-  const resources = await database.resources.bulkGet(ids);
-  const context = await loadSearchContext(database, ids);
-  for (const resource of resources) {
-    if (!resource || resource.deletedAt !== null) continue;
-    await applyUpsert(database, resource as Resource, context, false);
-  }
+  await syncResourcesByIds(
+    database,
+    joins.map((join) => join.resourceId),
+  );
 }
 
 export async function syncCollectionDeleted(
@@ -1193,13 +1598,7 @@ export async function syncCollectionDeleted(
 ): Promise<void> {
   mutationCounter += 1;
   const ids = affectedResourceIds ? [...affectedResourceIds] : [];
-  if (ids.length === 0) return;
-  const resources = await database.resources.bulkGet(ids);
-  const context = await loadSearchContext(database, ids);
-  for (const resource of resources) {
-    if (!resource || resource.deletedAt !== null) continue;
-    await applyUpsert(database, resource as Resource, context, false);
-  }
+  await syncResourcesByIds(database, ids);
 }
 
 // Soft delete / restore / purge helpers.
@@ -1207,9 +1606,10 @@ export async function onResourceSoftDeleted(
   first: FluidDeckDatabase | string,
   second?: string,
 ): Promise<void> {
+  const database = isDatabase(first) ? first : undefined;
   const id = typeof first === "string" ? first : (second as string);
   mutationCounter += 1;
-  await applyRemoval(id, false);
+  await applyRemoval(id, false, database);
 }
 
 export async function onResourceRestored(
@@ -1237,9 +1637,10 @@ export async function onResourcePurged(
   first: FluidDeckDatabase | string,
   second?: string,
 ): Promise<void> {
+  const database = isDatabase(first) ? first : undefined;
   const id = typeof first === "string" ? first : (second as string);
   mutationCounter += 1;
-  await applyRemoval(id, false);
+  await applyRemoval(id, false, database);
 }
 
 export async function onResourceCreated(
@@ -1254,7 +1655,7 @@ export async function onResourceCreated(
   );
 }
 
-// Batch seam (up to 500 rows). No import workflow is implemented here.
+// Batch seam (up to 500 rows).
 export async function syncResourcesBatch(
   first: FluidDeckDatabase | readonly Resource[],
   second?: readonly Resource[] | readonly string[],
@@ -1270,17 +1671,44 @@ export async function syncResourcesBatch(
   }
 
   mutationCounter += 1;
+  const seq = mutationCounter;
+  if (items.length === 0) return;
 
-  // Resolve strings to resources when a database is available.
-  const resources: Resource[] = [];
+  const stringIds: string[] = [];
+  const directResources: Resource[] = [];
   for (const item of items) {
-    if (typeof item === "string") {
-      if (database) {
-        const row = await database.resources.get(item);
-        if (row) resources.push(row as Resource);
-      }
-    } else {
-      resources.push(item as Resource);
+    if (typeof item === "string") stringIds.push(item);
+    else directResources.push(item as Resource);
+  }
+
+  // Record pending intent immediately so even a DB read failure retains recovery state.
+  if (stringIds.length > 0) recordPendingUpserts(database, stringIds, seq);
+  if (directResources.length > 0) {
+    recordPendingUpserts(
+      database,
+      directResources.filter((r) => r.deletedAt === null).map((r) => r.id),
+      seq,
+    );
+    recordPendingRemovals(
+      database,
+      directResources.filter((r) => r.deletedAt !== null).map((r) => r.id),
+      seq,
+    );
+  }
+
+  const resources: Resource[] = [...directResources];
+  const removalIds: string[] = [];
+  if (stringIds.length > 0 && database) {
+    try {
+      const rows = await database.resources.bulkGet(stringIds);
+      stringIds.forEach((id, idx) => {
+        const row = rows[idx];
+        if (!row || row.deletedAt !== null) removalIds.push(id);
+        else resources.push(row as Resource);
+      });
+    } catch {
+      schedulePendingReplay(database);
+      return;
     }
   }
 
@@ -1288,11 +1716,17 @@ export async function syncResourcesBatch(
   for (let i = 0; i < resources.length; i += BATCH) {
     const chunk = resources.slice(i, i + BATCH);
     const ids = chunk.map((resource) => resource.id);
-    const context = database ? await loadSearchContext(database, ids) : third;
-    for (const resource of chunk) {
-      await applyUpsert(database, resource, context, false);
+    try {
+      const context = database ? await loadSearchContext(database, ids) : third;
+      await applyBatchToLiveIndex(database, chunk, i === 0 ? removalIds : [], context, seq);
+    } catch {
+      if (database) schedulePendingReplay(database);
     }
     if (i + BATCH < resources.length) await yieldToMain();
+  }
+
+  if (resources.length === 0 && removalIds.length > 0) {
+    await applyBatchToLiveIndex(database, [], removalIds, third, seq);
   }
 }
 
@@ -1782,6 +2216,13 @@ async function performFacetedSearch(
   const keywordOrder = new Map<string, number>();
   const keywordHitMap = new Map<string, SearchHit>();
   let partial = false;
+  if (
+    query.length > 0 &&
+    hasPendingSearchSync(database) &&
+    (state.index || (searchWorker && workerIndexReady))
+  ) {
+    await flushPendingSearchSync(database);
+  }
   if (query.length > 0 && searchWorker && workerIndexReady) {
     const response = await requestWorkerQuery(query, Number.MAX_SAFE_INTEGER, true);
     partial = response.partial;
