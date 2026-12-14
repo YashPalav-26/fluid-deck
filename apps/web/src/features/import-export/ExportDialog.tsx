@@ -8,7 +8,7 @@
  * chunk carries only the JSON path.
  */
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ViewState } from "@fluid-deck/core";
 import { db as defaultDatabase } from "../../persistence/db.ts";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
@@ -18,6 +18,8 @@ import { countExportScope, viewHasCriteria } from "../../export/source.ts";
 import type { ExportFile, ExportScope } from "../../export/source.ts";
 import { downloadExport } from "../../export/source.ts";
 import { listCollections } from "../../repositories/collections.ts";
+import { setPreference } from "../../repositories/preferences.ts";
+import { LAST_BACKUP_PREFERENCE } from "../../services/backup.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { AnimatedSelect } from "../../components/ui/Select.tsx";
@@ -54,6 +56,7 @@ export function ExportDialog({
   initialScope = "all",
 }: ExportDialogProps) {
   const { pushToast } = useToast();
+  const queryClient = useQueryClient();
   const [kind, setKind] = useState<ScopeKind>(initialScope);
   const [format, setFormat] = useState<Format>("json");
   const [includeThumbnails, setIncludeThumbnails] = useState(false);
@@ -107,9 +110,18 @@ export function ExportDialog({
               : await exportCsv(database, scope, options);
       }
       downloadExport(file);
+      // A finished download is the only proof the user holds an off-device copy.
+      try {
+        await setPreference(database, LAST_BACKUP_PREFERENCE, new Date().toISOString());
+      } catch {
+        // The file is already on disk; a preference failure must not fail the export.
+      }
       return { ...file.meta, format };
     },
-    onSuccess: (meta) => pushToast(`Exported ${meta.resourceCount} resources as ${meta.format}`),
+    onSuccess: (meta) => {
+      pushToast(`Exported ${meta.resourceCount} resources as ${meta.format}`);
+      void queryClient.invalidateQueries({ queryKey: ["prefs"] });
+    },
     onError: (cause) => setError(cause instanceof Error ? cause.message : "Export failed"),
   });
 
