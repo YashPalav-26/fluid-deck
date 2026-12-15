@@ -9,7 +9,7 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createCollection } from "../repositories/collections.ts";
 import { listCollectionMembers, listResourceTags } from "../repositories/relationships.ts";
-import { getResource, softDeleteResource } from "../repositories/resources.ts";
+import { createResource, getResource, softDeleteResource } from "../repositories/resources.ts";
 import {
   MAX_ENVELOPE_BYTES,
   PROTOCOL,
@@ -181,6 +181,116 @@ describe("capture inbox", () => {
     const stored = await getResource(db, id);
     expect(stored?.title).toBe("Bridge capture");
     expect(stored?.canonicalUrl).toBe("https://example.com/article");
+  });
+
+  it("stores the detected type when a draft carries one", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const id = crypto.randomUUID();
+
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, {
+          url: "https://github.com/org/repo",
+          type: "github",
+          extractionNotes: ["type:detected:github"],
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect(await getResource(db, id)).toMatchObject({
+      type: "github",
+      extractionNotes: ["type:detected:github"],
+    });
+  });
+
+  it("classifies an older draft that arrives without a type", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const id = crypto.randomUUID();
+
+    emit(deliverEnvelope(id, handle.nonce, draftInput(id, { url: "https://github.com/org/repo" })));
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect(await getResource(db, id)).toMatchObject({
+      type: "github",
+      extractionNotes: ["type:detected:github"],
+    });
+  });
+
+  it("re-classifies a draft whose extension fell back to other", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const id = crypto.randomUUID();
+
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, {
+          url: "https://chatgpt.com/c/abc-123",
+          type: "other",
+          extractionNotes: ["type:fallback:other"],
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect(await getResource(db, id)).toMatchObject({
+      type: "chat",
+      extractionNotes: ["type:detected:chat"],
+    });
+  });
+
+  it("upgrades an untyped old bookmark when the page is saved again", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const existing = await createResource(db, {
+      url: "https://github.com/org/repo",
+      type: "other",
+      extractionNotes: [],
+    });
+    const id = crypto.randomUUID();
+
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, {
+          url: "https://github.com/org/repo",
+          type: "github",
+          extractionNotes: ["type:detected:github"],
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect(acked(posted)[0]!.message.payload).toMatchObject({ outcome: "duplicate" });
+    expect((await getResource(db, existing.resource.id))?.type).toBe("github");
+  });
+
+  it("keeps a type the user chose when the page is saved again", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const existing = await createResource(db, {
+      url: "https://github.com/org/repo",
+      type: "other",
+      extractionNotes: ["type:override:other"],
+    });
+    const id = crypto.randomUUID();
+
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, {
+          url: "https://github.com/org/repo",
+          type: "github",
+          extractionNotes: ["type:detected:github"],
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect((await getResource(db, existing.resource.id))?.type).toBe("other");
   });
 
   it("acks a duplicate without creating a second resource", async () => {
