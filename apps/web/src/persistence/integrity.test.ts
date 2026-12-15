@@ -33,6 +33,7 @@ describe("DB-004 boot integrity check (FR-STO-008)", () => {
       tags: 1,
       resourceCollections: 0,
       resourceTags: 1,
+      resourceArticles: 0,
       savedSearches: 0,
       preferences: 0,
     });
