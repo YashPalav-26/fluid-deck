@@ -9,10 +9,10 @@ export const DB_NAME = "fluid-deck";
  * Dexie schema version. Bump only with a migration in `apps/web/src/persistence/db.ts`.
  * v2 adds no store and no index — captured thumbnails are an optional string
  * property on `resources` — so the upgrade backfills nothing. v3 adds the
- * `resourceArticles` store (1:1 keyed by `resourceId`), and v4 adds the
- * `resourceArchives` offline snapshot store (also 1:1 keyed by `resourceId`).
+ * `resourceArticles` store (1:1 keyed by `resourceId`). v5 drops the retired
+ * `resourceArchives` store.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /**
  * Resource type vocabulary. The original 8 (FR-CAP-004) plus broader categories
@@ -54,8 +54,6 @@ export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
 export const MAX_TEXT_LENGTH = 8192;
 /** Reader View article text and sanitized HTML are each capped at 250 KB. */
 export const MAX_ARTICLE_LENGTH = 250 * 1024;
-/** Offline single-file HTML snapshots are opt-in and capped at 1.5 MB. */
-export const MAX_ARCHIVE_BYTES = 1_500_000;
 export const MAX_NAME_LENGTH = 200;
 export const MAX_URL_LENGTH = 8192;
 export const MAX_DOMAIN_LENGTH = 253;
