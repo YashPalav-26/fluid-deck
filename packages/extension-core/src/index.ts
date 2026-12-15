@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import {
+  MAX_ARTICLE_LENGTH,
   RESOURCE_TYPES,
   httpUrlSchema,
   sanitizeThumbnail,
@@ -13,8 +14,10 @@ import type { CaptureMetadata } from "./metadata.ts";
 
 export const PROTOCOL = "fluiddeck.capture";
 export const PROTOCOL_VERSION = 1;
-export const MAX_ENVELOPE_BYTES = 64 * 1024;
+/** A capture envelope may carry up to 250 KB of article text and HTML each. */
+export const MAX_ENVELOPE_BYTES = 640 * 1024;
 export const MAX_STRING_LENGTH = 8 * 1024;
+export const MAX_ARTICLE_FIELD_LENGTH = MAX_ARTICLE_LENGTH;
 
 export const MESSAGE_TYPES = [
   "capture.deliver",
@@ -97,6 +100,12 @@ export const captureDraftSchema = z.object({
   tagNames: z.array(z.string().min(1).max(200)).optional(),
   notes: shortString.optional(),
   canonicalUrlHint: z.string().max(MAX_STRING_LENGTH).optional(),
+  /** Reader metadata extracted from a readable page; each field is optional. */
+  articleText: z.string().max(MAX_ARTICLE_LENGTH).optional(),
+  articleHtml: z.string().max(MAX_ARTICLE_LENGTH).optional(),
+  byline: shortString.optional(),
+  siteName: shortString.optional(),
+  wordCount: z.number().int().nonnegative().optional(),
 });
 export type CaptureDraft = z.infer<typeof captureDraftSchema>;
 
@@ -221,6 +230,27 @@ export function createCaptureDraft(input: {
   // string is dropped here so the draft (and the bookmark) still lands.
   const thumbnail = sanitizeThumbnail(input.thumbnail);
   const overrides = normalizeOverrides(input.overrides);
+  // Article fields are a bonus, never a precondition: over-cap values are
+  // truncated here so a long page can never reject the whole bookmark.
+  const capArticle = (value: string | undefined): string | undefined => {
+    if (typeof value !== "string" || value.length === 0) return undefined;
+    return value.slice(0, MAX_ARTICLE_LENGTH);
+  };
+  const articleText = capArticle(input.metadata.articleText);
+  const articleHtml = capArticle(input.metadata.articleHtml);
+  const wordCount =
+    input.metadata.wordCount !== undefined
+      ? Math.max(0, Math.floor(input.metadata.wordCount))
+      : articleText !== undefined
+        ? articleText.trim().split(/\s+/).filter(Boolean).length
+        : undefined;
+  const optionalMetadata = (value: string | undefined): string | undefined => {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim().slice(0, MAX_STRING_LENGTH);
+    return trimmed.length > 0 ? trimmed : undefined;
+  };
+  const byline = optionalMetadata(input.metadata.byline);
+  const siteName = optionalMetadata(input.metadata.siteName);
   return captureDraftSchema.parse({
     captureId: input.captureId,
     url: input.url,
@@ -237,5 +267,10 @@ export function createCaptureDraft(input: {
     ...(overrides.collectionIds.length > 0 ? { collectionIds: overrides.collectionIds } : {}),
     ...(overrides.tagNames.length > 0 ? { tagNames: overrides.tagNames } : {}),
     ...(overrides.notes === "" ? {} : { notes: overrides.notes }),
+    ...(articleText === undefined ? {} : { articleText }),
+    ...(articleHtml === undefined ? {} : { articleHtml }),
+    ...(byline === undefined ? {} : { byline }),
+    ...(siteName === undefined ? {} : { siteName }),
+    ...(wordCount === undefined ? {} : { wordCount }),
   });
 }
