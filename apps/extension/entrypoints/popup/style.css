@@ -519,6 +519,24 @@ body {
   color: var(--text);
 }
 
+.popup__archive {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.popup__archive input {
+  accent-color: var(--accent);
+}
+
+.popup__archive input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .popup__note {
   resize: vertical;
   min-height: 44px;
