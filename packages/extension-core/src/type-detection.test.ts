@@ -40,6 +40,42 @@ describe("createCaptureDraft type detection", () => {
     expect(draft.extractionNotes).toEqual(["type:detected:github"]);
   });
 
+  it("classifies a ChatGPT conversation as chat", () => {
+    const draft = createCaptureDraft({
+      url: "https://chatgpt.com/c/abc-123",
+      metadata: metadata({ ogType: "article" }),
+      captureId: crypto.randomUUID(),
+      capturedAt: 1,
+    });
+
+    expect(draft.type).toBe("chat");
+    expect(draft.extractionNotes).toEqual(["type:detected:chat"]);
+  });
+
+  it("classifies a Claude skill repository path as skill", () => {
+    const draft = createCaptureDraft({
+      url: "https://github.com/anthropics/skills/tree/main/.claude/skills/pdf",
+      metadata: metadata({ ogType: "website" }),
+      captureId: crypto.randomUUID(),
+      capturedAt: 1,
+    });
+
+    expect(draft.type).toBe("skill");
+    expect(draft.extractionNotes).toEqual(["type:detected:skill"]);
+  });
+
+  it("classifies a GitLab project as repo", () => {
+    const draft = createCaptureDraft({
+      url: "https://gitlab.com/group/project",
+      metadata: metadata(),
+      captureId: crypto.randomUUID(),
+      capturedAt: 1,
+    });
+
+    expect(draft.type).toBe("repo");
+    expect(draft.extractionNotes).toEqual(["type:detected:repo"]);
+  });
+
   it("records the fallback when nothing matches", () => {
     const draft = createCaptureDraft({
       url: "https://example.com/",
