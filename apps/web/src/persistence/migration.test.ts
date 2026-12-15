@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, describe, expect, it } from "vitest";
 import { SCHEMA_VERSION } from "@fluid-deck/core";
-import { FluidDeckDatabase, SCHEMA_V1 } from "./db.ts";
+import { FluidDeckDatabase, SCHEMA_V1, SCHEMA_V3 } from "./db.ts";
 
 /**
  * DB-004 / DB-007 — migrations are additive and keep every row.
@@ -120,6 +120,29 @@ describe("DB-004 migrations", () => {
     second.canonicalUrl = "https://example.com/2";
     await next.resources.add(second);
     expect(await next.resources.count()).toBe(2);
+  });
+
+  it("drops the retired resourceArchives store from an existing v4 database", async () => {
+    const name = `fluid-deck-migration-${crypto.randomUUID()}`;
+
+    // A database already opened by the dev build that shipped the archive store.
+    const v4 = new Dexie(name);
+    v4.version(4).stores({ ...SCHEMA_V3, resourceArchives: "resourceId" });
+    await v4.open();
+    await v4.table("resources").add({ ...resource });
+    await v4.table("resourceArchives").add({
+      resourceId: resource.id,
+      htmlSnapshot: "<html></html>",
+      byteSize: 13,
+      createdAt: 1,
+    });
+    v4.close();
+
+    const upgraded = track(new FluidDeckDatabase(name));
+    await upgraded.open();
+    expect(upgraded.verno).toBe(SCHEMA_VERSION);
+    expect(upgraded.tables.map((table) => table.name)).not.toContain("resourceArchives");
+    expect(await upgraded.resources.count()).toBe(1);
   });
 
   it("keeps the stores untouched when no migration is required", async () => {
