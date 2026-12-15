@@ -31,12 +31,14 @@ import {
   createResourceWithMembers,
   emptyTrash,
   listDomains,
+  listResources,
   listTrashedResources,
   markResourceOpened,
   purgeDeletedResources,
   restoreResource,
   softDeleteResource,
 } from "../repositories/resources.ts";
+import { loadSampleLibrary } from "../services/sample-library.ts";
 import { addTagToResource } from "../repositories/relationships.ts";
 import { assignResources, type AssignmentMode } from "../services/assignments.ts";
 import { notifyLibraryRemoved } from "../bridge/inbox.ts";
@@ -359,6 +361,30 @@ export function useCreateResource() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
       void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
       void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+    },
+  });
+}
+
+/**
+ * Stage 0 onboarding: one-click sample library. The service is idempotent, so
+ * the mutation only has to refresh the caches the seeded rows touch and hand
+ * every new resource to the search index.
+ */
+export function useLoadSampleLibrary() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const result = await loadSampleLibrary(db);
+      const resources = await listResources(db);
+      for (const resource of resources) void syncResource(db, resource);
+      return result;
+    },
+    onSuccess: () => {
+      void invalidateResourceQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
+      void queryClient.invalidateQueries({ queryKey: ["resource-count"] });
     },
   });
 }
