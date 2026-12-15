@@ -190,6 +190,8 @@ export interface RepairOutcome {
   removedJoins: number;
   /** Reader article rows deleted because their resource is gone. */
   removedArticles: number;
+  /** Offline HTML archive rows deleted because their resource is gone. */
+  removedArchives: number;
   /** Tag rows whose counter was rewritten to the join-table truth. */
   fixedUsageCounts: number;
   report: LibraryHealthReport;
@@ -203,6 +205,7 @@ export interface RepairOutcome {
 export async function repairLibraryOrphans(database: FluidDeckDatabase): Promise<RepairOutcome> {
   let removedJoins = 0;
   let removedArticles = 0;
+  let removedArchives = 0;
   let fixedUsageCounts = 0;
 
   await database.transaction(
@@ -214,6 +217,7 @@ export async function repairLibraryOrphans(database: FluidDeckDatabase): Promise
       database.resourceCollections,
       database.resourceTags,
       database.resourceArticles,
+      database.resourceArchives,
     ],
     async () => {
       const resourceIds = new Set((await database.resources.toArray()).map((row) => row.id));
@@ -252,12 +256,20 @@ export async function repairLibraryOrphans(database: FluidDeckDatabase): Promise
           removedArticles += 1;
         }
       }
+
+      for (const archive of await database.resourceArchives.toArray()) {
+        if (!resourceIds.has(archive.resourceId)) {
+          await database.resourceArchives.delete(archive.resourceId);
+          removedArchives += 1;
+        }
+      }
     },
   );
 
   return {
     removedJoins,
     removedArticles,
+    removedArchives,
     fixedUsageCounts,
     report: await runLibraryIntegrityCheck(database),
   };
