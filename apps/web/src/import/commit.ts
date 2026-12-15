@@ -32,6 +32,7 @@ import {
   tagSchema,
   type Collection,
   type Resource,
+  type ResourceArticle,
   type ResourceCollection,
   type ResourceInput,
   type ResourcePatch,
@@ -717,6 +718,7 @@ async function commitBatch(
       database.resourceCollections,
       database.tags,
       database.resourceTags,
+      database.resourceArticles,
     ],
     async () => {
       const prepared = batch.map(({ input, meta }) => {
@@ -809,6 +811,7 @@ async function commitBatch(
       const newResources: Resource[] = [];
       const newResourceCollections: ResourceCollection[] = [];
       const newResourceTags: ResourceTag[] = [];
+      const pendingArticles = new Map<string, ResourceArticle>();
       const tagUsageIncrements = new Map<string, number>();
       const createdInBatchByCanonical = new Map<string, Resource>();
 
@@ -839,6 +842,13 @@ async function commitBatch(
           touched.push(resource.id);
           newResources.push(resource);
           createdInBatchByCanonical.set(canonicalUrl, resource);
+          if (meta.article !== undefined) {
+            pendingArticles.set(resource.id, {
+              ...meta.article,
+              resourceId: resource.id,
+              updatedAt,
+            });
+          }
 
           for (const collectionId of validMemberships) {
             newResourceCollections.push(
@@ -878,6 +888,14 @@ async function commitBatch(
             const updatedRow = await updateResource(database, existing.id, patch);
             existingByCanonical.set(canonicalUrl, updatedRow);
             updated += 1;
+            touched.push(existing.id);
+          }
+          if (meta.article !== undefined) {
+            pendingArticles.set(existing.id, {
+              ...meta.article,
+              resourceId: existing.id,
+              updatedAt: Date.now(),
+            });
             touched.push(existing.id);
           }
           continue;
@@ -921,6 +939,9 @@ async function commitBatch(
       }
       if (newResourceTags.length > 0) {
         await database.resourceTags.bulkAdd(newResourceTags);
+      }
+      if (pendingArticles.size > 0) {
+        await database.resourceArticles.bulkPut([...pendingArticles.values()]);
       }
       if (tagUsageIncrements.size > 0) {
         const updatedTags: Tag[] = [];
