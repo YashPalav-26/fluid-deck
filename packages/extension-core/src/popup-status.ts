@@ -32,6 +32,9 @@ export const FAILED_CAPTURES_STORAGE_KEY = "fluid-deck:failed-captures";
  */
 export const COLLECTIONS_STORAGE_KEY = "fluid-deck:collections";
 
+/** The mirrored web preference for opt-in offline HTML snapshots. */
+export const ARCHIVE_SNAPSHOTS_STORAGE_KEY = "fluid-deck:archive-snapshots-enabled";
+
 /**
  * Internal popup → background runtime message (same family as
  * `READ_METADATA_MESSAGE`: extension-internal, never part of the R-2 web
