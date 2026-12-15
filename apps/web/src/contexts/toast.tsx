@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import {
   ToastViewport,
   TOAST_DURATION_MS,
+  type ToastAction,
   type ToastItem,
 } from "../components/ui/animate/toast.tsx";
 
@@ -24,7 +25,7 @@ export type Toast = ToastItem;
 
 interface ToastContextValue {
   toasts: Toast[];
-  pushToast: (message: string) => void;
+  pushToast: (message: string, options?: { action?: ToastAction }) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -42,10 +43,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
-  const pushToast = useCallback((message: string) => {
+  const pushToast = useCallback((message: string, options?: { action?: ToastAction }) => {
     counter.current += 1;
     const id = `toast-${counter.current}`;
-    setToasts((current) => [...current, { id, message }].slice(-MAX_VISIBLE));
+    setToasts((current) =>
+      [...current, { id, message, ...(options?.action ? { action: options.action } : {}) }].slice(
+        -MAX_VISIBLE,
+      ),
+    );
   }, []);
 
   // One timer per visible toast, cleared and restarted whenever the stack or
