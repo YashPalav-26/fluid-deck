@@ -6,13 +6,7 @@
  * `filter` mirrors the browse chain in `services/library.ts` without its 500-card
  * grid cap: "Current Filter" must export every match, not the first screen.
  */
-import type {
-  Collection,
-  Resource,
-  ResourceArchive,
-  ResourceArticle,
-  ViewState,
-} from "@fluid-deck/core";
+import type { Collection, Resource, ResourceArticle, ViewState } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
 import { listResources } from "../repositories/resources.ts";
@@ -73,8 +67,6 @@ export interface ExportSource {
   tags: ExportTag[];
   /** Reader article rows keyed by resource id; absent when no article exists. */
   articles: Map<string, ResourceArticle>;
-  /** Offline archive rows keyed by resource id; loaded only when opted in. */
-  archives: Map<string, ResourceArchive>;
   meta: ExportFileMeta;
 }
 
@@ -277,7 +269,7 @@ export async function countExportScope(
 export async function loadExportSource(
   database: FluidDeckDatabase,
   scope: ExportScope,
-  options: { now?: number; version: number; includeArchives?: boolean },
+  options: { now?: number; version: number },
 ): Promise<ExportSource> {
   // The keyword query talks to the worker, so it runs before the transaction opens:
   // a native promise inside a Dexie transaction would let it commit early.
@@ -301,7 +293,6 @@ export async function loadExportSource(
       database.resourceTags,
       database.tags,
       database.resourceArticles,
-      database.resourceArchives,
     ],
     async () => {
       const resources = await selectResources(database, scope, searchIds);
@@ -310,12 +301,6 @@ export async function loadExportSource(
       const articles = new Map<string, ResourceArticle>();
       for (const article of await database.resourceArticles.toArray()) {
         if (exportedIds.has(article.resourceId)) articles.set(article.resourceId, article);
-      }
-      const archives = new Map<string, ResourceArchive>();
-      if (options.includeArchives === true) {
-        for (const archive of await database.resourceArchives.toArray()) {
-          if (exportedIds.has(archive.resourceId)) archives.set(archive.resourceId, archive);
-        }
       }
 
       const referenced = new Set<string>();
@@ -331,7 +316,6 @@ export async function loadExportSource(
         tagNames,
         tags,
         articles,
-        archives,
         meta: exportMeta(scope, resources.length, options.version, options.now ?? Date.now()),
       };
     },
