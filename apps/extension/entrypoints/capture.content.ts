@@ -10,6 +10,7 @@ import {
 } from "@fluid-deck/extension-core";
 import { COMPOSE_THUMBNAIL_MESSAGE } from "../src/capture-screenshot.ts";
 import { extractReadableArticle } from "../src/article-extraction.ts";
+import { createOfflineArchive } from "../src/html-archive.ts";
 
 /**
  * EXT-005 / EXT-008 — live page helper.
@@ -35,15 +36,20 @@ const MAX_STEPS = 16;
  * live document and degrades to null on pages that are not articles, so the
  * metadata response shape is unchanged for non-article pages.
  */
-async function readCaptureMetadata() {
+async function readCaptureMetadata(options: { archiveSnapshot?: boolean } = {}) {
   const metadata = await readMetadataWhenReady(document, location.href);
   const article = extractReadableArticle(document);
-  if (article === null) return metadata;
-  return {
-    ...metadata,
-    ...article,
-    siteName: metadata.siteName ?? article.siteName,
-  };
+  const base =
+    article === null
+      ? metadata
+      : {
+          ...metadata,
+          ...article,
+          siteName: metadata.siteName ?? article.siteName,
+        };
+  if (options.archiveSnapshot !== true) return base;
+  const archive = createOfflineArchive(document);
+  return { ...base, ...archive };
 }
 
 async function composeThumbnail(dataUrl: unknown): Promise<string | undefined> {
@@ -98,7 +104,9 @@ export default defineContentScript({
         if (type === READ_METADATA_MESSAGE) {
           // A brief hydration wait covers SPAs that set their title after load;
           // thumbnail composition stays a separate message and never gates this.
-          return readCaptureMetadata();
+          return readCaptureMetadata({
+            archiveSnapshot: (message as { archiveSnapshot?: unknown }).archiveSnapshot === true,
+          });
         }
         if (type === COMPOSE_THUMBNAIL_MESSAGE) {
           return composeThumbnail((message as { dataUrl?: unknown }).dataUrl);
