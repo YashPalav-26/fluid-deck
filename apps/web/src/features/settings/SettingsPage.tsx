@@ -52,6 +52,7 @@ import { ImportDialog } from "../import-export/ImportDialog.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
 import { useTrashCounts, useLoadSampleLibrary } from "../../hooks/queries.ts";
+import { useInstallPrompt } from "../../hooks/useInstallPrompt.ts";
 import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 
 /** Short label for the readout; the advice line carries the sentence. */
@@ -119,6 +120,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
   const loadSample = useLoadSampleLibrary();
+  const install = useInstallPrompt();
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: readPrefs });
   const [days, setDays] = useState(String(DEFAULT_PURGE_RETENTION_DAYS));
   const [importOpen, setImportOpen] = useState(false);
@@ -374,6 +376,44 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
 
         <Section
           index={4}
+          title="App & Offline"
+          description="Install Fluid Deck as an app and keep it working without a connection."
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {install.installed ? (
+              <span
+                data-testid="install-badge"
+                className="rounded-full border border-accent/40 bg-accent-soft px-2 py-0.5 text-xs text-ink"
+              >
+                Installed as app
+              </span>
+            ) : install.canInstall ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  void install.promptInstall().then((accepted) => {
+                    if (accepted) pushToast("Installing Fluid Deck");
+                  })
+                }
+              >
+                Install Fluid Deck
+              </Button>
+            ) : (
+              <p className="text-sm text-ink-2" data-testid="install-hint">
+                Use your browser's install option to add Fluid Deck to this device.
+              </p>
+            )}
+          </div>
+          <p className="mt-2 text-sm text-ink-2" data-testid="offline-status">
+            {install.online
+              ? "Online — your library is stored on this device and works without a connection."
+              : "Offline — your library is still available from this device."}
+          </p>
+        </Section>
+
+        <Section
+          index={5}
           title="Storage"
           description="How much room this browser gives your library, and what happens when it runs out."
         >
@@ -468,7 +508,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={5}
+          index={6}
           title="Backup"
           description="This library lives only in this browser. A backup file is the only copy that survives it."
         >
@@ -500,7 +540,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={6}
+          index={7}
           title="Data health"
           description="Quarantined records are kept, not deleted. They are hidden from the library while you decide what to do with them."
         >
@@ -586,7 +626,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={7}
+          index={8}
           title="Danger zone"
           description={
             totalTrashCount === 0
