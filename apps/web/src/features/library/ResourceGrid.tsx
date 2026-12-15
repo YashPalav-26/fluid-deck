@@ -78,6 +78,10 @@ interface ResourceGridProps {
   /** Empty-state actions: the two things a new library needs. */
   onAddResource?: () => void;
   onImport?: () => void;
+  /** Stage 0: seed a demo library so a first-time visitor sees what the app does. */
+  onLoadSample?: () => void;
+  /** True while the sample seed is running; the button disables itself. */
+  isSampleLoading?: boolean;
   /** Offered from an empty collection, where the inbox is the other source. */
   onGoInbox?: () => void;
   /**
@@ -105,6 +109,8 @@ export function ResourceGrid({
   onRetry,
   onAddResource,
   onImport,
+  onLoadSample,
+  isSampleLoading = false,
   onGoInbox,
   entrance = true,
 }: ResourceGridProps) {
@@ -192,7 +198,7 @@ export function ResourceGrid({
           }
           glow={!trashed}
           action={
-            onAddResource || onImport || onGoInbox || onClearFilters ? (
+            onAddResource || onImport || onLoadSample || onGoInbox || onClearFilters ? (
               <>
                 {onAddResource ? (
                   <Button variant="primary" size="sm" onClick={onAddResource}>
@@ -202,6 +208,16 @@ export function ResourceGrid({
                 {onImport ? (
                   <Button variant="secondary" size="sm" onClick={onImport}>
                     Import bookmarks
+                  </Button>
+                ) : null}
+                {onLoadSample ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={onLoadSample}
+                    disabled={isSampleLoading}
+                  >
+                    {isSampleLoading ? "Loading sample…" : "Load sample library"}
                   </Button>
                 ) : null}
                 {onGoInbox ? (
