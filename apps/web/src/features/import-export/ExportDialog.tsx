@@ -61,6 +61,7 @@ export function ExportDialog({
   const [format, setFormat] = useState<Format>("json");
   const [includeThumbnails, setIncludeThumbnails] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(true);
+  const [includeArchives, setIncludeArchives] = useState(false);
   const [flattenCollections, setFlattenCollections] = useState(false);
   const [collectionId, setCollectionId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +99,7 @@ export function ExportDialog({
       }
       let file: ExportFile;
       if (format === "json") {
-        file = await exportJson(database, scope);
+        file = await exportJson(database, scope, { includeArchives });
       } else {
         const { exportHtml, exportMarkdown, exportCsv } = await import("../../export/formats.ts");
         const options = { includeThumbnails, includeNotes, flattenCollections };
@@ -133,6 +134,7 @@ export function ExportDialog({
       setFormat("json");
       setIncludeThumbnails(false);
       setIncludeNotes(true);
+      setIncludeArchives(false);
       setFlattenCollections(false);
       setCollectionId("");
       setError(null);
@@ -285,6 +287,15 @@ export function ExportDialog({
               onChange={(event) => setIncludeNotes(event.target.checked)}
             />
             Include notes (Markdown only)
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={includeArchives}
+              disabled={format !== "json"}
+              onChange={(event) => setIncludeArchives(event.target.checked)}
+            />
+            Include offline HTML snapshots
           </label>
           <label className="flex items-center gap-2">
             <input
