@@ -13,6 +13,7 @@ import type {
   Collection,
   Preference,
   Resource,
+  ResourceArchive,
   ResourceArticle,
   ResourceCollection,
   ResourceTag,
@@ -41,8 +42,14 @@ export const SCHEMA_V3 = {
   resourceArticles: "resourceId",
 } as const;
 
-export type StoreName = keyof typeof SCHEMA_V3;
-export const STORE_NAMES = Object.keys(SCHEMA_V3) as StoreName[];
+/** v4 adds the opt-in 1:1 offline HTML snapshot store. */
+export const SCHEMA_V4 = {
+  ...SCHEMA_V3,
+  resourceArchives: "resourceId",
+} as const;
+
+export type StoreName = keyof typeof SCHEMA_V4;
+export const STORE_NAMES = Object.keys(SCHEMA_V4) as StoreName[];
 
 export class DatabaseInitializationError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -85,6 +92,7 @@ export class FluidDeckDatabase extends Dexie {
   savedSearches!: EntityTable<SavedSearch, "id">;
   preferences!: EntityTable<Preference, "key">;
   resourceArticles!: EntityTable<ResourceArticle, "resourceId">;
+  resourceArchives!: EntityTable<ResourceArchive, "resourceId">;
 
   constructor(name: string = DB_NAME) {
     super(name);
@@ -95,8 +103,12 @@ export class FluidDeckDatabase extends Dexie {
     // v2 adds only the optional `resources.thumbnail` property (no schema change).
     this.version(2).stores(SCHEMA_V1);
     // v3 adds `resourceArticles`; existing rows need no backfill.
-    this.version(SCHEMA_VERSION)
+    this.version(3)
       .stores(SCHEMA_V3)
+      .upgrade(() => undefined);
+    // v4 adds `resourceArchives`; existing rows need no backfill.
+    this.version(SCHEMA_VERSION)
+      .stores(SCHEMA_V4)
       .upgrade(() => undefined);
 
     this.on("ready", () => setLifecycle({ status: "open" }));
