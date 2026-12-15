@@ -15,6 +15,7 @@ export const SEARCH_FIELD_WEIGHTS = {
   title: 3,
   tagsText: 2,
   description: 1,
+  articleText: 0.7,
   urlText: 0.6,
   collectionsText: 0.5,
   typeText: 0.4,
