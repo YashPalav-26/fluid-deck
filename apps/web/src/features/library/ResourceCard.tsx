@@ -17,7 +17,7 @@
  */
 import { memo, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { Trash2, Undo2 } from "lucide-react";
+import { BookOpen, Trash2, Undo2 } from "lucide-react";
 import {
   useMotionTemplate,
   useMotionValue,
@@ -52,6 +52,9 @@ interface ResourceCardProps {
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
+  onRead?: (id: string) => void;
+  /** Body-match excerpt shown instead of the description while searching. */
+  snippet?: string;
 }
 
 function formatDay(createdAt: number): string {
@@ -73,6 +76,8 @@ export const ResourceCard = memo(function ResourceCard({
   onTrash,
   onRestore,
   onOpen,
+  onRead,
+  snippet,
 }: ResourceCardProps) {
   const faviconUrl = safeImageUrl(resource.faviconUrl);
 
@@ -117,6 +122,7 @@ export const ResourceCard = memo(function ResourceCard({
   return (
     <m.article
       data-testid="resource-card"
+      data-resource-id={resource.id}
       data-selected={selected ? "" : undefined}
       variants={cascadeItem}
       custom={index}
@@ -190,6 +196,11 @@ export const ResourceCard = memo(function ResourceCard({
             </IconButton>
           ) : null}
           {!trashed ? <CollectionPopover resourceId={resource.id} title={resource.title} /> : null}
+          {!trashed && onRead ? (
+            <IconButton aria-label={`Read ${resource.title}`} onClick={() => onRead(resource.id)}>
+              <BookOpen aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </IconButton>
+          ) : null}
           {!trashed && onTrash ? (
             <IconButton
               aria-label={`Move ${resource.title} to trash`}
@@ -237,9 +248,9 @@ export const ResourceCard = memo(function ResourceCard({
           </a>
         </h2>
 
-        {resource.description ? (
+        {snippet || resource.description ? (
           <p className="hidden text-xs leading-relaxed text-ink-2 lg:line-clamp-2">
-            {resource.description}
+            {snippet ?? resource.description}
           </p>
         ) : null}
 
