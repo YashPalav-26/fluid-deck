@@ -19,7 +19,6 @@
  *     still be saved.
  */
 import {
-  ARCHIVE_SNAPSHOTS_STORAGE_KEY,
   COLLECTIONS_STORAGE_KEY,
   FAILED_CAPTURES_STORAGE_KEY,
   OUTBOX_STORAGE_KEY,
@@ -73,8 +72,6 @@ interface PopupState {
   submitted: boolean;
   /** The user edited the title, so it replaces the extracted one. */
   titleDirty: boolean;
-  /** Per-capture archive toggle, seeded from the mirrored web preference. */
-  archiveSnapshot: boolean;
   tags: string[];
   /** One line about an accepted capture; cleared once the truth arrives. */
   notice: string | undefined;
@@ -95,7 +92,6 @@ const state: PopupState = {
   submitting: false,
   submitted: false,
   titleDirty: false,
-  archiveSnapshot: false,
   tags: [],
   notice: undefined,
   buttonOpensApp: false,
@@ -127,7 +123,6 @@ const els = {
   badge: byId("save-badge"),
   detectedType: byId("detected-type"),
   collection: byId<HTMLSelectElement>("collection-select"),
-  archiveSnapshot: byId<HTMLInputElement>("archive-snapshot"),
   tagPills: byId("tag-pills"),
   tagInput: byId<HTMLInputElement>("tag-input"),
   noteToggle: byId<HTMLButtonElement>("note-toggle"),
@@ -381,15 +376,12 @@ async function readStorage(): Promise<void> {
       SAVED_CAPTURES_STORAGE_KEY,
       FAILED_CAPTURES_STORAGE_KEY,
       COLLECTIONS_STORAGE_KEY,
-      ARCHIVE_SNAPSHOTS_STORAGE_KEY,
     ]);
     state.records = (stored[OUTBOX_STORAGE_KEY] as OutboxRecord[] | undefined) ?? [];
     state.saved = (stored[SAVED_CAPTURES_STORAGE_KEY] as SavedCaptureEntry[] | undefined) ?? [];
     state.failed = (stored[FAILED_CAPTURES_STORAGE_KEY] as FailedCaptureEntry[] | undefined) ?? [];
     const collections = stored[COLLECTIONS_STORAGE_KEY];
     state.collections = Array.isArray(collections) ? (collections as CollectionSummary[]) : [];
-    state.archiveSnapshot = stored[ARCHIVE_SNAPSHOTS_STORAGE_KEY] === true;
-    els.archiveSnapshot.checked = state.archiveSnapshot;
     state.storageFailed = false;
   } catch (error) {
     console.info("[Fluid Deck] popup storage read failed %o", error);
@@ -638,7 +630,6 @@ function collectOverrides(): CaptureOverrides {
   if (state.tags.length > 0) overrides.tagNames = [...state.tags];
   const note = els.note.value.trim();
   if (note !== "") overrides.notes = note;
-  overrides.archiveSnapshot = state.archiveSnapshot;
   return overrides;
 }
 
@@ -702,10 +693,6 @@ els.title.addEventListener("input", () => {
   syncTitleHeight();
 });
 
-els.archiveSnapshot.addEventListener("change", () => {
-  state.archiveSnapshot = els.archiveSnapshot.checked;
-});
-
 els.tagInput.addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   // Enter adds the tag here; it must not save the page.
@@ -748,7 +735,6 @@ browser.storage.onChanged.addListener((changes, areaName) => {
     SAVED_CAPTURES_STORAGE_KEY,
     FAILED_CAPTURES_STORAGE_KEY,
     COLLECTIONS_STORAGE_KEY,
-    ARCHIVE_SNAPSHOTS_STORAGE_KEY,
   ].some((key) => key in changes);
   if (!relevant) return;
   void readStorage().then(() => {
