@@ -45,6 +45,10 @@ export interface CaptureMetadata {
   archiveHtml?: string;
   /** Why the snapshot was skipped, e.g. `size_cap_exceeded`. */
   archiveTruncatedReason?: string;
+  /** `og:type`, when the page declared one. Feeds type detection (M3). */
+  ogType?: string;
+  /** `twitter:card`, when the page declared one. Feeds type detection (M3). */
+  twitterCard?: string;
 }
 
 export const EXTRACTION_TIMEOUT_MS = 5_000;
@@ -236,6 +240,8 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     resolveUrl(pick("og:image", "og:image:url"), pageUrl) ??
     resolveUrl(pick("twitter:image", "twitter:image:src"), pageUrl);
   const siteName = pick("og:site_name") ?? hostOf(pageUrl);
+  const ogType = pick("og:type");
+  const twitterCard = pick("twitter:card");
 
   const rawCanonical = resolveUrl(pick("og:url"), pageUrl) ?? resolveUrl(links.canonical, pageUrl);
   // A page without a declared canonical is its own identity (canonicalized at enqueue).
@@ -262,6 +268,8 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     canonicalUrl,
     faviconUrl,
     imageUrl,
+    ...(ogType === undefined ? {} : { ogType }),
+    ...(twitterCard === undefined ? {} : { twitterCard }),
     status: !titleFromUrl && description && imageUrl ? "complete" : "partial",
     notes: notes.slice(0, MAX_EXTRACTION_NOTES),
   };
