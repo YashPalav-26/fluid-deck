@@ -3,7 +3,12 @@
  * `httpUrlSchema` the repository applies, so the dialog can explain a bad URL
  * before opening a transaction instead of surfacing a Zod message from Dexie.
  */
-import { httpUrlSchema, type ResourceInput, type ResourceType } from "@fluid-deck/core";
+import {
+  detectResourceType,
+  httpUrlSchema,
+  type ResourceInput,
+  type ResourceType,
+} from "@fluid-deck/core";
 
 /** Sentinel `<select>` value that reveals the new-collection field. */
 export const NEW_COLLECTION = "__new_collection__";
@@ -42,6 +47,20 @@ export function parseTagNames(raw: string): string[] {
 
 export type ResourceDraft = { input: ResourceInput; tagNames: string[] } | { error: string };
 
+/**
+ * The type the form should show for a URL: the detected type when the user has
+ * not chosen one, otherwise their choice. Used by the dialog's live pre-select.
+ */
+export function previewTypeForUrl(
+  url: string,
+  userOverrodeType: boolean,
+  current: ResourceType,
+): { type: ResourceType; detected: boolean } {
+  if (userOverrodeType) return { type: current, detected: false };
+  const detection = detectResourceType({ url });
+  return { type: detection.type, detected: detection.reason !== "fallback:other" };
+}
+
 export function buildResourceDraft(values: ResourceFormValues): ResourceDraft {
   const url = values.url.trim();
   if (url === "") return { error: "A URL is required." };
@@ -52,6 +71,15 @@ export function buildResourceDraft(values: ResourceFormValues): ResourceDraft {
   }
 
   const title = values.title.trim();
+  // The form's Type select is pre-filled from detection, so `values.type` is
+  // already the answer; the reason is recorded for auditability.
+  const detection = detectResourceType({ url: parsed.data });
+  const typeNote =
+    values.type === detection.type && detection.reason !== "fallback:other"
+      ? `type:detected:${detection.type}`
+      : detection.reason === "fallback:other" && values.type === "other"
+        ? "type:fallback:other"
+        : `type:override:${values.type}`;
   return {
     input: {
       url: parsed.data,
@@ -60,6 +88,7 @@ export function buildResourceDraft(values: ResourceFormValues): ResourceDraft {
       type: values.type,
       notes: values.notes.trim(),
       source: "other",
+      extractionNotes: [typeNote],
     },
     tagNames: parseTagNames(values.tags),
   };
