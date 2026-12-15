@@ -9,6 +9,7 @@ import {
   sanitizeThumbnail,
 } from "@fluid-deck/extension-core";
 import { COMPOSE_THUMBNAIL_MESSAGE } from "../src/capture-screenshot.ts";
+import { extractReadableArticle } from "../src/article-extraction.ts";
 
 /**
  * EXT-005 / EXT-008 — live page helper.
@@ -28,6 +29,22 @@ import { COMPOSE_THUMBNAIL_MESSAGE } from "../src/capture-screenshot.ts";
  * background degrades instead of failing.
  */
 const MAX_STEPS = 16;
+
+/**
+ * Metadata plus optional reader extraction. Readability runs on a clone of the
+ * live document and degrades to null on pages that are not articles, so the
+ * metadata response shape is unchanged for non-article pages.
+ */
+async function readCaptureMetadata() {
+  const metadata = await readMetadataWhenReady(document, location.href);
+  const article = extractReadableArticle(document);
+  if (article === null) return metadata;
+  return {
+    ...metadata,
+    ...article,
+    siteName: metadata.siteName ?? article.siteName,
+  };
+}
 
 async function composeThumbnail(dataUrl: unknown): Promise<string | undefined> {
   if (typeof dataUrl !== "string" || dataUrl === "") return undefined;
@@ -81,7 +98,7 @@ export default defineContentScript({
         if (type === READ_METADATA_MESSAGE) {
           // A brief hydration wait covers SPAs that set their title after load;
           // thumbnail composition stays a separate message and never gates this.
-          return readMetadataWhenReady(document, location.href);
+          return readCaptureMetadata();
         }
         if (type === COMPOSE_THUMBNAIL_MESSAGE) {
           return composeThumbnail((message as { dataUrl?: unknown }).dataUrl);
