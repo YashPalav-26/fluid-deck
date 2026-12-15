@@ -125,6 +125,7 @@ const els = {
   previewMonogram: byId("preview-monogram"),
   favicon: byId<HTMLImageElement>("preview-favicon"),
   badge: byId("save-badge"),
+  detectedType: byId("detected-type"),
   collection: byId<HTMLSelectElement>("collection-select"),
   archiveSnapshot: byId<HTMLInputElement>("archive-snapshot"),
   tagPills: byId("tag-pills"),
@@ -441,7 +442,13 @@ async function loadPreview(tab: TabLike | undefined): Promise<void> {
     const result = (await browser.runtime.sendMessage({
       type: POPUP_PREVIEW_MESSAGE,
       tabId,
-    })) as { thumbnail?: string } | undefined;
+    })) as { thumbnail?: string; detectedType?: string } | undefined;
+    // M3 — the read-only type chip. It is independent of the screenshot: a
+    // preview failure still leaves the classification visible.
+    if (token === previewToken && typeof result?.detectedType === "string") {
+      els.detectedType.textContent = `Detected: ${result.detectedType}`;
+      els.detectedType.hidden = false;
+    }
     const thumbnail = result?.thumbnail;
     if (thumbnail === undefined || thumbnail === "") return;
     const image = new Image();
