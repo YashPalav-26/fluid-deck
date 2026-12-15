@@ -12,13 +12,34 @@
         <span class="popup__mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
             <rect class="mark-back" x="3" y="8" width="13" height="13" rx="3" />
-            <path class="mark-front" d="M11 3H18A3 3 0 0 1 21 6V13A3 3 0 0 1 18 16H14.5C12 16 8 13.5 8 10.5V6A3 3 0 0 1 11 3Z" />
+            <path
+              class="mark-front"
+              d="M11 3H18A3 3 0 0 1 21 6V13A3 3 0 0 1 18 16H14.5C12 16 8 13.5 8 10.5V6A3 3 0 0 1 11 3Z"
+            />
           </svg>
         </span>
         <h1 class="popup__brand">Fluid Deck</h1>
-        <span class="popup__bridge" id="bridge-dot" data-state="offline" role="img" aria-label="App bridge offline"></span>
-        <button class="popup__open" id="open-app" type="button" aria-label="Open Fluid Deck" title="Open Fluid Deck">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <span
+          class="popup__bridge"
+          id="bridge-dot"
+          data-state="offline"
+          role="img"
+          aria-label="App bridge offline"
+        ></span>
+        <button
+          class="popup__open"
+          id="open-app"
+          type="button"
+          aria-label="Open Fluid Deck"
+          title="Open Fluid Deck"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
             <path d="M6 3h7v7M13 3 4.5 11.5" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </button>
@@ -80,7 +101,32 @@
         </div>
       </div>
 
-      <button class="popup__note-toggle" id="note-toggle" type="button" aria-expanded="false" aria-controls="note-field">
+      <!-- Optional deployed PWA origin. Empty means the two local dev origins only. -->
+      <details class="popup__origin" id="origin-details">
+        <summary class="popup__origin-summary">App URL</summary>
+        <div class="popup__field">
+          <label class="popup__label" for="app-origin">PWA origin</label>
+          <input
+            class="popup__tag-input"
+            id="app-origin"
+            type="url"
+            placeholder="https://deck.example.com"
+            aria-label="Custom Fluid Deck URL"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+        <button class="popup__origin-save" id="app-origin-save" type="button">Save app URL</button>
+        <p class="popup__origin-hint" id="app-origin-hint" role="status"></p>
+      </details>
+
+      <button
+        class="popup__note-toggle"
+        id="note-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="note-field"
+      >
         + Add note
       </button>
       <textarea
