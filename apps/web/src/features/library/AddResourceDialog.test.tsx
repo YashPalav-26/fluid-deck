@@ -97,4 +97,36 @@ describe("AddResourceDialog", () => {
     fireEvent.change(select, { target: { value: collection.id } });
     expect(screen.getByRole("button", { name: /^Collection:/ })).toHaveTextContent("Parity Tools");
   });
+
+  it("pre-selects the detected type as the URL is typed and shows the Detected hint", async () => {
+    await openDatabase();
+    renderDialog();
+
+    await screen.findByRole("dialog", { name: "Add resource" });
+    expect(screen.queryByTestId("type-detected-hint")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("URL"), {
+      target: { value: "https://github.com/lxgw/LxgwWenKai" },
+    });
+
+    expect(screen.getByLabelText("Type")).toHaveValue("github");
+    expect(screen.getByTestId("type-detected-hint")).toBeInTheDocument();
+  });
+
+  it("keeps a manual Type pick when the URL changes afterwards", async () => {
+    await openDatabase();
+    renderDialog();
+
+    await screen.findByRole("dialog", { name: "Add resource" });
+    const field = screen.getByRole("button", { name: /^Type:/ });
+    fireEvent.click(field);
+    fireEvent.click(await screen.findByRole("option", { name: "tool" }));
+
+    fireEvent.change(screen.getByLabelText("URL"), {
+      target: { value: "https://github.com/lxgw/LxgwWenKai" },
+    });
+
+    expect(screen.getByLabelText("Type")).toHaveValue("tool");
+    expect(screen.queryByTestId("type-detected-hint")).not.toBeInTheDocument();
+  });
 });
