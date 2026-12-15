@@ -72,6 +72,16 @@ describe("previewTypeForUrl", () => {
     });
   });
 
+  it("detects chat surfaces and skill repositories from their URL", () => {
+    expect(previewTypeForUrl("https://chatgpt.com/c/abc", false, "other")).toEqual({
+      type: "chat",
+      detected: true,
+    });
+    expect(
+      previewTypeForUrl("https://github.com/org/repo/tree/main/.claude/skills/foo", false, "other"),
+    ).toEqual({ type: "skill", detected: true });
+  });
+
   it("reports no detection for an unremarkable URL", () => {
     expect(previewTypeForUrl("https://example.com/", false, "other")).toEqual({
       type: "other",
