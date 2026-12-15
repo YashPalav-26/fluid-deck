@@ -27,6 +27,8 @@ import {
 } from "../repositories/resources.ts";
 import { syncResource } from "../services/search.ts";
 import { saveResourceArticle } from "../repositories/articles.ts";
+import { saveResourceArchive } from "../repositories/archives.ts";
+import { getPreference } from "../repositories/preferences.ts";
 import { RepositoryError } from "../repositories/errors.ts";
 import {
   MAX_ENVELOPE_BYTES,
@@ -34,6 +36,7 @@ import {
   PROTOCOL,
   PROTOCOL_VERSION,
   isSupportedVersion,
+  librarySettingsPayloadSchema,
   libraryVerifyPayloadSchema,
   parseCaptureDraft,
   parseEnvelope,
@@ -128,6 +131,31 @@ export interface NotifyLibraryRemovedOptions {
   windowRef?: InboxWindow;
   sessionStorageRef?: NonceStorage | null;
   now?: () => number;
+}
+
+/** Mirrors a preference to the extension only when this tab load has a nonce. */
+export function notifyArchiveSnapshotsPreference(
+  enabled: boolean,
+  options: NotifyLibraryRemovedOptions = {},
+): boolean {
+  const payload = librarySettingsPayloadSchema.safeParse({ archiveSnapshotsEnabled: enabled });
+  if (!payload.success) return false;
+  const windowRef = options.windowRef ?? defaultWindow();
+  const storage =
+    options.sessionStorageRef === undefined ? defaultSessionStorage() : options.sessionStorageRef;
+  let nonce = "";
+  try {
+    nonce = storage?.getItem(NONCE_STORAGE_KEY) ?? "";
+  } catch {
+    nonce = "";
+  }
+  if (nonce === "") return false;
+  const now = options.now ?? (() => Date.now());
+  windowRef.postMessage(
+    buildEnvelope("library.settings", crypto.randomUUID(), payload.data, nonce, now()),
+    windowRef.location.origin,
+  );
+  return true;
 }
 
 /**
@@ -356,6 +384,14 @@ export function startInbox(options: InboxOptions): InboxHandle {
           ...(draft.wordCount === undefined ? {} : { wordCount: draft.wordCount }),
         }).catch(() => undefined);
       }
+      // Offline snapshot lives in its own 1:1 store. A storage failure never
+      // turns a committed bookmark into a NACK.
+      if (typeof draft.archiveHtml === "string" && draft.archiveHtml !== "") {
+        await saveResourceArchive(options.database, resource.id, {
+          htmlSnapshot: draft.archiveHtml,
+          sourceUrl: resource.url,
+        }).catch(() => undefined);
+      }
       post("capture.ack", captureId, {
         captureId,
         outcome: result.duplicate ? "duplicate" : "created",
@@ -433,6 +469,16 @@ export function startInbox(options: InboxOptions): InboxHandle {
     nonce,
     protocolVersion: PROTOCOL_VERSION,
   });
+
+  // Mirror the archive preference before any capture is triggered; default
+  // false either way, so a failed read leaves the extension off.
+  void getPreference(options.database, "archiveSnapshotsEnabled")
+    .then((value) => {
+      post("library.settings", crypto.randomUUID(), {
+        archiveSnapshotsEnabled: value === "true",
+      });
+    })
+    .catch(() => undefined);
 
   // The extension's popup files captures into collections, so it needs to
   // know which ones exist. Best effort: when this never arrives the popup
