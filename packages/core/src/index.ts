@@ -10,3 +10,4 @@ export * from "./ordering.ts";
 export * from "./view-state.ts";
 export * from "./preferences.ts";
 export * from "./tokenizer.ts";
+export * from "./type-detection.ts";
