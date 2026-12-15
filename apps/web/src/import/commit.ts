@@ -32,7 +32,6 @@ import {
   tagSchema,
   type Collection,
   type Resource,
-  type ResourceArchive,
   type ResourceArticle,
   type ResourceCollection,
   type ResourceInput,
@@ -720,7 +719,6 @@ async function commitBatch(
       database.tags,
       database.resourceTags,
       database.resourceArticles,
-      database.resourceArchives,
     ],
     async () => {
       const prepared = batch.map(({ input, meta }) => {
@@ -814,7 +812,6 @@ async function commitBatch(
       const newResourceCollections: ResourceCollection[] = [];
       const newResourceTags: ResourceTag[] = [];
       const pendingArticles = new Map<string, ResourceArticle>();
-      const pendingArchives = new Map<string, ResourceArchive>();
       const tagUsageIncrements = new Map<string, number>();
       const createdInBatchByCanonical = new Map<string, Resource>();
 
@@ -850,12 +847,6 @@ async function commitBatch(
               ...meta.article,
               resourceId: resource.id,
               updatedAt,
-            });
-          }
-          if (meta.archive !== undefined) {
-            pendingArchives.set(resource.id, {
-              ...meta.archive,
-              resourceId: resource.id,
             });
           }
 
@@ -907,12 +898,6 @@ async function commitBatch(
             });
             touched.push(existing.id);
           }
-          if (meta.archive !== undefined) {
-            pendingArchives.set(existing.id, {
-              ...meta.archive,
-              resourceId: existing.id,
-            });
-          }
           continue;
         }
 
@@ -957,9 +942,6 @@ async function commitBatch(
       }
       if (pendingArticles.size > 0) {
         await database.resourceArticles.bulkPut([...pendingArticles.values()]);
-      }
-      if (pendingArchives.size > 0) {
-        await database.resourceArchives.bulkPut([...pendingArchives.values()]);
       }
       if (tagUsageIncrements.size > 0) {
         const updatedTags: Tag[] = [];
