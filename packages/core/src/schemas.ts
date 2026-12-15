@@ -9,6 +9,7 @@
 import { z } from "zod";
 import {
   EXTRACTION_STATUSES,
+  MAX_ARTICLE_LENGTH,
   MAX_DOMAIN_LENGTH,
   MAX_EXTRACTION_NOTES,
   MAX_NAME_LENGTH,
@@ -198,6 +199,32 @@ export const resourceTagSchema = z.object({
 });
 
 export type ResourceTag = z.infer<typeof resourceTagSchema>;
+
+// ---------------------------------------------------------------------------
+// reader articles + highlights (1:1 with resources)
+// ---------------------------------------------------------------------------
+
+export const articleHighlightSchema = z.object({
+  id: uuidSchema,
+  text: z.string().min(1).max(MAX_ARTICLE_LENGTH),
+  note: z.string().max(MAX_NAME_LENGTH).optional(),
+  createdAt: timestampSchema,
+});
+
+export type ArticleHighlight = z.infer<typeof articleHighlightSchema>;
+
+export const resourceArticleSchema = z.object({
+  resourceId: uuidSchema,
+  articleText: z.string().max(MAX_ARTICLE_LENGTH),
+  articleHtml: z.string().max(MAX_ARTICLE_LENGTH),
+  byline: z.string().max(MAX_NAME_LENGTH),
+  siteName: z.string().max(MAX_NAME_LENGTH),
+  wordCount: z.number().int().nonnegative(),
+  highlights: z.array(articleHighlightSchema).max(500),
+  updatedAt: timestampSchema,
+});
+
+export type ResourceArticle = z.infer<typeof resourceArticleSchema>;
 
 // ---------------------------------------------------------------------------
 // saved searches
