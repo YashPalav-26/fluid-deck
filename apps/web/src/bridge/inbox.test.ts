@@ -10,7 +10,13 @@ import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createCollection } from "../repositories/collections.ts";
 import { listCollectionMembers, listResourceTags } from "../repositories/relationships.ts";
 import { getResource, softDeleteResource } from "../repositories/resources.ts";
-import { PROTOCOL, PROTOCOL_VERSION, type CaptureDraft, type Envelope } from "./contract.ts";
+import {
+  MAX_ENVELOPE_BYTES,
+  PROTOCOL,
+  PROTOCOL_VERSION,
+  type CaptureDraft,
+  type Envelope,
+} from "./contract.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
 import { NONCE_STORAGE_KEY, notifyLibraryRemoved, startInbox, type InboxWindow } from "./inbox.ts";
 
@@ -254,7 +260,13 @@ describe("capture inbox", () => {
     const { win, posted, emit } = createWindow();
     const handle = start(win, { createNonce: () => "n" });
     const id = crypto.randomUUID();
-    emit(deliverEnvelope(id, handle.nonce, draftInput(id, { title: "x".repeat(70_000) })));
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, { title: "x".repeat(MAX_ENVELOPE_BYTES + 1) }),
+      ),
+    );
     await vi.waitFor(() => expect(nacked(posted)).toHaveLength(1));
     expect(nacked(posted)[0]!.message.payload).toMatchObject({
       code: "payload_too_large",
