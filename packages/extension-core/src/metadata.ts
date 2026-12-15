@@ -41,6 +41,10 @@ export interface CaptureMetadata {
   articleHtml?: string;
   byline?: string;
   wordCount?: number;
+  /** Opt-in single-file HTML snapshot (capped by the shared archive budget). */
+  archiveHtml?: string;
+  /** Why the snapshot was skipped, e.g. `size_cap_exceeded`. */
+  archiveTruncatedReason?: string;
 }
 
 export const EXTRACTION_TIMEOUT_MS = 5_000;
