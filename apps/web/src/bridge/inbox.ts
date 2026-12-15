@@ -253,6 +253,7 @@ function toResourceInput(draft: CaptureDraft) {
     type: draft.type ?? "other",
     source: "extension" as const,
     notes: draft.notes ?? "",
+    extractionNotes: draft.extractionNotes ?? [],
   };
 }
 
