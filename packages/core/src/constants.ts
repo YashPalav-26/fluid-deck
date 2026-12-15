@@ -8,9 +8,10 @@ export const DB_NAME = "fluid-deck";
 /**
  * Dexie schema version. Bump only with a migration in `apps/web/src/persistence/db.ts`.
  * v2 adds no store and no index — captured thumbnails are an optional string
- * property on `resources` — so the upgrade backfills nothing.
+ * property on `resources` — so the upgrade backfills nothing. v3 adds the
+ * `resourceArticles` store (1:1 keyed by `resourceId`).
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** FR-CAP-004 approved 8-value enum (PRD + Phase 2.2 §2.1). */
 export const RESOURCE_TYPES = [
@@ -34,6 +35,8 @@ export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
 
 /** Longest free-text field accepted from extraction or edits. */
 export const MAX_TEXT_LENGTH = 8192;
+/** Reader View article text and sanitized HTML are each capped at 250 KB. */
+export const MAX_ARTICLE_LENGTH = 250 * 1024;
 export const MAX_NAME_LENGTH = 200;
 export const MAX_URL_LENGTH = 8192;
 export const MAX_DOMAIN_LENGTH = 253;
