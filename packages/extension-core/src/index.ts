@@ -7,10 +7,12 @@ import {
   MAX_ARCHIVE_BYTES,
   MAX_ARTICLE_LENGTH,
   RESOURCE_TYPES,
+  detectResourceType,
   httpUrlSchema,
   sanitizeThumbnail,
   thumbnailSchema,
 } from "@fluid-deck/core";
+import type { ResourceType } from "@fluid-deck/core";
 import type { CaptureMetadata } from "./metadata.ts";
 
 export const PROTOCOL = "fluiddeck.capture";
@@ -121,6 +123,8 @@ export const captureDraftSchema = z.object({
     })
     .optional(),
   archiveTruncatedReason: shortString.optional(),
+  /** Machine-readable notes about how this capture was classified. */
+  extractionNotes: z.array(z.string().max(200)).max(50).optional(),
 });
 export type CaptureDraft = z.infer<typeof captureDraftSchema>;
 
@@ -194,6 +198,8 @@ export interface CaptureOverrides {
   notes?: string;
   /** Per-capture override of the mirrored offline archive preference. */
   archiveSnapshot?: boolean;
+  /** Explicit type chosen by the user; skips automatic detection when set. */
+  type?: ResourceType;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -203,7 +209,8 @@ const MAX_COLLECTIONS = 20;
 /** Trims, drops empties and bounds every override. Never throws. */
 export function normalizeOverrides(
   overrides: CaptureOverrides | undefined,
-): Required<Omit<CaptureOverrides, "archiveSnapshot">> & Pick<CaptureOverrides, "archiveSnapshot"> {
+): Required<Omit<CaptureOverrides, "archiveSnapshot" | "type">> &
+  Pick<CaptureOverrides, "archiveSnapshot" | "type"> {
   const title = typeof overrides?.title === "string" ? overrides.title.trim() : "";
   const notes = typeof overrides?.notes === "string" ? overrides.notes.trim() : "";
   const tagNames: string[] = [];
@@ -224,6 +231,10 @@ export function normalizeOverrides(
     notes: notes.slice(0, MAX_STRING_LENGTH),
     ...(typeof overrides?.archiveSnapshot === "boolean"
       ? { archiveSnapshot: overrides.archiveSnapshot }
+      : {}),
+    ...(typeof overrides?.type === "string" &&
+    (RESOURCE_TYPES as readonly string[]).includes(overrides.type)
+      ? { type: overrides.type }
       : {}),
   };
 }
@@ -289,6 +300,23 @@ export function createCaptureDraft(input: {
       archiveTruncatedReason = "size_cap_exceeded";
     }
   }
+  // M3 — automatic type detection. An explicit override wins; otherwise the
+  // pure classifier decides from the URL and the metadata already extracted.
+  const detection = overrides.type
+    ? { type: overrides.type, reason: "override:user" }
+    : detectResourceType({
+        url: input.url,
+        ogType: input.metadata.ogType,
+        twitterCard: input.metadata.twitterCard,
+        siteName: input.metadata.siteName,
+        hasArticleText: Boolean(input.metadata.articleText),
+      });
+  const typeNote =
+    detection.reason === "fallback:other"
+      ? "type:fallback:other"
+      : detection.reason === "override:user"
+        ? `type:override:${detection.type}`
+        : `type:detected:${detection.type}`;
   return captureDraftSchema.parse({
     captureId: input.captureId,
     url: input.url,
@@ -312,5 +340,7 @@ export function createCaptureDraft(input: {
     ...(wordCount === undefined ? {} : { wordCount }),
     ...(archiveHtml === undefined ? {} : { archiveHtml }),
     ...(archiveTruncatedReason === undefined ? {} : { archiveTruncatedReason }),
+    type: detection.type,
+    extractionNotes: [typeNote],
   });
 }
