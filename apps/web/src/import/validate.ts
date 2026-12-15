@@ -22,11 +22,9 @@ import {
   collectionInputSchema,
   MAX_NAME_LENGTH,
   RESOURCE_TYPES,
-  resourceArchiveSchema,
   resourceArticleSchema,
   resourceInputSchema,
   tagSchema,
-  type ResourceArchive,
   type ResourceArticle,
   type ResourceType,
 } from "@fluid-deck/core";
@@ -69,7 +67,6 @@ export interface ImportWarning {
 
 /** Import-only data kept beside the resource, never inside it. */
 export type ImportedArticle = Omit<ResourceArticle, "resourceId" | "updatedAt">;
-export type ImportedArchive = Omit<ResourceArchive, "resourceId">;
 
 export interface ImportResourceMeta {
   createdAt?: number;
@@ -77,8 +74,6 @@ export interface ImportResourceMeta {
   tags: string[];
   /** Reader article + highlights restored from a Fluid Deck JSON export. */
   article?: ImportedArticle;
-  /** Opt-in offline HTML snapshot restored from a Fluid Deck JSON export. */
-  archive?: ImportedArchive;
 }
 
 export interface ValidatedImportResource {
@@ -355,7 +350,6 @@ function addResource(
       collectionSourceIds: meta.collectionSourceIds,
       tags: metaTags(meta.tags, warnings),
       ...(meta.article === undefined ? {} : { article: meta.article }),
-      ...(meta.archive === undefined ? {} : { archive: meta.archive }),
     },
   });
 }
@@ -451,7 +445,6 @@ interface PayloadExtras {
   collectionIds: string[];
   faviconUrl?: string;
   article?: ImportedArticle;
-  archive?: ImportedArchive;
 }
 
 const ARTICLE_PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
@@ -480,33 +473,6 @@ function parseImportedArticle(value: unknown): ImportedArticle | undefined {
     siteName: parsed.data.siteName,
     wordCount: parsed.data.wordCount,
     highlights: parsed.data.highlights,
-  };
-}
-
-function parseImportedArchive(value: unknown): ImportedArchive | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const record = value as Record<string, unknown>;
-  const byteSize =
-    typeof record["byteSize"] === "number" && Number.isFinite(record["byteSize"])
-      ? Math.max(0, Math.floor(record["byteSize"]))
-      : 0;
-  const capturedAt =
-    typeof record["capturedAt"] === "number" && Number.isFinite(record["capturedAt"])
-      ? Math.max(0, Math.floor(record["capturedAt"]))
-      : 0;
-  const parsed = resourceArchiveSchema.safeParse({
-    resourceId: ARTICLE_PLACEHOLDER_ID,
-    htmlSnapshot: typeof record["html"] === "string" ? record["html"] : "",
-    byteSize,
-    capturedAt,
-    sourceUrl: typeof record["sourceUrl"] === "string" ? record["sourceUrl"] : "",
-  });
-  if (!parsed.success) return undefined;
-  return {
-    htmlSnapshot: parsed.data.htmlSnapshot,
-    byteSize: parsed.data.byteSize,
-    capturedAt: parsed.data.capturedAt,
-    sourceUrl: parsed.data.sourceUrl,
   };
 }
 
@@ -540,22 +506,13 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
     const faviconUrl = typeof record["faviconUrl"] === "string" ? record["faviconUrl"].trim() : "";
     const usableFavicon = canonicalKey(faviconUrl) !== null ? faviconUrl : undefined;
     const article = parseImportedArticle(record["article"]);
-    const archive = parseImportedArchive(record["archive"]);
-    if (
-      ids.length === 0 &&
-      usableFavicon === undefined &&
-      article === undefined &&
-      archive === undefined
-    ) {
-      continue;
-    }
+    if (ids.length === 0 && usableFavicon === undefined && article === undefined) continue;
     const key = canonicalKey(link);
     if (key === null) continue;
     extras.set(key, {
       collectionIds: [...new Set(ids.map((value) => value.trim()))],
       ...(usableFavicon === undefined ? {} : { faviconUrl: usableFavicon }),
       ...(article === undefined ? {} : { article }),
-      ...(archive === undefined ? {} : { archive }),
     });
   }
   return extras;
@@ -610,7 +567,6 @@ export function validateRaindropImport(json: string): ValidatedImport {
           ? extra.collectionIds
           : resource.collectionSourceIds,
       ...(extra?.article === undefined ? {} : { article: extra.article }),
-      ...(extra?.archive === undefined ? {} : { archive: extra.archive }),
     });
   });
 
