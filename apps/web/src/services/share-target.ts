@@ -9,7 +9,12 @@
  * link lands in the Capture Inbox with the same canonical-URL deduplication: a
  * page already in the library is reported as a duplicate, never inserted twice.
  */
-import { canonicalizeUrl, httpUrlSchema, type Resource } from "@fluid-deck/core";
+import {
+  canonicalizeUrl,
+  detectResourceType,
+  httpUrlSchema,
+  type Resource,
+} from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { createResourceWithMembers, restoreResource } from "../repositories/resources.ts";
 
@@ -98,12 +103,18 @@ export async function saveSharedResource(
   database: FluidDeckDatabase,
   payload: SharedPayload,
 ): Promise<ShareSaveResult> {
+  const detection = detectResourceType({ url: payload.url });
+  const typeNote =
+    detection.reason === "fallback:other"
+      ? "type:fallback:other"
+      : `type:detected:${detection.type}`;
   const result = await createResourceWithMembers(database, {
     url: payload.url,
     title: payload.title,
     description: payload.description,
-    type: "other",
+    type: detection.type,
     source: "share",
+    extractionNotes: [typeNote],
   });
 
   if (result.duplicate) {
