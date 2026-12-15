@@ -11,18 +11,26 @@ export const SEARCH_FIELDS = [
   "title",
   "tagsText",
   "description",
+  "articleText",
   "urlText",
   "collectionsText",
   "typeText",
 ] as const;
 
-export const SEARCH_STORE_FIELDS = ["title", "tagsText", "description", "urlText"] as const;
+export const SEARCH_STORE_FIELDS = [
+  "title",
+  "tagsText",
+  "description",
+  "articleText",
+  "urlText",
+] as const;
 
 export interface SearchDocument {
   id: string;
   title: string;
   tagsText: string;
   description: string;
+  articleText: string;
   urlText: string;
   collectionsText: string;
   typeText: string;
@@ -32,6 +40,7 @@ export interface SearchDocument {
 export interface SearchContext {
   tagNamesByResourceId?: Map<string, string[]>;
   collectionNamesByResourceId?: Map<string, string[]>;
+  articleTextByResourceId?: Map<string, string>;
 }
 
 export interface SearchDocumentMeta {
@@ -51,6 +60,7 @@ export function buildSearchDocument(
     title: resource.title,
     tagsText: tagNames.join(" "),
     description: resource.description,
+    articleText: context.articleTextByResourceId?.get(resource.id) ?? "",
     urlText: `${resource.canonicalUrl} ${resource.domain}`,
     collectionsText: collectionNames.join(" "),
     typeText: resource.type,
@@ -76,6 +86,38 @@ export interface RankedSearchHit {
   id: string;
   score: number;
   matchedTerms: string[];
+  matchedSnippet?: string;
+}
+
+const SNIPPET_BEFORE = 80;
+const SNIPPET_AFTER = 120;
+
+/**
+ * Short body excerpt around the first query token found in the article text.
+ * Returns undefined when the query does not occur inside the body.
+ */
+export function extractMatchedSnippet(
+  articleText: string | undefined,
+  query: string,
+): string | undefined {
+  if (!articleText) return undefined;
+  const lower = articleText.toLowerCase();
+  const terms = tokenize(query);
+  if (terms.length === 0) return undefined;
+  let index = -1;
+  let termLength = 0;
+  for (const term of terms) {
+    const found = lower.indexOf(term);
+    if (found !== -1 && (index === -1 || found < index)) {
+      index = found;
+      termLength = term.length;
+    }
+  }
+  if (index === -1) return undefined;
+  const start = Math.max(0, index - SNIPPET_BEFORE);
+  const end = Math.min(articleText.length, index + termLength + SNIPPET_AFTER);
+  const body = articleText.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${body}${end < articleText.length ? "…" : ""}`;
 }
 
 export interface RankedSearchResult {
@@ -126,11 +168,16 @@ export function queryMiniSearch(
   });
 
   return {
-    hits: sorted.slice(0, limit).map((result) => ({
-      id: String(result.id),
-      score: result.score,
-      matchedTerms: result.terms,
-    })),
+    hits: sorted.slice(0, limit).map((result) => {
+      const body = (result as unknown as { articleText?: unknown }).articleText;
+      const snippet = typeof body === "string" ? extractMatchedSnippet(body, trimmed) : undefined;
+      return {
+        id: String(result.id),
+        score: result.score,
+        matchedTerms: result.terms,
+        ...(snippet === undefined ? {} : { matchedSnippet: snippet }),
+      };
+    }),
     partial,
     total: sorted.length,
   };
