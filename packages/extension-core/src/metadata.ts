@@ -36,6 +36,11 @@ export interface CaptureMetadata {
   status: ExtractionStatus;
   /** Machine-readable degradation steps — never page content. */
   notes: string[];
+  /** Optional reader metadata extracted from a readable article page. */
+  articleText?: string;
+  articleHtml?: string;
+  byline?: string;
+  wordCount?: number;
 }
 
 export const EXTRACTION_TIMEOUT_MS = 5_000;
@@ -240,7 +245,8 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
   const declaredIcons = links.icons
     .map((href) => resolveUrl(href, pageUrl))
     .filter((href): href is string => href !== undefined);
-  const faviconUrl = declaredIcons[0] ?? (links.icons.length === 0 ? defaultFavicon(pageUrl) : undefined);
+  const faviconUrl =
+    declaredIcons[0] ?? (links.icons.length === 0 ? defaultFavicon(pageUrl) : undefined);
 
   const notes: string[] = [];
   if (titleFromUrl) notes.push("title:url-derived");
