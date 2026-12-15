@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@fluid-deck/core": "workspace:*",
-    "@fluid-deck/extension-core": "workspace:*"
+    "@fluid-deck/extension-core": "workspace:*",
+    "@mozilla/readability": "^0.6.0"
   },
   "devDependencies": {
     "typescript": "^5.9.0",
