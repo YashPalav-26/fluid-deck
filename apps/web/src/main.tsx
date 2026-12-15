@@ -12,6 +12,7 @@ import { requestPersistentStorage } from "./services/storage.ts";
 import { checkIntegrity } from "./persistence/integrity.ts";
 import type { IntegrityReport } from "./persistence/integrity.ts";
 import { startInbox } from "./bridge/inbox.ts";
+import { backfillResourceTypes } from "./services/type-backfill.ts";
 import { invalidateResourceQueries } from "./hooks/queries.ts";
 import { startSearch } from "./services/search.ts";
 import "./index.css";
@@ -52,6 +53,11 @@ async function bootstrap(): Promise<void> {
     // pressure. Unsupported browsers and private mode resolve false, never throw.
     void requestPersistentStorage();
     const integrity: IntegrityReport = await checkIntegrity(db);
+    // Older bookmarks saved before type detection carry `other`; classify them
+    // from their URL before the UI reads the library. A failure never blocks boot.
+    await backfillResourceTypes(db).catch((error) => {
+      console.error("[Fluid Deck] type backfill failed", error);
+    });
     // EXT-004: the capture inbox attaches only after IndexedDB is open, so an
     // inbound deliver can never race a closed database. A bridge failure must
     // not take down the app shell.
