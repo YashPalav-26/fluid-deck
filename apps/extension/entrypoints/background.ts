@@ -1,5 +1,6 @@
 import {
   ALARM_NAME,
+  ARCHIVE_SNAPSHOTS_STORAGE_KEY,
   BridgeTransport,
   COLLECTIONS_STORAGE_KEY,
   PROTOCOL,
@@ -18,6 +19,7 @@ import {
   effectiveDeadlineMs,
   collectionsPayloadSchema,
   libraryRemovedPayloadSchema,
+  librarySettingsPayloadSchema,
   removeSavedCaptures,
   toPopupCaptureResult,
 } from "@fluid-deck/extension-core";
@@ -162,6 +164,27 @@ async function persistCollections(message: unknown): Promise<void> {
   );
   if (!parsed.success) return;
   await persistRegistry(COLLECTIONS_STORAGE_KEY, parsed.data.collections);
+}
+
+/** Mirrors the web app's archive preference into extension storage for the popup. */
+async function persistSettings(message: unknown): Promise<void> {
+  const parsed = librarySettingsPayloadSchema.safeParse(
+    (message as { payload?: unknown } | null)?.payload,
+  );
+  if (!parsed.success) return;
+  await browser.storage.local.set({
+    [ARCHIVE_SNAPSHOTS_STORAGE_KEY]: parsed.data.archiveSnapshotsEnabled,
+  });
+}
+
+/** Default for context-menu, keyboard and popup captures when no override exists. */
+async function readArchiveSnapshotsEnabled(): Promise<boolean> {
+  try {
+    const stored = await browser.storage.local.get(ARCHIVE_SNAPSHOTS_STORAGE_KEY);
+    return stored[ARCHIVE_SNAPSHOTS_STORAGE_KEY] === true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -460,6 +483,7 @@ function captureContentScriptFiles(): string[] {
 async function extractForCapture(target: {
   url: string;
   tabId?: number;
+  archiveSnapshot?: boolean;
 }): Promise<CaptureMetadata> {
   return extractMetadataFromTab(target, {
     sendMessage: (tabId, message) => browser.tabs.sendMessage(tabId, message),
@@ -509,11 +533,16 @@ export async function captureTab(
   trigger: CaptureTrigger,
   overrides?: CaptureOverrides,
 ): Promise<CaptureResult> {
+  const archiveSnapshot =
+    typeof overrides?.archiveSnapshot === "boolean"
+      ? overrides.archiveSnapshot
+      : await readArchiveSnapshotsEnabled();
   const result = await captureService.capture({
     url: tab?.url,
     tabId: tab?.id,
     trigger,
     overrides,
+    archiveSnapshot,
   });
   lastCapture = result;
   reportCapture(result);
@@ -709,6 +738,11 @@ function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): voi
 
   if (type === "library.collections") {
     void persistCollections(message).catch(() => undefined);
+    return;
+  }
+
+  if (type === "library.settings") {
+    void persistSettings(message).catch(() => undefined);
     return;
   }
 
