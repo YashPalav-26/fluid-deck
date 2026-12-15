@@ -29,9 +29,16 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastItem {
   id: string;
   message: string;
+  /** Optional single action, e.g. "Reload" on an update-ready toast. */
+  action?: ToastAction;
 }
 
 /** The entrance, and the stack's own movement. */
@@ -167,7 +174,21 @@ export function ToastRoot({ toast, depth, expanded, onDismiss, children }: Toast
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <span className="deck-toast-content block">{children ?? toast.message}</span>
+      <span className="deck-toast-content flex items-center justify-between gap-3">
+        <span className="min-w-0">{children ?? toast.message}</span>
+        {toast.action ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              toast.action?.onClick();
+            }}
+            className="shrink-0 rounded-control border border-line-strong px-2 py-0.5 text-xs font-medium text-ink transition-colors duration-[120ms] ease-deck hover:bg-hover"
+          >
+            {toast.action.label}
+          </button>
+        ) : null}
+      </span>
       <span aria-hidden="true" className="deck-toast-progress">
         <span className="deck-toast-progress-bar" />
       </span>
