@@ -18,7 +18,13 @@ import {
   type Envelope,
 } from "./contract.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
-import { NONCE_STORAGE_KEY, notifyLibraryRemoved, startInbox, type InboxWindow } from "./inbox.ts";
+import {
+  NONCE_STORAGE_KEY,
+  notifyArchiveSnapshotsPreference,
+  notifyLibraryRemoved,
+  startInbox,
+  type InboxWindow,
+} from "./inbox.ts";
 
 const ORIGIN = "http://127.0.0.1:5199";
 const fixture = useTestDatabase();
@@ -317,7 +323,9 @@ describe("capture inbox", () => {
     expect(
       posted.filter(
         (entry) =>
-          entry.message.type !== "capture.ready" && entry.message.type !== "library.collections",
+          entry.message.type !== "capture.ready" &&
+          entry.message.type !== "library.collections" &&
+          entry.message.type !== "library.settings",
       ),
     ).toEqual([]);
   });
@@ -337,6 +345,52 @@ describe("capture inbox", () => {
       collections: [{ id: collection.id, name: "Reading" }],
     });
     expect(announcement?.message.meta?.nonce).toBe(handle.nonce);
+  });
+
+  it("announces the mirrored archive preference and notifies later changes", async () => {
+    const { win, posted } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+
+    await vi.waitFor(() =>
+      expect(posted.filter((entry) => entry.message.type === "library.settings")).toHaveLength(1),
+    );
+    expect(
+      posted.find((entry) => entry.message.type === "library.settings")?.message.payload,
+    ).toMatchObject({ archiveSnapshotsEnabled: false });
+
+    expect(
+      notifyArchiveSnapshotsPreference(true, {
+        windowRef: win,
+        sessionStorageRef: {
+          getItem: () => handle.nonce,
+          setItem: () => undefined,
+        },
+      }),
+    ).toBe(true);
+    const latest = posted.filter((entry) => entry.message.type === "library.settings").at(-1);
+    expect(latest?.message.payload).toMatchObject({ archiveSnapshotsEnabled: true });
+    expect(latest?.message.meta?.nonce).toBe(handle.nonce);
+  });
+
+  it("stores an opt-in archive snapshot and keeps bookmark and article fields", async () => {
+    const { win, posted, emit } = createWindow();
+    const handle = start(win, { createNonce: () => "n" });
+    const id = crypto.randomUUID();
+    const archiveHtml = "<!doctype html><html><body><p>Offline</p></body></html>";
+
+    emit(
+      deliverEnvelope(
+        id,
+        handle.nonce,
+        draftInput(id, {
+          articleText: "Reader text",
+          archiveHtml,
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(acked(posted)).toHaveLength(1));
+    expect((await db.resourceArchives.get(id))?.htmlSnapshot).toBe(archiveHtml);
+    expect((await db.resourceArticles.get(id))?.articleText).toBe("Reader text");
   });
 
   it("stores the captured thumbnail and drops one that failed validation", async () => {
