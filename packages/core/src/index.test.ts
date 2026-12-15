@@ -22,11 +22,23 @@ describe("core public surface", () => {
   it("exports the approved enums", () => {
     expect([...RESOURCE_TYPES]).toEqual([
       "article",
+      "blog",
+      "docs",
+      "api",
       "video",
+      "podcast",
       "github",
+      "repo",
+      "skill",
       "npm",
       "pdf",
+      "paper",
       "design",
+      "course",
+      "forum",
+      "social",
+      "chat",
+      "model",
       "tool",
       "other",
     ]);
