@@ -4,7 +4,6 @@
  */
 import { z } from "zod";
 import {
-  MAX_ARCHIVE_BYTES,
   MAX_ARTICLE_LENGTH,
   RESOURCE_TYPES,
   detectResourceType,
@@ -17,12 +16,8 @@ import type { CaptureMetadata } from "./metadata.ts";
 
 export const PROTOCOL = "fluiddeck.capture";
 export const PROTOCOL_VERSION = 1;
-export { MAX_ARCHIVE_BYTES } from "@fluid-deck/core";
-/**
- * A capture envelope may carry up to 250 KB of article text and HTML each plus
- * an opt-in offline snapshot capped at 1.5 MB.
- */
-export const MAX_ENVELOPE_BYTES = MAX_ARCHIVE_BYTES + MAX_ARTICLE_LENGTH * 2 + 128 * 1024;
+/** A capture envelope may carry up to 250 KB of article text and HTML each. */
+export const MAX_ENVELOPE_BYTES = 640 * 1024;
 export const MAX_STRING_LENGTH = 8 * 1024;
 export const MAX_ARTICLE_FIELD_LENGTH = MAX_ARTICLE_LENGTH;
 
@@ -47,8 +42,6 @@ export const MESSAGE_TYPES = [
    * popup with the default collection.
    */
   "library.collections",
-  /** Web app → extension: mirrored preferences such as offline archival. */
-  "library.settings",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
@@ -115,14 +108,6 @@ export const captureDraftSchema = z.object({
   byline: shortString.optional(),
   siteName: shortString.optional(),
   wordCount: z.number().int().nonnegative().optional(),
-  /** Opt-in single-file HTML snapshot. Capped at 1.5 MB of UTF-8 bytes. */
-  archiveHtml: z
-    .string()
-    .refine((value) => new TextEncoder().encode(value).byteLength <= MAX_ARCHIVE_BYTES, {
-      message: `archiveHtml must be at most ${MAX_ARCHIVE_BYTES} bytes`,
-    })
-    .optional(),
-  archiveTruncatedReason: shortString.optional(),
   /** Machine-readable notes about how this capture was classified. */
   extractionNotes: z.array(z.string().max(200)).max(50).optional(),
 });
@@ -164,11 +149,6 @@ export const collectionsPayloadSchema = z.object({
   collections: z.array(collectionSummarySchema).max(200),
 });
 
-/** Mirrored app preferences the popup uses as capture defaults. */
-export const librarySettingsPayloadSchema = z.object({
-  archiveSnapshotsEnabled: z.boolean(),
-});
-
 /** Bounded batch of canonical URLs removed from the library in one action. */
 export const libraryRemovedPayloadSchema = z.object({
   urls: z.array(z.string().min(1).max(MAX_STRING_LENGTH)).min(1).max(20),
@@ -196,8 +176,6 @@ export interface CaptureOverrides {
   collectionIds?: string[];
   tagNames?: string[];
   notes?: string;
-  /** Per-capture override of the mirrored offline archive preference. */
-  archiveSnapshot?: boolean;
   /** Explicit type chosen by the user; skips automatic detection when set. */
   type?: ResourceType;
 }
@@ -209,8 +187,7 @@ const MAX_COLLECTIONS = 20;
 /** Trims, drops empties and bounds every override. Never throws. */
 export function normalizeOverrides(
   overrides: CaptureOverrides | undefined,
-): Required<Omit<CaptureOverrides, "archiveSnapshot" | "type">> &
-  Pick<CaptureOverrides, "archiveSnapshot" | "type"> {
+): Required<Omit<CaptureOverrides, "type">> & Pick<CaptureOverrides, "type"> {
   const title = typeof overrides?.title === "string" ? overrides.title.trim() : "";
   const notes = typeof overrides?.notes === "string" ? overrides.notes.trim() : "";
   const tagNames: string[] = [];
@@ -229,9 +206,6 @@ export function normalizeOverrides(
     collectionIds,
     tagNames,
     notes: notes.slice(0, MAX_STRING_LENGTH),
-    ...(typeof overrides?.archiveSnapshot === "boolean"
-      ? { archiveSnapshot: overrides.archiveSnapshot }
-      : {}),
     ...(typeof overrides?.type === "string" &&
     (RESOURCE_TYPES as readonly string[]).includes(overrides.type)
       ? { type: overrides.type }
@@ -287,19 +261,6 @@ export function createCaptureDraft(input: {
   };
   const byline = optionalMetadata(input.metadata.byline);
   const siteName = optionalMetadata(input.metadata.siteName);
-  // Offline archival is a bonus between bookmark fields and reader text: an
-  // over-cap snapshot is skipped here with a reason, never rejecting the save.
-  const rawArchive = input.metadata.archiveHtml;
-  let archiveHtml: string | undefined;
-  let archiveTruncatedReason = optionalMetadata(input.metadata.archiveTruncatedReason);
-  if (typeof rawArchive === "string" && rawArchive.length > 0) {
-    if (new TextEncoder().encode(rawArchive).byteLength <= MAX_ARCHIVE_BYTES) {
-      archiveHtml = rawArchive;
-      archiveTruncatedReason = undefined;
-    } else {
-      archiveTruncatedReason = "size_cap_exceeded";
-    }
-  }
   // M3 — automatic type detection. An explicit override wins; otherwise the
   // pure classifier decides from the URL and the metadata already extracted.
   const detection = overrides.type
@@ -338,8 +299,6 @@ export function createCaptureDraft(input: {
     ...(byline === undefined ? {} : { byline }),
     ...(siteName === undefined ? {} : { siteName }),
     ...(wordCount === undefined ? {} : { wordCount }),
-    ...(archiveHtml === undefined ? {} : { archiveHtml }),
-    ...(archiveTruncatedReason === undefined ? {} : { archiveTruncatedReason }),
     type: detection.type,
     extractionNotes: [typeNote],
   });
