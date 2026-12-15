@@ -41,7 +41,13 @@ import {
   type PageCaptureStatus,
   type SavedCaptureEntry,
 } from "@fluid-deck/extension-core/popup";
-import { APP_ORIGINS, APP_URL_PATTERNS } from "../../src/bridge-config.ts";
+import {
+  APP_ORIGINS,
+  CUSTOM_ORIGIN_STORAGE_KEY,
+  normalizeAppOrigin,
+  resolveAppOrigins,
+  urlPatternsFor,
+} from "../../src/bridge-config.ts";
 import { shouldSaveOnEnter } from "../../src/popup-keyboard.ts";
 
 interface TabLike {
@@ -120,6 +126,9 @@ const els = {
   tagInput: byId<HTMLInputElement>("tag-input"),
   noteToggle: byId<HTMLButtonElement>("note-toggle"),
   note: byId<HTMLTextAreaElement>("note-field"),
+  appOrigin: byId<HTMLInputElement>("app-origin"),
+  appOriginSave: byId<HTMLButtonElement>("app-origin-save"),
+  appOriginHint: byId<HTMLParagraphElement>("app-origin-hint"),
 };
 
 /**
@@ -493,20 +502,64 @@ function applyTab(tab: TabLike | undefined): void {
   void applyFavicon(tab);
 }
 
+/** The current custom origin, or "" when none is configured. */
+async function loadCustomOrigin(): Promise<string> {
+  try {
+    const stored = await browser.storage.local.get(CUSTOM_ORIGIN_STORAGE_KEY);
+    const value = stored[CUSTOM_ORIGIN_STORAGE_KEY];
+    return typeof value === "string" ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Saves the optional PWA origin. The host permission is requested first: if the
+ * user declines, nothing is stored and the allowlist stays at the two local
+ * dev origins.
+ */
+async function saveCustomOrigin(): Promise<void> {
+  const raw = els.appOrigin.value.trim();
+  if (raw === "") {
+    await browser.storage.local.set({ [CUSTOM_ORIGIN_STORAGE_KEY]: "" });
+    els.appOriginHint.textContent = "Using the local app only.";
+    return;
+  }
+  const origin = normalizeAppOrigin(raw);
+  if (origin === null) {
+    els.appOriginHint.textContent = "Enter an https URL, for example https://deck.example.com";
+    return;
+  }
+  try {
+    const granted = await browser.permissions.request({ origins: urlPatternsFor([origin]) });
+    if (!granted) {
+      els.appOriginHint.textContent = "Permission for that site was not granted.";
+      return;
+    }
+  } catch {
+    els.appOriginHint.textContent = "Could not request access to that site.";
+    return;
+  }
+  await browser.storage.local.set({ [CUSTOM_ORIGIN_STORAGE_KEY]: origin });
+  els.appOriginHint.textContent = `Captures can now reach ${origin}`;
+}
+
 /**
  * Opens the app in this browser: the existing app tab if there is one, a new
  * tab otherwise. The outbox drains on the next handshake either way.
  */
 async function openApp(): Promise<void> {
   try {
-    const [existing] = await browser.tabs.query({ url: APP_URL_PATTERNS });
+    const origins = resolveAppOrigins(await loadCustomOrigin());
+    const patterns = urlPatternsFor(origins);
+    const [existing] = await browser.tabs.query({ url: patterns });
     if (existing?.id !== undefined) {
       await browser.tabs.update(existing.id, { active: true });
       if (existing.windowId !== undefined) {
         await browser.windows.update(existing.windowId, { focused: true });
       }
     } else {
-      const url = APP_ORIGINS[0];
+      const url = origins[0] ?? APP_ORIGINS[0];
       if (url === undefined) return;
       await browser.tabs.create({ url });
     }
@@ -605,6 +658,9 @@ async function bootstrap(): Promise<void> {
   });
   void loadPreview(state.activeTab);
   void loadBridgeStatus();
+  void loadCustomOrigin().then((origin) => {
+    if (origin !== "") els.appOrigin.value = origin;
+  });
 }
 
 els.form.addEventListener("submit", (event) => {
@@ -619,6 +675,10 @@ els.form.addEventListener("submit", (event) => {
 
 els.open.addEventListener("click", () => {
   void openApp();
+});
+
+els.appOriginSave.addEventListener("click", () => {
+  void saveCustomOrigin();
 });
 
 els.title.addEventListener("input", () => {
