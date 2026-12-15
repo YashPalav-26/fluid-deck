@@ -52,20 +52,12 @@ interface ExportItem {
     wordCount: number;
     highlights: Array<{ id: string; text: string; note?: string; createdAt: number }>;
   };
-  /** Offline HTML snapshot (opt-in). Omitted unless requested. */
-  archive?: {
-    html: string;
-    byteSize: number;
-    capturedAt: number;
-    sourceUrl: string;
-  };
 }
 
 function toItem(resource: Resource, source: ExportSource): ExportItem {
   const collectionIds = source.collectionIds.get(resource.id) ?? [];
   const primaryCollection = collectionIds[0];
   const article = source.articles.get(resource.id);
-  const archive = source.archives.get(resource.id);
   return {
     _id: resource.id,
     link: resource.url,
@@ -97,16 +89,6 @@ function toItem(resource: Resource, source: ExportSource): ExportItem {
             siteName: article.siteName,
             wordCount: article.wordCount,
             highlights: article.highlights,
-          },
-        }),
-    ...(archive === undefined
-      ? {}
-      : {
-          archive: {
-            html: archive.htmlSnapshot,
-            byteSize: archive.byteSize,
-            capturedAt: archive.capturedAt,
-            sourceUrl: archive.sourceUrl,
           },
         }),
   };
@@ -182,12 +164,11 @@ async function serialize(
 export async function exportJson(
   database: FluidDeckDatabase,
   scope: ExportScope,
-  options: { now?: number; includeArchives?: boolean } = {},
+  options: { now?: number } = {},
 ): Promise<JsonExport> {
   const source = await loadExportSource(database, scope, {
     now: options.now,
     version: EXPORT_FORMAT_VERSION,
-    includeArchives: options.includeArchives === true,
   });
   const items = source.resources.map((resource) => toItem(resource, source));
 
