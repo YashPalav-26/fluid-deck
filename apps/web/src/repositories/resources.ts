@@ -324,6 +324,7 @@ async function deleteResourceCascade(
       });
     }
   }
+  await database.resourceArticles.delete(resourceId);
   await database.resources.delete(resourceId);
 }
 
@@ -352,7 +353,13 @@ export async function purgeDeletedResources(
 
   return database.transaction(
     "rw",
-    [database.resources, database.resourceCollections, database.resourceTags, database.tags],
+    [
+      database.resources,
+      database.resourceCollections,
+      database.resourceTags,
+      database.tags,
+      database.resourceArticles,
+    ],
     async () => {
       const trashed = await database.resources
         .where("[deletedAt+createdAt]")
@@ -387,7 +394,13 @@ export async function emptyTrash(
 
   return database.transaction(
     "rw",
-    [database.resources, database.resourceCollections, database.resourceTags, database.tags],
+    [
+      database.resources,
+      database.resourceCollections,
+      database.resourceTags,
+      database.tags,
+      database.resourceArticles,
+    ],
     async () => {
       const trashed = await database.resources
         .where("[deletedAt+createdAt]")
