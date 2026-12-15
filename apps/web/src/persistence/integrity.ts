@@ -7,6 +7,7 @@
  */
 import {
   collectionSchema,
+  resourceArchiveSchema,
   resourceArticleSchema,
   resourceCollectionSchema,
   resourceSchema,
@@ -14,6 +15,7 @@ import {
   tagSchema,
   type Collection,
   type Resource,
+  type ResourceArchive,
   type ResourceArticle,
   type ResourceCollection,
   type ResourceTag,
@@ -112,6 +114,14 @@ export async function checkIntegrity(database: FluidDeckDatabase): Promise<Integ
       record(invalid, "resourceArticles", row.resourceId, formatIssues(parsed.error.issues), row);
   }
 
+  const resourceArchives: ResourceArchive[] = [];
+  for (const row of await database.resourceArchives.toArray()) {
+    const parsed = resourceArchiveSchema.safeParse(row);
+    if (parsed.success) resourceArchives.push(parsed.data);
+    else
+      record(invalid, "resourceArchives", row.resourceId, formatIssues(parsed.error.issues), row);
+  }
+
   const resourceIds = new Set(resources.map((row) => row.id));
   const collectionIds = new Set(collections.map((row) => row.id));
   const tagIds = new Set(tags.map((row) => row.id));
@@ -140,6 +150,15 @@ export async function checkIntegrity(database: FluidDeckDatabase): Promise<Integ
       orphanJoins.push({
         store: "resourceArticles",
         id: article.resourceId,
+        message: "Resource does not exist",
+      });
+    }
+  }
+  for (const archive of resourceArchives) {
+    if (!resourceIds.has(archive.resourceId)) {
+      orphanJoins.push({
+        store: "resourceArchives",
+        id: archive.resourceId,
         message: "Resource does not exist",
       });
     }
