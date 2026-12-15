@@ -73,6 +73,10 @@ interface ResourceGridProps {
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
+  /** Opens Reader View for a resource. */
+  onRead?: (id: string) => void;
+  /** Body-match snippets keyed by resource id (search results only). */
+  snippets?: Record<string, string>;
   viewMode?: ViewMode;
   onRetry?: () => void;
   /** Empty-state actions: the two things a new library needs. */
@@ -105,6 +109,8 @@ export function ResourceGrid({
   onTrash,
   onRestore,
   onOpen,
+  onRead,
+  snippets,
   viewMode = "grid",
   onRetry,
   onAddResource,
@@ -269,6 +275,8 @@ export function ResourceGrid({
                   onTrash={onTrash}
                   onRestore={onRestore}
                   onOpen={onOpen}
+                  onRead={onRead}
+                  snippet={snippets?.[resource.id]}
                 />
               </Entrance>
             ))}
@@ -288,6 +296,8 @@ export function ResourceGrid({
                 onTrash={onTrash}
                 onRestore={onRestore}
                 onOpen={onOpen}
+                onRead={onRead}
+                snippet={snippets?.[resource.id]}
               />
             ))}
           </m.ul>
