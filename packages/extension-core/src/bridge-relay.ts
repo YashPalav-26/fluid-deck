@@ -72,8 +72,7 @@ export function createBridgeRelay(options: BridgeRelayOptions): BridgeRelay {
         message.type === "capture.ack" ||
         message.type === "capture.nack" ||
         message.type === "library.removed" ||
-        message.type === "library.collections" ||
-        message.type === "library.settings";
+        message.type === "library.collections";
       if (!noncedMessage) return false;
       if (nonce === "" || message.meta?.nonce !== nonce) return false;
       sendToBackground(message);
