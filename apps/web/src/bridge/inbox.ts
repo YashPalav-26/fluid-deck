@@ -16,8 +16,14 @@
  * Not here: retry loops, queue state, thumbnail probing, or metadata
  * extraction. Those belong to the extension core and the resource card.
  */
-import { canonicalizeUrl, httpUrlSchema, isThumbnailDataUrl } from "@fluid-deck/core";
-import type { Resource, ResourcePatch } from "@fluid-deck/core";
+import {
+  canonicalizeUrl,
+  detectResourceType,
+  httpUrlSchema,
+  isThumbnailDataUrl,
+  MAX_EXTRACTION_NOTES,
+} from "@fluid-deck/core";
+import type { Resource, ResourcePatch, ResourceType } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import type { CreateResourceResult } from "../repositories/resources.ts";
 import {
@@ -237,10 +243,47 @@ export function backfillPatch(existing: Resource, draft: CaptureDraft): Resource
 
   if (draft.title && isPlaceholderTitle(existing.title, draft)) patch.title = draft.title;
 
+  // A row saved before type detection landed carries `other`. A re-capture
+  // upgrades it unless the user chose the type themselves.
+  const overridden = existing.extractionNotes.some((note) => note.startsWith("type:override:"));
+  if (existing.type === "other" && !overridden) {
+    const { type } = resolveDraftType(draft);
+    if (type !== "other") patch.type = type;
+  }
+
   return patch;
 }
 
+/**
+ * The type and its note for a delivered draft. An explicit type from the
+ * extension wins; a missing type (an older extension build or a queued draft)
+ * or an `other` fallback is classified here from the URL, so the saved page
+ * gets a real type even when the extension only sent the URL.
+ */
+export function resolveDraftType(draft: CaptureDraft): { type: ResourceType; notes: string[] } {
+  const incoming = draft.extractionNotes ?? [];
+  const kept = incoming.filter(
+    (note) => !note.startsWith("type:detected:") && !note.startsWith("type:fallback:"),
+  );
+  const overridden = kept.some((note) => note.startsWith("type:override:"));
+
+  if (draft.type !== undefined && draft.type !== "other") {
+    const notes = overridden ? kept : [...kept, `type:detected:${draft.type}`];
+    return { type: draft.type, notes: notes.slice(0, MAX_EXTRACTION_NOTES) };
+  }
+  if (overridden) return { type: "other", notes: kept };
+
+  const detection = detectResourceType({ url: draft.url, siteName: draft.siteName });
+  const note =
+    detection.type === "other" ? "type:fallback:other" : `type:detected:${detection.type}`;
+  return {
+    type: detection.type,
+    notes: [...kept, note].slice(0, MAX_EXTRACTION_NOTES),
+  };
+}
+
 function toResourceInput(draft: CaptureDraft) {
+  const { type, notes } = resolveDraftType(draft);
   return {
     url: draft.url,
     title: draft.title,
@@ -250,10 +293,10 @@ function toResourceInput(draft: CaptureDraft) {
     thumbnailUrl: safeOptionalUrl(draft.thumbnailUrl),
     thumbnail: safeThumbnail(draft.thumbnail),
     faviconUrl: safeOptionalUrl(draft.faviconUrl),
-    type: draft.type ?? "other",
+    type,
     source: "extension" as const,
     notes: draft.notes ?? "",
-    extractionNotes: draft.extractionNotes ?? [],
+    extractionNotes: notes,
   };
 }
 
