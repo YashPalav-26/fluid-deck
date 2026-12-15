@@ -25,6 +25,7 @@ import { ExportDialog } from "./features/import-export/ExportDialog.tsx";
 import { ImportDialog } from "./features/import-export/ImportDialog.tsx";
 import { AddResourceDialog } from "./features/library/AddResourceDialog.tsx";
 import { TrashViewActions } from "./features/trash/TrashActions.tsx";
+import { ReaderView } from "./features/reader/ReaderView.tsx";
 import {
   CollectionDialogs,
   useCollectionDialogs,
@@ -97,6 +98,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [addResourceOpen, setAddResourceOpen] = useState(false);
+  const [readerResourceId, setReaderResourceId] = useState<string | null>(null);
   const [exportScope, setExportScope] = useState<"all" | "selected">("all");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycle, setLifecycle] = useState<DbLifecycle>(() => getDbLifecycle());
@@ -183,6 +185,24 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
         setPaletteOpen((open) => !open);
         return;
       }
+      if (
+        (event.key === "r" || event.key === "R") &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !isEditableTarget(event.target) &&
+        document.querySelector('[role="dialog"]:not([inert])') === null
+      ) {
+        const target = event.target instanceof Element ? event.target : document.activeElement;
+        const holder = target?.closest("[data-resource-id]") as HTMLElement | null;
+        const id = holder?.dataset.resourceId;
+        if (id) {
+          event.preventDefault();
+          setReaderResourceId(id);
+          markOpened.mutate(id);
+          return;
+        }
+      }
       const target = searchInputRef.current;
       if (
         event.key === "/" &&
@@ -202,7 +222,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [markOpened]);
 
   // Empty <-> non-empty query swaps the sort default: relevance needs a
   // query, newest is the browse default. Explicit user choices are kept.
@@ -244,6 +264,17 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
 
   const gridResources = searching ? (search.data ?? []) : (resources.data ?? []);
   const totalCount = searching ? (search.data?.total ?? 0) : gridResources.length;
+  const readerResource =
+    readerResourceId === null
+      ? null
+      : (gridResources.find((resource) => resource.id === readerResourceId) ?? null);
+  const openReader = useCallback(
+    (id: string) => {
+      setReaderResourceId(id);
+      markOpened.mutate(id);
+    },
+    [markOpened],
+  );
 
   const atLibrary = route.page === null;
   const selectionActive = selectedIds.size > 0 && !route.trash && atLibrary;
@@ -393,6 +424,13 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <AddResourceDialog open={addResourceOpen} onOpenChange={setAddResourceOpen} />
+      <ReaderView
+        resource={readerResource}
+        open={readerResourceId !== null}
+        onOpenChange={(open) => {
+          if (!open) setReaderResourceId(null);
+        }}
+      />
       <CollectionDialogs controller={collectionDialogs} />
 
       {route.page === "settings" ? (
@@ -477,6 +515,8 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
               });
             }}
             onOpen={(id) => markOpened.mutate(id)}
+            onRead={openReader}
+            snippets={searching ? search.data?.snippets : undefined}
             onAddResource={() => setAddResourceOpen(true)}
             onImport={() => setImportOpen(true)}
             onLoadSample={() => {
