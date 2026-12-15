@@ -110,7 +110,12 @@ export function isCaptureMetadata(value: unknown): value is CaptureMetadata {
     (candidate.description === undefined || typeof candidate.description === "string") &&
     (candidate.canonicalUrl === undefined || typeof candidate.canonicalUrl === "string") &&
     (candidate.faviconUrl === undefined || typeof candidate.faviconUrl === "string") &&
-    (candidate.imageUrl === undefined || typeof candidate.imageUrl === "string")
+    (candidate.imageUrl === undefined || typeof candidate.imageUrl === "string") &&
+    (candidate.siteName === undefined || typeof candidate.siteName === "string") &&
+    (candidate.articleText === undefined || typeof candidate.articleText === "string") &&
+    (candidate.articleHtml === undefined || typeof candidate.articleHtml === "string") &&
+    (candidate.byline === undefined || typeof candidate.byline === "string") &&
+    (candidate.wordCount === undefined || typeof candidate.wordCount === "number")
   );
 }
 
