@@ -10,7 +10,7 @@
  * becomes a `li` inside a `li`.
  */
 import { memo } from "react";
-import { Trash2, Undo2 } from "lucide-react";
+import { BookOpen, Trash2, Undo2 } from "lucide-react";
 import * as m from "motion/react-m";
 import type { Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
@@ -36,6 +36,8 @@ interface ResourceRowProps {
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
+  onRead?: (id: string) => void;
+  snippet?: string;
 }
 
 export const ResourceRow = memo(function ResourceRow({
@@ -49,12 +51,15 @@ export const ResourceRow = memo(function ResourceRow({
   onTrash,
   onRestore,
   onOpen,
+  onRead,
+  snippet,
 }: ResourceRowProps) {
   const faviconUrl = safeImageUrl(resource.faviconUrl);
 
   return (
     <m.li
       data-testid="resource-card"
+      data-resource-id={resource.id}
       data-selected={selected ? "" : undefined}
       variants={cascadeItem}
       custom={index}
@@ -117,6 +122,7 @@ export const ResourceRow = memo(function ResourceRow({
             target="_blank"
             rel="noreferrer noopener"
             onClick={() => onOpen?.(resource.id)}
+            title={snippet ?? undefined}
             className="truncate text-sm font-medium text-ink hover:underline"
           >
             {resource.title}
@@ -130,6 +136,11 @@ export const ResourceRow = memo(function ResourceRow({
 
         <span className="flex w-24 shrink-0 justify-end gap-0.5">
           {!trashed ? <CollectionPopover resourceId={resource.id} title={resource.title} /> : null}
+          {!trashed && onRead ? (
+            <IconButton aria-label={`Read ${resource.title}`} onClick={() => onRead(resource.id)}>
+              <BookOpen aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </IconButton>
+          ) : null}
           {trashed && onRestore ? (
             <IconButton
               aria-label={`Restore ${resource.title}`}
