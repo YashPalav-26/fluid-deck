@@ -54,6 +54,7 @@ export interface WorkerSearchHit {
   id: string;
   score: number;
   matchedTerms: string[];
+  matchedSnippet?: string;
 }
 
 export type WorkerSearchResponse =
@@ -85,6 +86,7 @@ export function isWorkerSearchDocument(value: unknown): value is WorkerSearchDoc
     typeof doc.title === "string" &&
     typeof doc.tagsText === "string" &&
     typeof doc.description === "string" &&
+    typeof doc.articleText === "string" &&
     typeof doc.urlText === "string" &&
     typeof doc.collectionsText === "string" &&
     typeof doc.typeText === "string" &&
