@@ -325,6 +325,7 @@ async function deleteResourceCascade(
     }
   }
   await database.resourceArticles.delete(resourceId);
+  await database.resourceArchives.delete(resourceId);
   await database.resources.delete(resourceId);
 }
 
@@ -359,6 +360,7 @@ export async function purgeDeletedResources(
       database.resourceTags,
       database.tags,
       database.resourceArticles,
+      database.resourceArchives,
     ],
     async () => {
       const trashed = await database.resources
@@ -400,6 +402,7 @@ export async function emptyTrash(
       database.resourceTags,
       database.tags,
       database.resourceArticles,
+      database.resourceArchives,
     ],
     async () => {
       const trashed = await database.resources
