@@ -113,6 +113,24 @@ describe("AddResourceDialog", () => {
     expect(screen.getByTestId("type-detected-hint")).toBeInTheDocument();
   });
 
+  it("pre-selects chat and skill for a ChatGPT link and a Claude skill repository", async () => {
+    await openDatabase();
+    renderDialog();
+
+    await screen.findByRole("dialog", { name: "Add resource" });
+    const url = screen.getByLabelText("URL");
+
+    fireEvent.change(url, { target: { value: "https://chatgpt.com/c/abc-123" } });
+    expect(screen.getByLabelText("Type")).toHaveValue("chat");
+    expect(screen.getByTestId("type-detected-hint")).toBeInTheDocument();
+
+    fireEvent.change(url, {
+      target: { value: "https://github.com/anthropics/skills/tree/main/.claude/skills/pdf" },
+    });
+    expect(screen.getByLabelText("Type")).toHaveValue("skill");
+    expect(screen.getByTestId("type-detected-hint")).toBeInTheDocument();
+  });
+
   it("keeps a manual Type pick when the URL changes afterwards", async () => {
     await openDatabase();
     renderDialog();
