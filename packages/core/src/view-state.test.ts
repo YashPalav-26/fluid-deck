@@ -60,7 +60,7 @@ describe("ViewState URL codec (DB-008)", () => {
 
   it("decodes unknown or invalid values to defaults instead of throwing", () => {
     const state = decodeViewState(
-      "q=hi&type=podcast&collection=not-a-uuid&tags=,ok,,&date=decade&source=cli&has_code=maybe&sort=sideways",
+      "q=hi&type=spreadsheet&collection=not-a-uuid&tags=,ok,,&date=decade&source=cli&has_code=maybe&sort=sideways",
     );
     expect(state).toEqual({ ...EMPTY_VIEW_STATE, q: "hi", tags: ["ok"] });
   });
