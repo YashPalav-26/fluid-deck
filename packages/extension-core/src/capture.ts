@@ -49,6 +49,8 @@ export interface CaptureTarget {
    * page exactly as it is.
    */
   overrides?: CaptureOverrides;
+  /** Resolved per-capture opt-in for the offline HTML snapshot. */
+  archiveSnapshot?: boolean;
 }
 
 export type CaptureResult =
@@ -73,7 +75,11 @@ export type CaptureResult =
 
 export interface CaptureServiceOptions {
   /** EXT-002 metadata for the target (live DOM via the content script). */
-  extract: (target: { url: string; tabId?: number }) => Promise<CaptureMetadata>;
+  extract: (target: {
+    url: string;
+    tabId?: number;
+    archiveSnapshot?: boolean;
+  }) => Promise<CaptureMetadata>;
   /**
    * EXT-008 viewport thumbnail. Injected so this module stays browser-free; it
    * must resolve (never throw) and is started alongside extraction, while the
@@ -115,7 +121,10 @@ export function isCaptureMetadata(value: unknown): value is CaptureMetadata {
     (candidate.articleText === undefined || typeof candidate.articleText === "string") &&
     (candidate.articleHtml === undefined || typeof candidate.articleHtml === "string") &&
     (candidate.byline === undefined || typeof candidate.byline === "string") &&
-    (candidate.wordCount === undefined || typeof candidate.wordCount === "number")
+    (candidate.wordCount === undefined || typeof candidate.wordCount === "number") &&
+    (candidate.archiveHtml === undefined || typeof candidate.archiveHtml === "string") &&
+    (candidate.archiveTruncatedReason === undefined ||
+      typeof candidate.archiveTruncatedReason === "string")
   );
 }
 
@@ -130,7 +139,7 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
   } = options;
 
   return {
-    async capture({ url, tabId, trigger, overrides }) {
+    async capture({ url, tabId, trigger, overrides, archiveSnapshot }) {
       const candidate = url?.trim();
       if (!candidate) return { status: "rejected", trigger, reason: "missing-url" };
       if (!httpUrlSchema.safeParse(candidate).success) {
@@ -151,7 +160,11 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
         // The extractor never throws by contract; a throw here still degrades
         // rather than dropping an otherwise valid capture.
         try {
-          return await extract({ url: candidate, tabId });
+          return await extract({
+            url: candidate,
+            tabId,
+            ...(typeof archiveSnapshot === "boolean" ? { archiveSnapshot } : {}),
+          });
         } catch {
           return fallbackMetadata(candidate);
         }
