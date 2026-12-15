@@ -16,7 +16,6 @@ export {
   nackPayloadSchema,
   readyPayloadSchema,
   libraryVerifyPayloadSchema,
-  librarySettingsPayloadSchema,
   isSupportedVersion,
   MAX_ENVELOPE_BYTES,
   MAX_STRING_LENGTH,
