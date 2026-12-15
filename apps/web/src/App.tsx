@@ -38,6 +38,7 @@ import {
   useAssignTag,
   useCollections,
   useDomains,
+  useLoadSampleLibrary,
   useMarkOpened,
   useResources,
   useRestoreResource,
@@ -79,6 +80,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const restoreResource = useRestoreResource();
   const markOpened = useMarkOpened();
   const assignTag = useAssignTag();
+  const loadSample = useLoadSampleLibrary();
   // The header's "New collection" reuses the same dialog controller as the
   // sidebar and the collections page.
   const collectionDialogs = useCollectionDialogs();
@@ -423,6 +425,19 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
             onOpen={(id) => markOpened.mutate(id)}
             onAddResource={() => setAddResourceOpen(true)}
             onImport={() => setImportOpen(true)}
+            onLoadSample={() => {
+              loadSample.mutate(undefined, {
+                onSuccess: (result) => {
+                  if (result.addedCount === 0) {
+                    pushToast("Sample library is already loaded");
+                    return;
+                  }
+                  pushToast(`Loaded ${result.addedCount} sample resources`);
+                },
+                onError: () => pushToast("Could not load the sample library"),
+              });
+            }}
+            isSampleLoading={loadSample.isPending}
             onGoInbox={route.goInbox}
           />
           <SelectionBar
