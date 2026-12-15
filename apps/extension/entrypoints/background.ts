@@ -23,6 +23,7 @@ import {
   removeSavedCaptures,
   toPopupCaptureResult,
 } from "@fluid-deck/extension-core";
+import { detectResourceType } from "@fluid-deck/core";
 import type {
   AlarmApi,
   CaptureMetadata,
@@ -613,7 +614,9 @@ async function handlePopupCapture(request: {
  * tab that lost focus) resolves to "no thumbnail", and the popup falls back to
  * the domain gradient.
  */
-async function handlePopupPreview(request: { tabId?: number }): Promise<{ thumbnail?: string }> {
+async function handlePopupPreview(request: {
+  tabId?: number;
+}): Promise<{ thumbnail?: string; detectedType?: string }> {
   const tabId = typeof request.tabId === "number" ? request.tabId : undefined;
   if (tabId === undefined) return {};
   try {
@@ -626,7 +629,25 @@ async function handlePopupPreview(request: { tabId?: number }): Promise<{ thumbn
         sendToTab: (id, message) => browser.tabs.sendMessage(id, message),
       },
     );
-    return thumbnail === undefined ? {} : { thumbnail };
+    // M3 — the popup shows what Fluid Deck would classify this page as. A
+    // metadata read failure simply omits the chip; the capture still works.
+    let detectedType: string | undefined;
+    try {
+      const metadata = await extractForCapture({ url: tab.url ?? "", tabId });
+      detectedType = detectResourceType({
+        url: tab.url ?? "",
+        ogType: metadata.ogType,
+        twitterCard: metadata.twitterCard,
+        siteName: metadata.siteName,
+        hasArticleText: Boolean(metadata.articleText),
+      }).type;
+    } catch {
+      detectedType = undefined;
+    }
+    return {
+      ...(thumbnail === undefined ? {} : { thumbnail }),
+      ...(detectedType === undefined ? {} : { detectedType }),
+    };
   } catch (error) {
     console.info("[Fluid Deck] popup preview: capture skipped %o", error);
     return {};
