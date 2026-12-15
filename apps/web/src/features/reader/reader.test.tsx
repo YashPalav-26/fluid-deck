@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ToastProvider } from "../../contexts/toast.tsx";
 import { db } from "../../persistence/db.ts";
 import { createResource } from "../../repositories/resources.ts";
-import { saveResourceArchive } from "../../repositories/archives.ts";
 import {
   addArticleHighlight,
   getResourceArticle,
@@ -17,8 +16,7 @@ import { applyHighlightMarks, sanitizeArticleHtml } from "./reader-utils.ts";
 
 beforeEach(async () => {
   await db.open();
-  await db.transaction("rw", [db.resources, db.resourceArticles, db.resourceArchives], async () => {
-    await db.resourceArchives.clear();
+  await db.transaction("rw", [db.resources, db.resourceArticles], async () => {
     await db.resourceArticles.clear();
     await db.resources.clear();
   });
@@ -26,7 +24,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup();
-  await db.resourceArchives.clear();
   await db.resourceArticles.clear();
   await db.resources.clear();
 });
@@ -100,42 +97,6 @@ describe("ReaderView", () => {
     });
     expect(document.querySelector("script")).toBeNull();
     expect(document.querySelector("img[onerror]")).toBeNull();
-  });
-
-  it("shows the Archived HTML badge and renders a locked-down sandboxed snapshot", async () => {
-    const { resource } = await createResource(db, {
-      url: "https://example.com/offline",
-      title: "Offline Copy",
-    });
-    await saveResourceArticle(db, resource.id, {
-      articleText: "Reader text stays available.",
-      articleHtml: "<p>Reader text stays available.</p>",
-      wordCount: 4,
-    });
-    await saveResourceArchive(db, resource.id, {
-      htmlSnapshot:
-        "<!doctype html><html><body><p>Offline snapshot text</p><script>window.__xss=1</script><img src='x' onerror='alert(1)'></body></html>",
-      sourceUrl: resource.url,
-    });
-
-    render(
-      <ToastProvider>
-        <ReaderView resource={resource} open={true} onOpenChange={() => undefined} />
-      </ToastProvider>,
-    );
-
-    expect(await screen.findByText("Archived HTML")).toBeInTheDocument();
-    expect(screen.queryByTestId("archive-snapshot")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "View snapshot" }));
-
-    const frame = await screen.findByTitle("Archived HTML snapshot");
-    expect(frame).toHaveAttribute("sandbox", "");
-    expect(frame).not.toHaveAttribute("allow-scripts");
-    expect(frame).not.toHaveAttribute("allow-same-origin");
-    const srcDoc = frame.getAttribute("srcdoc") ?? "";
-    expect(srcDoc).toContain("Offline snapshot text");
-    expect(srcDoc).not.toContain("<script");
-    expect(srcDoc).not.toContain("onerror");
   });
 
   it("saves a new highlight from selected text and persists it", async () => {
