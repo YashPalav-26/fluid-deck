@@ -41,10 +41,6 @@ export interface CaptureMetadata {
   articleHtml?: string;
   byline?: string;
   wordCount?: number;
-  /** Opt-in single-file HTML snapshot (capped by the shared archive budget). */
-  archiveHtml?: string;
-  /** Why the snapshot was skipped, e.g. `size_cap_exceeded`. */
-  archiveTruncatedReason?: string;
   /** `og:type`, when the page declared one. Feeds type detection (M3). */
   ogType?: string;
   /** `twitter:card`, when the page declared one. Feeds type detection (M3). */
