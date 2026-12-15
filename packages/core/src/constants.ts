@@ -14,14 +14,30 @@ export const DB_NAME = "fluid-deck";
  */
 export const SCHEMA_VERSION = 4;
 
-/** FR-CAP-004 approved 8-value enum (PRD + Phase 2.2 §2.1). */
+/**
+ * Resource type vocabulary. The original 8 (FR-CAP-004) plus broader categories
+ * the classifier can now detect: blog, docs, api, podcast, repo, skill, paper,
+ * course, forum, social, chat and model. `other` stays the honest fallback.
+ */
 export const RESOURCE_TYPES = [
   "article",
+  "blog",
+  "docs",
+  "api",
   "video",
+  "podcast",
   "github",
+  "repo",
+  "skill",
   "npm",
   "pdf",
+  "paper",
   "design",
+  "course",
+  "forum",
+  "social",
+  "chat",
+  "model",
   "tool",
   "other",
 ] as const;
