@@ -8,6 +8,7 @@ function doc(id: string, title: string, updatedAt = 1): WorkerSearchDocument {
     title,
     tagsText: "",
     description: "",
+    articleText: "",
     urlText: "",
     collectionsText: "",
     typeText: "article",
