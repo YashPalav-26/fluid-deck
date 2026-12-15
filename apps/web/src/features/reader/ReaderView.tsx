@@ -9,14 +9,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Copy, Type, X } from "lucide-react";
-import type { Resource, ResourceArchive, ResourceArticle } from "@fluid-deck/core";
+import type { Resource, ResourceArticle } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { useToast } from "../../contexts/toast.tsx";
 import { db } from "../../persistence/db.ts";
-import { getResourceArchive } from "../../repositories/archives.ts";
 import {
   addArticleHighlight,
   countArticleWords,
@@ -29,7 +28,6 @@ import {
   applyHighlightMarks,
   normalizeSelectionText,
   readingTimeMinutes,
-  sanitizeArchiveSnapshot,
   sanitizeArticleHtml,
   splitParagraphs,
 } from "./reader-utils.ts";
@@ -71,8 +69,6 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
   const { pushToast } = useToast();
   const resourceId = resource?.id ?? null;
   const [article, setArticle] = useState<ResourceArticle | null>(null);
-  const [archive, setArchive] = useState<ResourceArchive | null>(null);
-  const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -90,21 +86,17 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
     setNote("");
     setNoteOpen(false);
     setPasteText("");
-    setSnapshotOpen(false);
     void (async () => {
       try {
         const row = await getResourceArticle(db, resourceId);
-        const archiveRow = await getResourceArchive(db, resourceId).catch(() => null);
         if (cancelled) return;
         setArticle(row);
-        setArchive(archiveRow);
         setPasteOpen(
           row === null || (row.articleText.trim() === "" && row.articleHtml.trim() === ""),
         );
       } catch {
         if (cancelled) return;
         setArticle(null);
-        setArchive(null);
         setPasteOpen(true);
       } finally {
         if (!cancelled) setLoading(false);
@@ -118,10 +110,6 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
   const sanitizedHtml = useMemo(
     () => sanitizeArticleHtml(article?.articleHtml ?? ""),
     [article?.articleHtml],
-  );
-  const sanitizedSnapshot = useMemo(
-    () => (archive === null ? "" : sanitizeArchiveSnapshot(archive.htmlSnapshot)),
-    [archive],
   );
   const plainText = article?.articleText.trim() ?? "";
   const hasContent = Boolean(article && (sanitizedHtml !== "" || plainText !== ""));
@@ -260,14 +248,6 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
                 {readingTimeMinutes(article.wordCount, article.articleText)} min read
               </span>
             ) : null}
-            {archive ? (
-              <span
-                data-testid="archive-badge"
-                className="rounded-full border border-accent/40 bg-accent-soft px-2 py-0.5 text-xs text-ink"
-              >
-                Archived HTML
-              </span>
-            ) : null}
             <div
               role="group"
               aria-label="Reader font size"
@@ -292,37 +272,12 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
                 </button>
               ))}
             </div>
-            {archive ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-pressed={snapshotOpen}
-                onClick={() => setSnapshotOpen((value) => !value)}
-              >
-                View snapshot
-              </Button>
-            ) : null}
             {hasContent ? (
               <Button variant="secondary" size="sm" onClick={() => setPasteOpen((value) => !value)}>
                 {pasteOpen ? "Close paste" : "Paste article text"}
               </Button>
             ) : null}
           </div>
-
-          {archive && snapshotOpen ? (
-            <div
-              data-testid="archive-snapshot"
-              className="overflow-hidden rounded-card border border-line bg-surface"
-            >
-              <iframe
-                title="Archived HTML snapshot"
-                sandbox=""
-                srcDoc={sanitizedSnapshot}
-                referrerPolicy="no-referrer"
-                className="h-[60dvh] w-full bg-white"
-              />
-            </div>
-          ) : null}
 
           {pasteOpen ? (
             <div className="space-y-2 rounded-card border border-line bg-raised p-3">
