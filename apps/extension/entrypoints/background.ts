@@ -34,7 +34,12 @@ import type {
   PopupCaptureResult,
   SavedCaptureEntry,
 } from "@fluid-deck/extension-core";
-import { APP_URL_PATTERNS } from "../src/bridge-config.ts";
+import {
+  APP_URL_PATTERNS,
+  CUSTOM_ORIGIN_STORAGE_KEY,
+  resolveAppOrigins,
+  urlPatternsFor,
+} from "../src/bridge-config.ts";
 import { capturePageThumbnail } from "../src/capture-screenshot.ts";
 import { extractMetadataFromTab } from "../src/capture-metadata.ts";
 import type { ScriptPublicPath } from "wxt/utils/inject-script";
@@ -57,6 +62,24 @@ import type { ScriptPublicPath } from "wxt/utils/inject-script";
  */
 
 const STORAGE_KEY = OUTBOX_STORAGE_KEY;
+
+/**
+ * Bridge origins for this worker: the two dev origins plus the optional
+ * user-configured PWA origin. Refreshed from storage on every reconcile and on
+ * a storage change, so a saved origin takes effect without a reload.
+ */
+let appPatterns: string[] = [...APP_URL_PATTERNS];
+
+async function refreshAppPatterns(): Promise<string[]> {
+  try {
+    const stored = await browser.storage.local.get(CUSTOM_ORIGIN_STORAGE_KEY);
+    const custom = stored[CUSTOM_ORIGIN_STORAGE_KEY];
+    appPatterns = urlPatternsFor(resolveAppOrigins(typeof custom === "string" ? custom : null));
+  } catch {
+    appPatterns = [...APP_URL_PATTERNS];
+  }
+  return appPatterns;
+}
 
 /**
  * Internal liveness probe — never a bridge protocol message. The relay ignores
@@ -200,7 +223,7 @@ function bridgeContentScriptFiles(): string[] {
       if (files.length === 0) continue;
       const matches = entry.matches ?? [];
       if (matches.includes("<all_urls>")) continue;
-      if (matches.some((pattern) => APP_URL_PATTERNS.includes(pattern))) return [...files];
+      if (matches.some((pattern) => appPatterns.includes(pattern))) return [...files];
     }
   } catch {
     // No manifest means no recovery; delivery keeps retrying on its own.
@@ -322,8 +345,9 @@ function reconcileAlarm() {
 async function discoverAppTabs(): Promise<boolean> {
   let reachable = false;
   try {
-    const tabs = await browser.tabs.query({ url: APP_URL_PATTERNS });
-    console.info("[Fluid Deck] bridge: %d app tab(s) for %o", tabs.length, APP_URL_PATTERNS);
+    const patterns = await refreshAppPatterns();
+    const tabs = await browser.tabs.query({ url: patterns });
+    console.info("[Fluid Deck] bridge: %d app tab(s) for %o", tabs.length, patterns);
     for (const tab of tabs) {
       if (tab.id === undefined) continue;
       if (await ensureBridgeRelay(tab.id)) {
@@ -787,6 +811,12 @@ export default defineBackground(() => {
   browser.tabs.onRemoved.addListener((tabId) => {
     transport.forgetTab(tabId);
   });
+  // A saved PWA origin changes the bridge allowlist; rediscover tabs so the
+  // new origin is picked up without reloading the extension.
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local" || !(CUSTOM_ORIGIN_STORAGE_KEY in changes)) return;
+    void refreshAppPatterns().then(() => discoverAppTabs());
+  });
   // EXT-005 — context menu: the browser supplies the tab that was clicked, so
   // no extra query (and no `tabs` permission) is needed.
   // An install or update is the moment Chrome drops every content-script
@@ -810,7 +840,7 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.status !== "loading" && changeInfo.url === undefined) return;
     const url = tab.url ?? "";
-    if (APP_URL_PATTERNS.some((pattern) => patternMatches(pattern, url))) {
+    if (appPatterns.some((pattern) => patternMatches(pattern, url))) {
       transport.markCandidate(tabId);
     } else {
       transport.forgetTab(tabId);
