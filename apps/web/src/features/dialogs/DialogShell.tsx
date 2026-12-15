@@ -58,6 +58,8 @@ interface DialogShellProps {
    * short content such as a confirmation, capped at the sheet height.
    */
   height?: "full" | "auto";
+  /** `reader` widens the dialog for long-form reading; forms keep `max-w-lg`. */
+  size?: "default" | "reader";
   children: ReactNode;
 }
 
@@ -67,6 +69,7 @@ export function DialogShell({
   title,
   description,
   height = "full",
+  size = "default",
   children,
 }: DialogShellProps) {
   // Opened by plain buttons, not by a Radix `Dialog.Trigger`, so Radix has no
@@ -99,7 +102,7 @@ export function DialogShell({
             "deck-dialog",
             "fixed top-1/2 left-1/2 z-[var(--z-dialog)] max-h-[85dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
             "overflow-auto overscroll-contain rounded-dialog border border-line bg-surface p-6 shadow-dialog focus:outline-none",
-            "max-w-lg",
+            size === "reader" ? "max-w-3xl" : "max-w-lg",
             // Sheet: anchored to the bottom edge, full width, rounded top only.
             "max-md:inset-x-0 max-md:top-auto max-md:bottom-0",
             height === "full"
