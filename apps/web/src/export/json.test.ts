@@ -3,10 +3,17 @@
  * IMPORT-006 - JSON export against a real database (fake-indexeddb).
  * jsdom is needed for Blob/URL and because the Raindrop validator imports DOMPurify.
  */
+import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE, resourceSchema, type Resource } from "@fluid-deck/core";
-import type { FluidDeckDatabase } from "../persistence/db.ts";
+import { FluidDeckDatabase } from "../persistence/db.ts";
 import { validateRaindropImport } from "../import/validate.ts";
+import { commitImport, memoryCheckpointStore } from "../import/commit.ts";
+import {
+  addArticleHighlight,
+  getResourceArticle,
+  saveResourceArticle,
+} from "../repositories/articles.ts";
 import { createCollection } from "../repositories/collections.ts";
 import { addResourceToCollection, addTagToResource } from "../repositories/relationships.ts";
 import { createResource, softDeleteResource } from "../repositories/resources.ts";
@@ -368,5 +375,43 @@ describe("IMPORT-006: JSON export", () => {
       "Nebula Addendum",
       "Nebula Guide",
     ]);
+  });
+
+  it("exports and re-imports resourceArticles with highlights", async () => {
+    const saved = await createResource(db, {
+      url: "https://article-export.example/read",
+      title: "Exported Article",
+      type: "article",
+    });
+    await saveResourceArticle(db, saved.resource.id, {
+      articleText: "Layer one text for export.",
+      articleHtml: "<p>Layer one text for export.</p>",
+      byline: "Ada",
+      siteName: "Example",
+      wordCount: 5,
+    });
+    await addArticleHighlight(db, saved.resource.id, { text: "one text", note: "Keep" });
+    const exported = await exportJson(db, { kind: "all" });
+    const validated = validateRaindropImport(await exported.blob.text());
+    expect(validated.resources[0]?.meta.article?.articleText).toBe("Layer one text for export.");
+    expect(validated.resources[0]?.meta.article?.highlights).toHaveLength(1);
+
+    const fresh = new FluidDeckDatabase(`fluid-deck-article-import-${crypto.randomUUID()}`);
+    await fresh.open();
+    try {
+      await commitImport(fresh, validated, { checkpointStore: memoryCheckpointStore() });
+      const restoredResource = await fresh.resources
+        .where("canonicalUrl")
+        .equals(saved.resource.canonicalUrl)
+        .first();
+      expect(restoredResource).toBeDefined();
+      const restoredArticle = await getResourceArticle(fresh, restoredResource!.id);
+      expect(restoredArticle?.articleText).toBe("Layer one text for export.");
+      expect(restoredArticle?.byline).toBe("Ada");
+      expect(restoredArticle?.highlights[0]?.note).toBe("Keep");
+    } finally {
+      fresh.close();
+      await fresh.delete();
+    }
   });
 });
