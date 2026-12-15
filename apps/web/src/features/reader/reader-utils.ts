@@ -60,43 +60,6 @@ export function sanitizeArticleHtml(html: string): string {
   return DOMPurify.sanitize(html, READER_SANITIZE_CONFIG);
 }
 
-/**
- * Sanitizes a full archived HTML document before it is handed to a `srcDoc`
- * iframe with an empty sandbox. It keeps document structure, inline styles and
- * images for offline readability, while removing active content and forms.
- */
-export const ARCHIVE_SANITIZE_CONFIG = {
-  WHOLE_DOCUMENT: true,
-  FORBID_TAGS: [
-    "script",
-    "noscript",
-    "iframe",
-    "frame",
-    "frameset",
-    "object",
-    "embed",
-    "applet",
-    "form",
-    "input",
-    "button",
-    "select",
-    "textarea",
-    "base",
-    "meta",
-    "link",
-    "template",
-    "svg",
-    "math",
-  ],
-  FORBID_ATTR: ["srcdoc", "srcset", "formaction", "action"],
-  ALLOW_DATA_ATTR: false,
-};
-
-export function sanitizeArchiveSnapshot(html: string): string {
-  if (typeof html !== "string" || html === "") return "";
-  return DOMPurify.sanitize(html, ARCHIVE_SANITIZE_CONFIG);
-}
-
 const WORDS_PER_MINUTE = 200;
 
 export function readingTimeMinutes(wordCount: number, text = ""): number {
