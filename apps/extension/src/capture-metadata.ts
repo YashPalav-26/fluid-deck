@@ -54,13 +54,9 @@ async function readOnce(
   tabId: number,
   apis: CaptureMetadataApis,
   timeoutMs: number,
-  archiveSnapshot?: boolean,
 ): Promise<CaptureMetadata | undefined> {
   const response = await withTimeout(
-    apis.sendMessage(tabId, {
-      type: READ_METADATA_MESSAGE,
-      ...(archiveSnapshot === true ? { archiveSnapshot: true } : {}),
-    }),
+    apis.sendMessage(tabId, { type: READ_METADATA_MESSAGE }),
     timeoutMs,
   );
   return isCaptureMetadata(response) ? response : undefined;
@@ -73,16 +69,16 @@ async function readOnce(
  * this extension load) is the one recoverable case: inject, then retry once.
  */
 export async function extractMetadataFromTab(
-  target: { url: string; tabId?: number; archiveSnapshot?: boolean },
+  target: { url: string; tabId?: number },
   apis: CaptureMetadataApis,
 ): Promise<CaptureMetadata> {
-  const { url, tabId, archiveSnapshot } = target;
+  const { url, tabId } = target;
   if (tabId === undefined) return fallbackMetadata(url);
 
   const timeoutMs = apis.timeoutMs ?? EXTRACTION_TIMEOUT_MS;
 
   try {
-    const metadata = await readOnce(tabId, apis, timeoutMs, archiveSnapshot);
+    const metadata = await readOnce(tabId, apis, timeoutMs);
     if (metadata !== undefined) return metadata;
     console.info("[Fluid Deck] capture: content script returned no usable metadata");
     return fallbackMetadata(url);
@@ -104,7 +100,7 @@ export async function extractMetadataFromTab(
   }
 
   try {
-    const metadata = await readOnce(tabId, apis, timeoutMs, archiveSnapshot);
+    const metadata = await readOnce(tabId, apis, timeoutMs);
     if (metadata !== undefined) return metadata;
     console.info("[Fluid Deck] capture: injected content script returned no metadata");
   } catch (error) {
