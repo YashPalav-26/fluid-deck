@@ -54,6 +54,8 @@ export interface SearchHit {
   score: number;
   matchedTerms: string[];
   partial: boolean;
+  /** Short excerpt when the query matched inside the article body. */
+  matchedSnippet?: string;
 }
 
 const DEFAULT_LIMIT = 500;
@@ -83,6 +85,7 @@ export function searchIndex(
         score: hit.score,
         matchedTerms: hit.matchedTerms,
         partial: result.partial,
+        ...(hit.matchedSnippet === undefined ? {} : { matchedSnippet: hit.matchedSnippet }),
       };
     })
     .filter((hit): hit is SearchHit => hit !== null);
@@ -377,12 +380,14 @@ async function loadSearchSnapshot(
   const resources = await listResources(database);
   checkCurrent();
 
-  const [tags, collections, resourceTags, resourceCollections] = await Promise.all([
-    database.tags.toArray(),
-    database.collections.toArray(),
-    database.resourceTags.toArray(),
-    database.resourceCollections.toArray(),
-  ]);
+  const [tags, collections, resourceTags, resourceCollections, resourceArticles] =
+    await Promise.all([
+      database.tags.toArray(),
+      database.collections.toArray(),
+      database.resourceTags.toArray(),
+      database.resourceCollections.toArray(),
+      database.resourceArticles.toArray(),
+    ]);
   checkCurrent();
 
   const tagNameById = new Map<string, string>();
@@ -410,10 +415,16 @@ async function loadSearchSnapshot(
     if (existing) existing.push(name);
     else collectionNamesByResourceId.set(join.resourceId, [name]);
   }
+  const articleTextByResourceId = new Map<string, string>();
+  for (const article of resourceArticles) {
+    if (article && typeof article.articleText === "string" && article.articleText !== "") {
+      articleTextByResourceId.set(article.resourceId, article.articleText);
+    }
+  }
 
   return {
     resources,
-    context: { tagNamesByResourceId, collectionNamesByResourceId },
+    context: { tagNamesByResourceId, collectionNamesByResourceId, articleTextByResourceId },
     resourcesById: new Map(resources.map((resource) => [resource.id, resource])),
   };
 }
@@ -1087,17 +1098,23 @@ async function loadSearchContext(
 ): Promise<SearchContext> {
   let resourceTags;
   let resourceCollections;
+  let resourceArticles;
   let tags;
   let collections;
 
   if (resourceIds) {
     const uniqueIds = [...new Set(resourceIds)];
     if (uniqueIds.length === 0) {
-      return { tagNamesByResourceId: new Map(), collectionNamesByResourceId: new Map() };
+      return {
+        tagNamesByResourceId: new Map(),
+        collectionNamesByResourceId: new Map(),
+        articleTextByResourceId: new Map(),
+      };
     }
-    [resourceTags, resourceCollections] = await Promise.all([
+    [resourceTags, resourceCollections, resourceArticles] = await Promise.all([
       database.resourceTags.where("resourceId").anyOf(uniqueIds).toArray(),
       database.resourceCollections.where("resourceId").anyOf(uniqueIds).toArray(),
+      database.resourceArticles.where("resourceId").anyOf(uniqueIds).toArray(),
     ]);
     const uniqueTagIds = [...new Set(resourceTags.map((join) => join.tagId))];
     const uniqueCollectionIds = [...new Set(resourceCollections.map((join) => join.collectionId))];
@@ -1110,11 +1127,12 @@ async function loadSearchContext(
     tags = tagRows.filter((row): row is NonNullable<typeof row> => Boolean(row));
     collections = collectionRows.filter((row): row is NonNullable<typeof row> => Boolean(row));
   } else {
-    [tags, collections, resourceTags, resourceCollections] = await Promise.all([
+    [tags, collections, resourceTags, resourceCollections, resourceArticles] = await Promise.all([
       database.tags.toArray(),
       database.collections.toArray(),
       database.resourceTags.toArray(),
       database.resourceCollections.toArray(),
+      database.resourceArticles.toArray(),
     ]);
   }
 
@@ -1145,7 +1163,14 @@ async function loadSearchContext(
     else collectionNamesByResourceId.set(join.resourceId, [name]);
   }
 
-  return { tagNamesByResourceId, collectionNamesByResourceId };
+  const articleTextByResourceId = new Map<string, string>();
+  for (const article of resourceArticles) {
+    if (article && typeof article.articleText === "string" && article.articleText !== "") {
+      articleTextByResourceId.set(article.resourceId, article.articleText);
+    }
+  }
+
+  return { tagNamesByResourceId, collectionNamesByResourceId, articleTextByResourceId };
 }
 
 function searchableChanged(previous: Resource | undefined, next: Resource): boolean {
@@ -1906,6 +1931,8 @@ export interface FacetedSearchMetadata {
   collectionCounts: Record<string, number>;
   tagCounts: Record<string, number>;
   unorganizedCount: number;
+  /** Body-match snippets keyed by resource id. */
+  snippets: Record<string, string>;
   cap: number;
 }
 
@@ -2236,6 +2263,7 @@ async function performFacetedSearch(
         score: hit.score,
         matchedTerms: hit.matchedTerms,
         partial,
+        ...(hit.matchedSnippet === undefined ? {} : { matchedSnippet: hit.matchedSnippet }),
       });
     });
   } else if (query.length > 0 && index) {
@@ -2382,6 +2410,11 @@ async function performFacetedSearch(
     return { resource, score: 0, matchedTerms: [], partial };
   });
 
+  const snippets: Record<string, string> = {};
+  for (const hit of hits) {
+    if (hit.matchedSnippet !== undefined) snippets[hit.resource.id] = hit.matchedSnippet;
+  }
+
   const resultArray = capped as FacetedSearchResult;
   const metadata: FacetedSearchMetadata = {
     resources: capped,
@@ -2406,6 +2439,7 @@ async function performFacetedSearch(
     collectionCounts,
     tagCounts,
     unorganizedCount,
+    snippets,
     cap,
   };
   Object.assign(resultArray, metadata);
