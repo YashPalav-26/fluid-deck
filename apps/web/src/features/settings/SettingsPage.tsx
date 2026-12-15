@@ -51,7 +51,7 @@ import { Input } from "../../components/ui/Input.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
-import { useTrashCounts } from "../../hooks/queries.ts";
+import { useTrashCounts, useLoadSampleLibrary } from "../../hooks/queries.ts";
 import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 
 /** Short label for the readout; the advice line carries the sentence. */
@@ -118,6 +118,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const { theme, switchTheme } = useAnimatedTheme();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
+  const loadSample = useLoadSampleLibrary();
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: readPrefs });
   const [days, setDays] = useState(String(DEFAULT_PURGE_RETENTION_DAYS));
   const [importOpen, setImportOpen] = useState(false);
@@ -335,9 +336,30 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
           title="Import"
           description="Bring in browser bookmarks (HTML) or a Raindrop export (JSON). You see a preview and resolve duplicates before anything is saved."
         >
-          <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-            Import bookmarks…
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
+              Import bookmarks…
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                loadSample.mutate(undefined, {
+                  onSuccess: (result) => {
+                    if (result.addedCount === 0) {
+                      pushToast("Sample library is already loaded");
+                      return;
+                    }
+                    pushToast(`Loaded ${result.addedCount} sample resources`);
+                  },
+                  onError: () => pushToast("Could not load the sample library"),
+                })
+              }
+              disabled={loadSample.isPending}
+            >
+              {loadSample.isPending ? "Loading sample…" : "Load sample library"}
+            </Button>
+          </div>
         </Section>
 
         <Section
