@@ -14,6 +14,7 @@ import {
   getResourceArticle,
   saveResourceArticle,
 } from "../repositories/articles.ts";
+import { getResourceArchive, saveResourceArchive } from "../repositories/archives.ts";
 import { createCollection } from "../repositories/collections.ts";
 import { addResourceToCollection, addTagToResource } from "../repositories/relationships.ts";
 import { createResource, softDeleteResource } from "../repositories/resources.ts";
@@ -48,6 +49,7 @@ interface ExportedItem {
   collection: { $id: string } | null;
   tags: string[];
   created: string;
+  archive?: { html: string; byteSize: number; capturedAt: number; sourceUrl: string };
 }
 
 interface ExportedFile {
@@ -409,6 +411,50 @@ describe("IMPORT-006: JSON export", () => {
       expect(restoredArticle?.articleText).toBe("Layer one text for export.");
       expect(restoredArticle?.byline).toBe("Ada");
       expect(restoredArticle?.highlights[0]?.note).toBe("Keep");
+    } finally {
+      fresh.close();
+      await fresh.delete();
+    }
+  });
+
+  it("excludes offline HTML snapshots by default and includes them only when opted in", async () => {
+    const saved = await createResource(db, {
+      url: "https://archive-export.example/read",
+      title: "Archived Page",
+    });
+    const html = "<!doctype html><html><body><p>Offline copy</p></body></html>";
+    await saveResourceArchive(db, saved.resource.id, {
+      htmlSnapshot: html,
+      sourceUrl: saved.resource.url,
+      capturedAt: 777,
+    });
+
+    const plain = await exportJson(db, { kind: "all" });
+    const plainData = (await readJson(plain.blob)) as { items: ExportedItem[] };
+    expect(plainData.items[0]?.archive).toBeUndefined();
+
+    const withArchive = await exportJson(db, { kind: "all" }, { includeArchives: true });
+    const archiveData = (await readJson(withArchive.blob)) as {
+      items: Array<ExportedItem & { archive?: { html: string; sourceUrl: string } }>;
+    };
+    expect(archiveData.items[0]?.archive).toMatchObject({
+      html,
+      sourceUrl: saved.resource.url,
+    });
+
+    const validated = validateRaindropImport(await withArchive.blob.text());
+    expect(validated.resources[0]?.meta.archive?.htmlSnapshot).toBe(html);
+
+    const fresh = new FluidDeckDatabase(`fluid-deck-archive-import-${crypto.randomUUID()}`);
+    await fresh.open();
+    try {
+      await commitImport(fresh, validated, { checkpointStore: memoryCheckpointStore() });
+      const restored = await fresh.resources
+        .where("canonicalUrl")
+        .equals(saved.resource.canonicalUrl)
+        .first();
+      expect(restored).toBeDefined();
+      expect((await getResourceArchive(fresh, restored!.id))?.htmlSnapshot).toBe(html);
     } finally {
       fresh.close();
       await fresh.delete();
