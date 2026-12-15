@@ -22,8 +22,10 @@ import {
   collectionInputSchema,
   MAX_NAME_LENGTH,
   RESOURCE_TYPES,
+  resourceArticleSchema,
   resourceInputSchema,
   tagSchema,
+  type ResourceArticle,
   type ResourceType,
 } from "@fluid-deck/core";
 import { displayTagName, normalizeTagName } from "../repositories/tags.ts";
@@ -64,10 +66,14 @@ export interface ImportWarning {
 }
 
 /** Import-only data kept beside the resource, never inside it. */
+export type ImportedArticle = Omit<ResourceArticle, "resourceId" | "updatedAt">;
+
 export interface ImportResourceMeta {
   createdAt?: number;
   collectionSourceIds: string[];
   tags: string[];
+  /** Reader article + highlights restored from a Fluid Deck JSON export. */
+  article?: ImportedArticle;
 }
 
 export interface ValidatedImportResource {
@@ -343,6 +349,7 @@ function addResource(
       ...(meta.createdAt === undefined ? {} : { createdAt: meta.createdAt }),
       collectionSourceIds: meta.collectionSourceIds,
       tags: metaTags(meta.tags, warnings),
+      ...(meta.article === undefined ? {} : { article: meta.article }),
     },
   });
 }
@@ -437,6 +444,36 @@ export function validateHtmlImport(html: string): ValidatedImport {
 interface PayloadExtras {
   collectionIds: string[];
   faviconUrl?: string;
+  article?: ImportedArticle;
+}
+
+const ARTICLE_PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
+
+function parseImportedArticle(value: unknown): ImportedArticle | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  const parsed = resourceArticleSchema.safeParse({
+    resourceId: ARTICLE_PLACEHOLDER_ID,
+    articleText: typeof record["text"] === "string" ? record["text"] : "",
+    articleHtml: typeof record["html"] === "string" ? record["html"] : "",
+    byline: typeof record["byline"] === "string" ? record["byline"] : "",
+    siteName: typeof record["siteName"] === "string" ? record["siteName"] : "",
+    wordCount:
+      typeof record["wordCount"] === "number" && Number.isFinite(record["wordCount"])
+        ? Math.max(0, Math.floor(record["wordCount"]))
+        : 0,
+    highlights: Array.isArray(record["highlights"]) ? record["highlights"] : [],
+    updatedAt: 0,
+  });
+  if (!parsed.success) return undefined;
+  return {
+    articleText: parsed.data.articleText,
+    articleHtml: parsed.data.articleHtml,
+    byline: parsed.data.byline,
+    siteName: parsed.data.siteName,
+    wordCount: parsed.data.wordCount,
+    highlights: parsed.data.highlights,
+  };
 }
 
 function canonicalKey(value: string): string | null {
@@ -468,12 +505,14 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
       : [];
     const faviconUrl = typeof record["faviconUrl"] === "string" ? record["faviconUrl"].trim() : "";
     const usableFavicon = canonicalKey(faviconUrl) !== null ? faviconUrl : undefined;
-    if (ids.length === 0 && usableFavicon === undefined) continue;
+    const article = parseImportedArticle(record["article"]);
+    if (ids.length === 0 && usableFavicon === undefined && article === undefined) continue;
     const key = canonicalKey(link);
     if (key === null) continue;
     extras.set(key, {
       collectionIds: [...new Set(ids.map((value) => value.trim()))],
       ...(usableFavicon === undefined ? {} : { faviconUrl: usableFavicon }),
+      ...(article === undefined ? {} : { article }),
     });
   }
   return extras;
@@ -527,6 +566,7 @@ export function validateRaindropImport(json: string): ValidatedImport {
         extra && extra.collectionIds.length > 0
           ? extra.collectionIds
           : resource.collectionSourceIds,
+      ...(extra?.article === undefined ? {} : { article: extra.article }),
     });
   });
 
