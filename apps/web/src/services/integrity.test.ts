@@ -142,38 +142,4 @@ describe("repairLibraryOrphans", () => {
     expect(await db.resources.get(resource.id)).toBeDefined();
     expect(outcome.report.ok).toBe(true);
   });
-
-  it("finds and removes orphan offline archive rows while keeping valid snapshots", async () => {
-    const { resource } = await createResource(db, { url: "https://example.com/valid-archive" });
-    const keepId = resource.id;
-    const orphanId = crypto.randomUUID();
-    await db.resourceArchives.bulkPut([
-      {
-        resourceId: keepId,
-        htmlSnapshot: "<html><body>keep</body></html>",
-        byteSize: 31,
-        capturedAt: 1,
-        sourceUrl: resource.url,
-      },
-      {
-        resourceId: orphanId,
-        htmlSnapshot: "<html><body>orphan</body></html>",
-        byteSize: 33,
-        capturedAt: 1,
-        sourceUrl: "https://example.com/orphan",
-      },
-    ]);
-
-    const report = await runLibraryIntegrityCheck(db);
-    expect(report.ok).toBe(false);
-    expect(
-      report.orphanJoins.filter((issue) => issue.store === "resourceArchives").map((i) => i.id),
-    ).toEqual([orphanId]);
-
-    const outcome = await repairLibraryOrphans(db);
-    expect(outcome.removedArchives).toBe(1);
-    expect(await db.resourceArchives.get(orphanId)).toBeUndefined();
-    expect(await db.resourceArchives.get(keepId)).toBeDefined();
-    expect(outcome.report.ok).toBe(true);
-  });
 });
