@@ -18,6 +18,8 @@ export const PREFERENCE_KEYS = [
   // dismissed the reminder card. ISO timestamps; "" means never.
   "lastBackupAt",
   "backupReminderDismissedAt",
+  // Stage 1 — opt-in single-file HTML archival. Off by default.
+  "archiveSnapshotsEnabled",
 ] as const;
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
@@ -37,6 +39,7 @@ export const DEFAULT_PREFERENCES: Readonly<Record<PreferenceKey, string>> = {
   searchSchemaVersion: "1",
   lastBackupAt: "",
   backupReminderDismissedAt: "",
+  archiveSnapshotsEnabled: "false",
 };
 
 export const THEME_VALUES = ["light", "dark"] as const;
