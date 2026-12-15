@@ -16,7 +16,7 @@ describe("core public surface", () => {
   it("exports approved constants", () => {
     expect(APP_NAME).toBe("Fluid Deck");
     expect(DB_NAME).toBe("fluid-deck");
-    expect(SCHEMA_VERSION).toBe(3);
+    expect(SCHEMA_VERSION).toBe(4);
   });
 
   it("exports the approved enums", () => {
