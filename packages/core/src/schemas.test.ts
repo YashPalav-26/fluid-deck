@@ -56,7 +56,7 @@ describe("resource schema", () => {
   });
 
   it("rejects an unknown resource type", () => {
-    expect(resourceSchema.safeParse({ ...resource, type: "podcast" }).success).toBe(false);
+    expect(resourceSchema.safeParse({ ...resource, type: "spreadsheet" }).success).toBe(false);
     expect(resourceSchema.safeParse({ ...resource, type: "github" }).success).toBe(true);
   });
 
