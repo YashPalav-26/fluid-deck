@@ -9,7 +9,6 @@
 import { z } from "zod";
 import {
   EXTRACTION_STATUSES,
-  MAX_ARCHIVE_BYTES,
   MAX_ARTICLE_LENGTH,
   MAX_DOMAIN_LENGTH,
   MAX_EXTRACTION_NOTES,
@@ -226,24 +225,6 @@ export const resourceArticleSchema = z.object({
 });
 
 export type ResourceArticle = z.infer<typeof resourceArticleSchema>;
-
-// ---------------------------------------------------------------------------
-// offline HTML archives (1:1 with resources)
-// ---------------------------------------------------------------------------
-
-export const resourceArchiveSchema = z.object({
-  resourceId: uuidSchema,
-  htmlSnapshot: z
-    .string()
-    .refine((value) => new TextEncoder().encode(value).byteLength <= MAX_ARCHIVE_BYTES, {
-      message: `Snapshot must be at most ${MAX_ARCHIVE_BYTES} bytes`,
-    }),
-  byteSize: z.number().int().nonnegative().max(MAX_ARCHIVE_BYTES),
-  capturedAt: timestampSchema,
-  sourceUrl: httpUrlSchema,
-});
-
-export type ResourceArchive = z.infer<typeof resourceArchiveSchema>;
 
 // ---------------------------------------------------------------------------
 // saved searches
