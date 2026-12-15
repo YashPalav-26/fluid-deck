@@ -10,6 +10,7 @@ Bookmarks, articles, repos, tools and design references — one calm deck, filed
 browser you own. No account. No cloud. No telemetry.
 
 [![Local first](https://img.shields.io/badge/local_first-no_cloud-18A97C?style=flat-square&labelColor=121516)](https://github.com/YashPalav-26/fluid-deck)
+[![License: MIT](https://img.shields.io/badge/License-MIT-18A97C?style=flat-square&labelColor=121516)](LICENSE)
 [![React 19](https://img.shields.io/badge/React-19-18A97C?style=flat-square&labelColor=121516)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-18A97C?style=flat-square&labelColor=121516)](https://www.typescriptlang.org)
 [![Manifest V3](https://img.shields.io/badge/Extension-Manifest_V3-18A97C?style=flat-square&labelColor=121516)](https://developer.chrome.com/docs/extensions/develop/migrate)
@@ -109,6 +110,12 @@ instance fails instead of drifting to another port). The extension bridge accept
 only `http://localhost:5199` and `http://127.0.0.1:5199`; any other host or port is
 ignored on purpose.
 
+**First run?** The empty library offers a one-click **Load sample library** button
+that seeds three collections, ten curated links and their tags so you can see the
+grid, sidebar and search working before you save anything of your own. It is
+idempotent: running it again adds nothing. The same action lives in
+**Settings → Import**.
+
 ### Browser extension
 
 ```bash
@@ -184,6 +191,26 @@ is already running.
 Extension logs live in the service worker console (`chrome://extensions` → the
 extension card → **service worker**), prefixed `[Fluid Deck]`. Deeper setup notes:
 `docs/EXTENSION_SETUP_AND_TROUBLESHOOTING.md`.
+
+---
+
+## Contributing
+
+Contributions are welcome. Read `CONTRIBUTING.md` for prerequisites, local setup,
+the monorepo layout, verification commands and commit conventions. In short:
+
+```bash
+pnpm install
+pnpm typecheck && pnpm test && pnpm lint
+```
+
+CI runs the same checks on every push to `main` and every pull request.
+
+---
+
+## License
+
+Fluid Deck is released under the [MIT License](LICENSE).
 
 ---
 
