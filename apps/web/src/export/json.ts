@@ -43,11 +43,21 @@ interface ExportItem {
   /** Raindrop's single-folder field; the parser reads this one back. */
   collection: { $id: string } | null;
   tags: string[];
+  /** Reader article + highlights (Stage 1). Omitted when the resource has none. */
+  article?: {
+    text: string;
+    html: string;
+    byline: string;
+    siteName: string;
+    wordCount: number;
+    highlights: Array<{ id: string; text: string; note?: string; createdAt: number }>;
+  };
 }
 
 function toItem(resource: Resource, source: ExportSource): ExportItem {
   const collectionIds = source.collectionIds.get(resource.id) ?? [];
   const primaryCollection = collectionIds[0];
+  const article = source.articles.get(resource.id);
   return {
     _id: resource.id,
     link: resource.url,
@@ -69,6 +79,18 @@ function toItem(resource: Resource, source: ExportSource): ExportItem {
     collectionIds,
     collection: primaryCollection === undefined ? null : { $id: primaryCollection },
     tags: source.tagNames.get(resource.id) ?? [],
+    ...(article === undefined
+      ? {}
+      : {
+          article: {
+            text: article.articleText,
+            html: article.articleHtml,
+            byline: article.byline,
+            siteName: article.siteName,
+            wordCount: article.wordCount,
+            highlights: article.highlights,
+          },
+        }),
   };
 }
 
