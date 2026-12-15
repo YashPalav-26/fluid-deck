@@ -9,6 +9,7 @@ import {
   EMPTY_RESOURCE_FORM,
   NEW_COLLECTION,
   parseTagNames,
+  previewTypeForUrl,
   resolveCollectionId,
 } from "./manualResource.ts";
 
@@ -52,8 +53,36 @@ describe("buildResourceDraft", () => {
         type: "article",
         notes: "note",
         source: "other",
+        extractionNotes: ["type:override:article"],
       },
       tagNames: ["AI", "reading"],
+    });
+  });
+});
+
+describe("previewTypeForUrl", () => {
+  it("detects the type from the URL when the user has not overridden it", () => {
+    expect(previewTypeForUrl("https://github.com/a/b", false, "other")).toEqual({
+      type: "github",
+      detected: true,
+    });
+    expect(previewTypeForUrl("https://example.com/paper.pdf", false, "other")).toEqual({
+      type: "pdf",
+      detected: true,
+    });
+  });
+
+  it("reports no detection for an unremarkable URL", () => {
+    expect(previewTypeForUrl("https://example.com/", false, "other")).toEqual({
+      type: "other",
+      detected: false,
+    });
+  });
+
+  it("keeps the user's choice once they override the type", () => {
+    expect(previewTypeForUrl("https://github.com/a/b", true, "tool")).toEqual({
+      type: "tool",
+      detected: false,
     });
   });
 });
