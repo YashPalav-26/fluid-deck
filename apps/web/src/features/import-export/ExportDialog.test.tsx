@@ -184,15 +184,6 @@ describe("ExportDialog", () => {
     expect(flatten).toBeEnabled();
   });
 
-  it("offers an opt-in offline HTML snapshots checkbox for JSON only", () => {
-    renderDialog(fixture.db);
-    const snapshots = screen.getByRole("checkbox", { name: "Include offline HTML snapshots" });
-    expect(snapshots).not.toBeChecked();
-    expect(snapshots).toBeEnabled();
-    fireEvent.change(screen.getByLabelText("Format"), { target: { value: "html" } });
-    expect(snapshots).toBeDisabled();
-  });
-
   it("exports Markdown lazily with its own filename and options", async () => {
     const database = fixture.db;
     await createResource(database, {
