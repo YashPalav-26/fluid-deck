@@ -22,7 +22,9 @@ import { cn } from "@fluid-deck/ui";
 import { SPRING_CONTROL } from "../../motion/presets.ts";
 import { db } from "../../persistence/db.ts";
 import { listQuarantined, type QuarantinedRecord } from "../../persistence/quarantine.ts";
+import { getArchiveStorageStats, purgeAllResourceArchives } from "../../repositories/archives.ts";
 import { getPreference, setPreference } from "../../repositories/preferences.ts";
+import { notifyArchiveSnapshotsPreference } from "../../bridge/inbox.ts";
 import { deleteQuarantinedRow, repairQuarantinedResource } from "../../services/recovery.ts";
 import { repairLibraryOrphans } from "../../services/integrity.ts";
 import {
@@ -64,17 +66,19 @@ const STORAGE_LABEL: Record<StorageLevel, string> = {
 };
 
 async function readPrefs() {
-  const [theme, days, lastBackupAt, dismissedAt] = await Promise.all([
+  const [theme, days, lastBackupAt, dismissedAt, archiveSnapshotsEnabled] = await Promise.all([
     getPreference(db, "theme").catch(() => undefined),
     getPreference(db, "purgeRetentionDays").catch(() => undefined),
     getPreference(db, "lastBackupAt").catch(() => undefined),
     getPreference(db, "backupReminderDismissedAt").catch(() => undefined),
+    getPreference(db, "archiveSnapshotsEnabled").catch(() => undefined),
   ]);
   return {
     theme: theme === "dark" || theme === "light" ? theme : "light",
     days: Number(days) || DEFAULT_PURGE_RETENTION_DAYS,
     lastBackupAt: lastBackupAt ?? "",
     dismissedAt: dismissedAt ?? "",
+    archiveSnapshotsEnabled: archiveSnapshotsEnabled === "true",
   };
 }
 
@@ -125,6 +129,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const [days, setDays] = useState(String(DEFAULT_PURGE_RETENTION_DAYS));
   const [importOpen, setImportOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<QuarantinedRecord | null>(null);
+  const [archivePurgeOpen, setArchivePurgeOpen] = useState(false);
   // Always fresh: the number the user acts on must not be a five-minute-old cache.
   const storage = useQuery({
     queryKey: ["storage-estimate"],
@@ -137,6 +142,14 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
   const persisted = storage.data?.persisted ?? false;
 
   const libraryCount = useQuery({ queryKey: ["resource-count"], queryFn: countLibraryResources });
+  const archiveStats = useQuery({
+    queryKey: ["archive-stats"],
+    queryFn: () => getArchiveStorageStats(db),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const archiveCount = archiveStats.data?.count ?? 0;
+  const archiveBytes = archiveStats.data?.bytes ?? 0;
   // Memory-only quarantine list: re-read on mount, or a reload shows nothing.
   const quarantine = useQuery({
     queryKey: ["quarantine"],
@@ -161,6 +174,33 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
       pushToast("Settings saved");
     },
     onError: () => pushToast("Could not save settings"),
+  });
+
+  const toggleArchive = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      await setPreference(db, "archiveSnapshotsEnabled", enabled ? "true" : "false");
+      notifyArchiveSnapshotsPreference(enabled);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["prefs"] });
+      pushToast("Offline snapshot setting saved");
+    },
+    onError: () => pushToast("Could not save the offline snapshot setting"),
+  });
+
+  const purgeArchives = useMutation({
+    mutationFn: () => purgeAllResourceArchives(db),
+    onSuccess: (removed) => {
+      setArchivePurgeOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["archive-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["storage-estimate"] });
+      pushToast(
+        removed.count === 0
+          ? "No HTML snapshots to purge"
+          : `Purged ${removed.count} HTML snapshot${removed.count === 1 ? "" : "s"}`,
+      );
+    },
+    onError: () => pushToast("Could not purge HTML snapshots"),
   });
 
   const protect = useMutation({
@@ -505,6 +545,46 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
           >
             Check again
           </Button>
+
+          <div
+            data-testid="archive-storage"
+            className="mt-4 rounded-control border border-line bg-raised p-3"
+          >
+            <label className="flex items-start gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={prefs.data?.archiveSnapshotsEnabled ?? false}
+                disabled={prefs.isLoading || toggleArchive.isPending}
+                onChange={(event) => toggleArchive.mutate(event.target.checked)}
+              />
+              <span>
+                Save offline HTML snapshots
+                <span className="mt-0.5 block text-xs text-ink-3">
+                  When on, captures made with the browser extension also save a self-contained HTML
+                  copy of the page for offline viewing. Off by default to save disk space.
+                </span>
+              </span>
+            </label>
+            <p className="mt-3 text-sm text-ink-2" data-testid="archive-stats">
+              {archiveStats.isLoading
+                ? "Reading HTML snapshots…"
+                : `${archiveCount} HTML snapshot${archiveCount === 1 ? "" : "s"} · ${formatBytes(archiveBytes)}`}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              disabled={archiveCount === 0 || purgeArchives.isPending}
+              onClick={() => setArchivePurgeOpen(true)}
+            >
+              Purge all HTML snapshots
+            </Button>
+            <p className="mt-1 text-xs text-ink-3">
+              Purging removes saved snapshots only. Bookmarks, notes and Reader View text stay
+              intact.
+            </p>
+          </div>
         </Section>
 
         <Section
@@ -657,6 +737,16 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         onConfirm={() => {
           if (deleteTarget) remove.mutate(deleteTarget);
         }}
+      />
+
+      <ConfirmDialog
+        open={archivePurgeOpen}
+        onOpenChange={setArchivePurgeOpen}
+        title={`Purge all ${archiveCount} HTML snapshot${archiveCount === 1 ? "" : "s"}?`}
+        description="This permanently deletes every saved offline HTML snapshot to free disk space. Bookmarks, notes and Reader View text are kept."
+        confirmLabel="Purge all HTML snapshots"
+        isPending={purgeArchives.isPending}
+        onConfirm={() => purgeArchives.mutate()}
       />
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
