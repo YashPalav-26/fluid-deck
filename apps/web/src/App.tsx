@@ -10,6 +10,7 @@
  * 10k) and would regress plain browsing.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "./components/AppShell.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { PageTitle } from "./components/PageTitle.tsx";
@@ -34,6 +35,7 @@ import { SearchStatus } from "./features/search/SearchStatus.tsx";
 import { isEditableTarget } from "./features/search/search-shortcuts.ts";
 import { useViewState } from "./hooks/useViewState.ts";
 import { useSearchIndex } from "./hooks/search-index.ts";
+import { useInstallPrompt } from "./hooks/useInstallPrompt.ts";
 import {
   useAssignTag,
   useCollections,
@@ -61,6 +63,9 @@ import {
   backupNeedsReminder,
   backupStatus,
 } from "./services/backup.ts";
+import { isShareLanding, parseSharedPayload, saveSharedResource } from "./services/share-target.ts";
+import { syncResource } from "./services/search.ts";
+import { invalidateResourceQueries } from "./hooks/queries.ts";
 
 export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const route = useViewState();
@@ -81,10 +86,12 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const markOpened = useMarkOpened();
   const assignTag = useAssignTag();
   const loadSample = useLoadSampleLibrary();
+  const install = useInstallPrompt();
   // The header's "New collection" reuses the same dialog controller as the
   // sidebar and the collections page.
   const collectionDialogs = useCollectionDialogs();
   const { pushToast } = useToast();
+  const queryClient = useQueryClient();
   const { toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -120,6 +127,53 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
       cancelled = true;
     };
   }, [pushToast]);
+
+  // Stage 1 — Web Share Target intake. Android's share sheet lands on `/share`
+  // (or `?share=1`); the payload is saved once, then the URL is replaced with
+  // `/inbox` so a refresh never re-imports the same share.
+  useEffect(() => {
+    if (!isShareLanding(window.location.pathname, window.location.search)) return;
+    const params = new URLSearchParams(window.location.search);
+    const payload = parseSharedPayload({
+      title: params.get("title"),
+      text: params.get("text"),
+      url: params.get("url"),
+    });
+    let cancelled = false;
+    void (async () => {
+      if (payload === null) {
+        if (!cancelled) pushToast("That share did not contain a link");
+      } else {
+        try {
+          const result = await saveSharedResource(db, payload);
+          if (cancelled) return;
+          void syncResource(db, result.resource);
+          await invalidateResourceQueries(queryClient);
+          pushToast(
+            result.outcome === "created" ? "Saved to Capture inbox" : "Already in your library",
+          );
+        } catch {
+          if (!cancelled) pushToast("Could not save the shared link");
+        }
+      }
+      if (cancelled) return;
+      // Replace, not push: the share URL must not come back on refresh.
+      window.history.replaceState(null, "", "/?view=inbox");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pushToast, queryClient]);
+
+  // Stage 1 — offline/update-ready toast. One prompt per session when a new
+  // service worker is waiting; the Reload action swaps into it.
+  useEffect(() => {
+    if (!install.updateReady) return;
+    pushToast("A new version is ready", {
+      action: { label: "Reload", onClick: install.applyUpdate },
+    });
+  }, [install.updateReady, install.applyUpdate, pushToast]);
 
   // UI-005 Ctrl/Cmd+K palette; UI-004 `/` focuses search unless typing.
   useEffect(() => {
