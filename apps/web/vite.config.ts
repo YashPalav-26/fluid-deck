@@ -27,6 +27,28 @@ const noCacheDevModules = (): Plugin => ({
 });
 
 /**
+ * `/share` is the Web Share Target action declared in the manifest. Production
+ * serves `index.html` through the service worker navigateFallback; the dev
+ * server needs the same rewrite so Android/PWA share-target URLs work in
+ * `pnpm dev:web`. The query string is kept so the app can read title/text/url.
+ */
+const shareTargetSpaFallback = (): Plugin => ({
+  name: "fluid-deck:share-target-spa-fallback",
+  apply: "serve",
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      if (typeof req.url !== "string") return next();
+      const parsed = new URL(req.url, "http://localhost");
+      if (parsed.pathname === "/share" || parsed.pathname.endsWith("/share")) {
+        req.url = `/index.html${parsed.search}`;
+      }
+      next();
+    });
+  },
+});
+
+/**
  * Stage 1 — installable PWA.
  *
  * `registerType: "prompt"` means a new service worker waits instead of
@@ -43,6 +65,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     noCacheDevModules(),
+    shareTargetSpaFallback(),
     VitePWA({
       registerType: "prompt",
       includeAssets: ["favicon.svg", "icons/*.png"],
