@@ -5,11 +5,14 @@
  * swapping React state on its own.
  */
 import "fake-indexeddb/auto";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { openDatabase } from "../../persistence/db.ts";
+import { db, openDatabase } from "../../persistence/db.ts";
+import { saveResourceArchive } from "../../repositories/archives.ts";
+import { getPreference, setPreference } from "../../repositories/preferences.ts";
+import { createResource } from "../../repositories/resources.ts";
 import { ThemeProvider } from "../../contexts/theme.tsx";
 import { ToastProvider } from "../../contexts/toast.tsx";
 import { THEME_WIPE } from "../../motion/useAnimatedTheme.ts";
@@ -100,5 +103,43 @@ describe("Settings storage safety", () => {
     expect(
       screen.getByRole("button", { name: "Run integrity check & repair orphans" }),
     ).toBeInTheDocument();
+  });
+
+  it("toggles offline HTML snapshots, reports their footprint and purges them safely", async () => {
+    await setPreference(db, "archiveSnapshotsEnabled", "false");
+    await db.resourceArchives.clear();
+    const { resource } = await createResource(db, {
+      url: "https://settings-archive.example/page",
+      title: "Archive setting",
+    });
+    await saveResourceArchive(db, resource.id, {
+      htmlSnapshot: "<html><body>Archived settings</body></html>",
+      sourceUrl: resource.url,
+    });
+
+    renderSettings();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("archive-stats")).toHaveTextContent("1 HTML snapshot"),
+    );
+    const toggle = screen.getByRole("checkbox", { name: /Save offline HTML snapshots/ });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(async () => {
+      expect(await getPreference(db, "archiveSnapshotsEnabled")).toBe("true");
+    });
+    await waitFor(() => expect(toggle).toBeChecked());
+
+    fireEvent.click(screen.getByRole("button", { name: "Purge all HTML snapshots" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Purge all HTML snapshots" }));
+    await waitFor(async () => {
+      expect(await db.resourceArchives.count()).toBe(0);
+    });
+    expect(await db.resources.get(resource.id)).toBeDefined();
+    await waitFor(() =>
+      expect(screen.getByTestId("archive-stats")).toHaveTextContent("0 HTML snapshots"),
+    );
+    await setPreference(db, "archiveSnapshotsEnabled", "false");
   });
 });
