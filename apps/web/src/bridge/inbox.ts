@@ -26,6 +26,7 @@ import {
   updateResource,
 } from "../repositories/resources.ts";
 import { syncResource } from "../services/search.ts";
+import { saveResourceArticle } from "../repositories/articles.ts";
 import { RepositoryError } from "../repositories/errors.ts";
 import {
   MAX_ENVELOPE_BYTES,
@@ -338,6 +339,22 @@ export function startInbox(options: InboxOptions): InboxHandle {
             () => resource,
           );
         }
+      }
+      // Reader metadata lives beside the resource so the grid stays light.
+      // A failed article write never turns a saved bookmark into a NACK.
+      if (
+        draft.articleText !== undefined ||
+        draft.articleHtml !== undefined ||
+        draft.byline !== undefined ||
+        draft.siteName !== undefined
+      ) {
+        await saveResourceArticle(options.database, resource.id, {
+          ...(draft.articleText === undefined ? {} : { articleText: draft.articleText }),
+          ...(draft.articleHtml === undefined ? {} : { articleHtml: draft.articleHtml }),
+          ...(draft.byline === undefined ? {} : { byline: draft.byline }),
+          ...(draft.siteName === undefined ? {} : { siteName: draft.siteName }),
+          ...(draft.wordCount === undefined ? {} : { wordCount: draft.wordCount }),
+        }).catch(() => undefined);
       }
       post("capture.ack", captureId, {
         captureId,
