@@ -44,13 +44,12 @@ const resource = {
 };
 
 describe("DB-001 database schema", () => {
-  it("opens at the current version with all approved stores", async () => {
+  it("opens at version 1 with all seven approved stores", async () => {
     expect(database.verno).toBe(SCHEMA_VERSION);
     expect(database.isOpen()).toBe(true);
     expect([...STORE_NAMES].sort()).toEqual([
       "collections",
       "preferences",
-      "resourceArchives",
       "resourceArticles",
       "resourceCollections",
       "resourceTags",
@@ -171,7 +170,7 @@ describe("DB-005 guarded full delete", () => {
     await resetDatabase(database, { confirmation: "delete-all-data" });
     expect(database.verno).toBe(SCHEMA_VERSION);
     expect(await database.resources.count()).toBe(0);
-    expect(database.tables.length).toBe(9);
+    expect(database.tables.length).toBe(8);
   });
 });
 
