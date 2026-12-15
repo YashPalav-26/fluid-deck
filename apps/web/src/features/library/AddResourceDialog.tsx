@@ -38,6 +38,7 @@ import {
   buildResourceDraft,
   EMPTY_RESOURCE_FORM,
   NEW_COLLECTION,
+  previewTypeForUrl,
   resolveCollectionId,
   type ResourceFormValues,
 } from "./manualResource.ts";
@@ -58,6 +59,8 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
   const [newCollectionName, setNewCollectionName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Once the user picks a Type, detection stops touching it for this dialog.
+  const [userOverrodeType, setUserOverrodeType] = useState(false);
   const fieldId = useId();
 
   const options = collectionOptions(collections.data ?? []);
@@ -85,7 +88,18 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
     setNewCollectionName("");
     setError(null);
     setPending(false);
+    setUserOverrodeType(false);
   }, [open]);
+
+  // M3 — live type pre-selection. Typing or pasting a URL updates the Type
+  // select until the user picks a type themselves; after that their choice wins.
+  const detectedType = previewTypeForUrl(values.url, userOverrodeType, values.type);
+  useEffect(() => {
+    if (userOverrodeType) return;
+    setValues((current) =>
+      current.type === detectedType.type ? current : { ...current, type: detectedType.type },
+    );
+  }, [detectedType.type, userOverrodeType]);
 
   const update = <K extends keyof ResourceFormValues>(key: K, value: ResourceFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -198,11 +212,24 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-ink-3">Type</span>
+            <span className="flex items-center gap-1.5 text-xs font-medium text-ink-3">
+              Type
+              {detectedType.detected ? (
+                <span
+                  data-testid="type-detected-hint"
+                  className="rounded-full border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink"
+                >
+                  Detected
+                </span>
+              ) : null}
+            </span>
             <AnimatedSelect
               label="Type"
               value={values.type}
-              onChange={(next) => update("type", next as ResourceType)}
+              onChange={(next) => {
+                setUserOverrodeType(true);
+                update("type", next as ResourceType);
+              }}
               disabled={pending}
               options={RESOURCE_TYPES.map((type) => ({ value: type, label: type }))}
             />
