@@ -218,6 +218,19 @@ body {
   color: var(--accent);
 }
 
+/* M3 — the read-only type Fluid Deck classified this page as. */
+.popup__type-chip {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
 /* The title is editable in place: no separate display of the same text. */
 .popup__title {
   display: block;
