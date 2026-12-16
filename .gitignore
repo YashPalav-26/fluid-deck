@@ -2,6 +2,7 @@ node_modules/
 .claude/
 .remember/
 .pnpm-store/
+.perch/
 dist/
 .output/
 .wxt/
@@ -19,3 +20,4 @@ docs/
 .brand-work/
 .hallmark/
 CLAUDE.md
+ROADMAP.md

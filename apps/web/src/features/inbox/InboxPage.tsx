@@ -72,7 +72,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
 
   return (
     <section aria-label="Capture inbox">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           {/* The header already prints this title, so the heading stays for the
               document outline and the name the e2e suite asks for, not the eye. */}
@@ -84,13 +84,13 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
         <div className="flex shrink-0 items-center gap-2">
           {onAddResource ? (
             <Button variant="secondary" size="sm" onClick={onAddResource}>
-              <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+              <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
               Add resource
             </Button>
           ) : null}
           {onImport ? (
             <Button variant="secondary" size="sm" onClick={onImport}>
-              <Upload aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+              <Upload aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
               Import bookmarks
             </Button>
           ) : null}
@@ -121,7 +121,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
       {query.isLoading ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton key={index} className="h-13 w-full" />
+            <Skeleton key={index} className="h-14 w-full" />
           ))}
         </div>
       ) : resources.length === 0 ? (
@@ -132,13 +132,13 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
             <>
               {onAddResource ? (
                 <Button variant="primary" size="sm" onClick={onAddResource}>
-                  <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+                  <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
                   Add resource
                 </Button>
               ) : null}
               {onImport ? (
                 <Button variant="secondary" size="sm" onClick={onImport}>
-                  <Upload aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+                  <Upload aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
                   Import bookmarks
                 </Button>
               ) : null}
@@ -160,7 +160,11 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                   initialBlur={7}
                   delay={blurStaggerDelay(index)}
                   data-selected={selected ? "" : undefined}
-                  className="group relative flex h-13 items-center gap-2"
+                  className={cn(
+                    "group relative flex h-14 items-center gap-2.5 rounded-control px-2",
+                    "transition-colors duration-[120ms] ease-deck",
+                    selected ? "bg-raised/70" : "hover:bg-hover/40",
+                  )}
                 >
                   {/* A capture or a hand-added resource bursts on its own row. */}
                   <CreationParticles
@@ -212,7 +216,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                     className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-sm:h-11"
                   >
                     Open
-                    <ExternalLink aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
+                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </a>
                   <IconButton
                     aria-label={`Move ${resource.title} to trash`}
@@ -220,7 +224,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                     className="shrink-0"
                     onClick={() => void moveToTrash([resource.id])}
                   >
-                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </IconButton>
                 </Blur>
               );

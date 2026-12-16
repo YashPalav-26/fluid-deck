@@ -127,7 +127,7 @@ export function SearchFilters({
           <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
           Filters
           {activeCount > 0 ? (
-            <span className="tnum rounded-full bg-accent px-1.5 text-[10px] leading-4 text-canvas">
+            <span className="tnum rounded-full bg-accent px-1.5 text-[11px] font-medium leading-4 text-canvas">
               {activeCount}
             </span>
           ) : null}
