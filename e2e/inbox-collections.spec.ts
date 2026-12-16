@@ -1,18 +1,4 @@
-/**
- * Collection assignment from the capture inbox, in a real browser and real
- * IndexedDB.
- *
- * What this proves: a capture can be filed into a quick-created collection
- * without leaving the inbox, three captures can be filed in one bulk action,
- * the membership is what the "Linked" inbox tab reads, a hand-added resource
- * lands in its collection, and the Add/Import entry points exist in the header
- * and in the empty state. Every test also asserts the page logged no console
- * errors.
- *
- * The inbox is a view over all live resources (`getDatedResources`), not a
- * separate queue, so "filed" is checked as membership — there is no accept
- * state to assert against.
- */
+/** Inbox collection assignment against a real browser and IndexedDB. */
 import { expect, test, type Page } from "@playwright/test";
 
 function collectConsoleErrors(page: Page): string[] {
@@ -59,7 +45,6 @@ test.describe("inbox collection assignment", () => {
 
     const empty = page.getByTestId("empty-state");
     await expect(empty).toBeVisible();
-    // Scoped: the inbox header offers the same action.
     await expect(empty.getByRole("button", { name: "Add resource" })).toBeVisible();
 
     await empty.getByRole("button", { name: "Import bookmarks" }).click();
@@ -86,19 +71,16 @@ test.describe("inbox collection assignment", () => {
 
     await expect(page.getByText('Added to "AI Tools"')).toBeVisible();
 
-    // The sidebar count is read from the join table, so it proves persistence.
     const sidebarRow = page
       .locator("li")
       .filter({ has: page.getByRole("button", { name: "Collection AI Tools" }) })
       .first();
     await expect(sidebarRow).toContainText("1");
 
-    // "Linked" is the inbox tab over resources with a membership.
     await page.getByRole("tab", { name: "Linked" }).click();
     await expect(inboxRows(page)).toHaveCount(1);
     await expect(inboxRows(page).first()).toContainText("Capture 3");
 
-    // Filing does not remove the capture from the dated view; it is a view, not a queue.
     await page.getByRole("tab", { name: "Dated" }).click();
     await expect(inboxRows(page)).toHaveCount(10);
 
@@ -177,7 +159,6 @@ test.describe("inbox collection assignment", () => {
 
     await expect(page.getByText('Added 2 to "Reading"')).toBeVisible();
 
-    // 390px is below the 768px breakpoint, so this dialog is the bottom sheet.
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Add resource…" }).click();
     const dialog = page.getByRole("dialog", { name: "Add resource" });

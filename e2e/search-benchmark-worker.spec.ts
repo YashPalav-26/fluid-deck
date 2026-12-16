@@ -8,7 +8,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(1500);
 
-  // Warm module cache before throttling.
   await page.evaluate(async () => {
     await import("/src/persistence/db.ts");
     await import("/src/services/search.ts");
@@ -63,7 +62,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
           await db.open();
 
           const now = 1700000000000;
-          // Collections: 10 parents x 9 children.
           const collections: any[] = [];
           const parentIds: string[] = [];
           for (let p = 0; p < 10; p++) {
@@ -89,7 +87,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             }
           }
 
-          // Tags: 200.
           const tags: any[] = [];
           const tagIds: string[] = [];
           for (let t = 0; t < 200; t++) {
@@ -161,7 +158,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             }
           }
 
-          // Bulk insert in chunks.
           const chunkSize = 500;
           for (let i = 0; i < resources.length; i += chunkSize) {
             await db.resources.bulkAdd(resources.slice(i, i + chunkSize));
@@ -175,7 +171,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             await db.resourceCollections.bulkAdd(resourceCollections.slice(i, i + chunkSize));
           }
 
-          // Memory before rebuild.
           const gc = (globalThis as any).gc;
           if (typeof gc === "function") gc();
           const heapBefore = (performance as any).memory
@@ -332,7 +327,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             return { hits, partial: response.partial };
           };
 
-          // Correctness checks.
           const status = searchMod.getSearchIndexStatus();
           const engine = searchMod.getSearchIndexState().engine;
           const docCount = built.documentCount;
@@ -360,7 +354,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             };
           }
 
-          // Warm-up + query latency.
           const queries = [
             { name: "exact", q: "alpha" },
             { name: "multiTerm", q: "alpha beta" },
@@ -371,7 +364,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
           ];
           const querySamples: Record<string, number[]> = {};
           for (const q of queries) querySamples[q.name] = [];
-          // Warm-up.
           for (const q of queries) await workerSearch(q.q, 100);
           for (let iter = 0; iter < 15; iter++) {
             for (const q of queries) {
@@ -383,7 +375,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
           const queryStats: Record<string, any> = {};
           for (const q of queries) queryStats[q.name] = stats(querySamples[q.name]);
 
-          // Facet application latency.
           const firstType = types[0];
           const firstSource = sources[0];
           const firstDomain = domains[0];
@@ -428,7 +419,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
           const facetStats: Record<string, any> = {};
           for (const c of facetCases) facetStats[c.name] = stats(facetSamples[c.name]);
 
-          // Cap check.
           const capped = await searchMod.searchFaceted(db, { q: "alpha" });
           const capInfo = {
             total: capped.total,
@@ -437,7 +427,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             cap: capped.cap,
           };
 
-          // Incremental update timings.
           async function timeCreate() {
             const id = makeId();
             const url = `https://domain1.example.com/incr-${id}`;
@@ -476,7 +465,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
           for (let i = 0; i < 10; i++) {
             createSamples.push(await timeCreate());
           }
-          // prepare targets by creating 20 more
           for (let i = 0; i < 10; i++) {
             const id = makeId();
             const url = `https://domain1.example.com/upd-${id}`;
@@ -512,11 +500,9 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
           }
           for (const tid of deleteTargets) deleteSamples.push(await timeDelete(tid));
 
-          // Tag rename sync.
           const tagRenameSamples: number[] = [];
           for (let i = 0; i < 5; i++) {
             const t = await tagsMod.createTag(db, `benchtag-${i}-${n}`);
-            // attach to a resource
             const rid = resources[0].id;
             await relMod.addTagToResource(db, rid, t.tag.id);
             await searchMod.syncResourceMembership(db, rid);
@@ -526,7 +512,6 @@ test("SEARCH-006 search/index benchmark (worker)", async ({ page }) => {
             tagRenameSamples.push(performance.now() - s);
           }
 
-          // Collection rename sync.
           const collRenameSamples: number[] = [];
           for (let i = 0; i < 5; i++) {
             const c = await collMod.createCollection(db, {

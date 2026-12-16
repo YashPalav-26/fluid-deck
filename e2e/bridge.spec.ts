@@ -4,23 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, expect, test, type Worker } from "@playwright/test";
 
-/**
- * EXT-004 — real-browser acceptance for the production bridge.
- *
- * This test loads the BUILT extension (`pnpm build` first) into real Chrome,
- * captures through the actual 3-hop path (background → content-script relay →
- * `window.postMessage` → web inbox), and proves the two things unit tests can
- * only approximate:
- *
- * - the web app commits to real IndexedDB *before* the ACK, so the durable
- *   outbox only clears once the row exists;
- * - a duplicate delivery (same capture ID) acks as a duplicate and creates no
- *   second row.
- *
- * Nothing is mocked: real Dexie, real `chrome.runtime` messaging, real
- * content script. The only test-only seam is `globalThis.__fluidDeck`, the
- * service-worker-global API the background exposes for diagnostics.
- */
+/** Real-browser bridge test: built extension, commit before ACK and duplicate idempotency, no mocks. */
 
 const EXTENSION_PATH = path.resolve("apps/extension/.output/chrome-mv3");
 const APP_URL = "http://127.0.0.1:5199/";
@@ -70,7 +54,6 @@ test("production bridge commits to IndexedDB, acks, and stays idempotent", async
     await page.goto(APP_URL);
     await expect(page.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
 
-    // The relay forwards `capture.ready`; the background registers the tab.
     await expect
       .poll(
         () =>
@@ -146,7 +129,6 @@ test("production bridge commits to IndexedDB, acks, and stays idempotent", async
 
     expect(await countRows()).toBe(1);
 
-    // Replay the exact same capture: at-least-once delivery must not duplicate.
     await enqueue();
     await expect
       .poll(

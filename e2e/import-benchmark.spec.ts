@@ -1,20 +1,4 @@
-/**
- * M9-030 / M9-031 — real-browser large-import benchmark.
- *
- * Measurement, not acceptance: it drives the real Import dialog in Chromium,
- * writes 10,000 deterministic bookmarks into real IndexedDB, repeats the run
- * (`IMPORT_BENCH_RUNS`, default 5) against a fresh browser context each time, and
- * writes raw runs plus median/p95 into `docs/M9_IMPORT_BENCHMARK_RESULTS.json`.
- *
- * Phases measured (all wall clock, from the browser):
- *   parse+validate+preview  file chosen -> preview counts visible
- *   commit                  "Import now" -> success summary
- *   batch intervals         polled from the live progress element (100 ms grid)
- * Responsiveness: long tasks (PerformanceObserver) and the largest
- * requestAnimationFrame gap during the commit, i.e. how long the UI was frozen.
- *
- * Run: pnpm exec playwright test --config=playwright.benchmark.config.ts
- */
+/** Large-import benchmark (measurement, not acceptance); writes results to docs/M9_IMPORT_BENCHMARK_RESULTS.json. */
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -36,7 +20,6 @@ declare global {
   }
 }
 
-/** Deterministic Netscape export: 10 parents x 50 children, 200 tags, 0-3 tags/item. */
 function buildNetscapeHtml(count: number): string {
   let state = 20261201 >>> 0;
   const rng = () => {

@@ -13,20 +13,7 @@ import {
   type Worker,
 } from "@playwright/test";
 
-/**
- * EXT-006 — real-browser acceptance for the extension popup.
- *
- * Chrome renders the live popup.html inside a browser-owned popup window that
- * sits outside Playwright's automation boundary, so the honest harness window
- * is the popup page opened as a tab: every line of code under test is the
- * production popup (same HTML, module, and controllers), and the one test-only
- * piece is `window.__fluidDeckPopup.setActiveTab`, which supplies the active
- * tab the query seam would otherwise return (an extension page opened as a tab
- * makes real `tabs.query` answer with the popup page itself).
- *
- * Statuses are verified through the actual data chain: the durable outbox,
- * the ACK-only saved registry, and `storage.onChanged` — never through mocks.
- */
+/** Real-browser popup test: popup.html opened as a tab with a setActiveTab seam, checked through the real storage chain. */
 
 const EXTENSION_PATH = path.resolve("apps/extension/.output/chrome-mv3");
 const APP_URL = "http://127.0.0.1:5199/";
@@ -92,7 +79,6 @@ async function launchExtension(): Promise<{
   };
 }
 
-/** Opens the production popup page (as a tab) with the active-tab seam set. */
 async function openPopup(
   context: BrowserContext,
   popupUrl: string,
@@ -114,7 +100,6 @@ async function openPopup(
   return popup;
 }
 
-/** Real tab id for a URL, through the browser's own tabs API. */
 async function tabIdFor(worker: Worker, url: string): Promise<number> {
   const id = await worker.evaluate(async (target) => {
     const [tab] = await chrome.tabs.query({ url: target });
@@ -127,7 +112,6 @@ async function tabIdFor(worker: Worker, url: string): Promise<number> {
 test("popup journeys: not captured → queued → saved, with accurate wording throughout", async () => {
   const { context, worker, popupUrl, dispose } = await launchExtension();
   try {
-    // No app open yet: initially nothing is captured, and the queue is empty.
     const target = await context.newPage();
     const targetUrl = `${fixtureBase}/popup-article`;
     await target.goto(targetUrl);
@@ -141,28 +125,21 @@ test("popup journeys: not captured → queued → saved, with accurate wording t
     await expect(popup.locator("#save-button")).toBeEnabled();
     await expect(popup.locator("#queue-summary")).toBeHidden();
 
-    // Click → durable enqueue. With no app listening, the record may show
-    // "queued" only briefly and advance to "retrying" (the R-1 attempt times
-    // out quickly). Both are honest non-saved states, so accept the legitimate
-    // transition instead of racing a transient intermediate state.
+    // With no app listening, the record may move from "queued" to "retrying" quickly; both are honest non-saved states.
     await popup.locator("#save-button").click();
     await expect
       .poll(() => popup.locator("#status-region").getAttribute("data-kind"))
       .toMatch(/^(queued|retrying)$/);
     const intermediateText = await popup.locator("#status-text").textContent();
     expect(intermediateText?.toLowerCase()).toMatch(/queued|retry/);
-    // Never the saved claim: not the saved state, and not the word "Saved".
     expect(intermediateText).not.toBe("Saved");
 
-    // No app is listening: the attempt times out and R-1 schedules a retry.
     await expect
       .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 30_000 })
       .toBe("retrying");
     await expect(popup.locator("#status-text")).toContainText("retry");
-    // Duplicate-click prevention: nothing invokable while the record is live.
     await expect(popup.locator("#save-button")).toBeDisabled();
 
-    // Reopen: the popup reconstructs the retry state from durable storage.
     await popup.close();
     const reopened = await openPopup(
       context,
@@ -174,8 +151,7 @@ test("popup journeys: not captured → queued → saved, with accurate wording t
     await expect(reopened.locator("#status-region")).toHaveAttribute("data-kind", "retrying");
     await expect(reopened.locator("#open-app")).toBeEnabled();
 
-    // Open the app: the pending record delivers, the app commits, ACK arrives
-    // and — only then — the popup reads "Saved".
+    // Only after the app commits and ACKs does the popup read "Saved".
     const app = await context.newPage();
     await app.goto(APP_URL);
     await expect(app.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
@@ -211,7 +187,6 @@ test("saved state survives closing and reopening; keyboard still triggers the fo
 
     const popup = await openPopup(context, popupUrl, targetId, targetUrl, "Popup capture fixture");
 
-    // Keyboard-only: the title field takes focus and Enter saves the page.
     await target.bringToFront().catch(() => undefined);
     await popup.locator("#page-title").focus();
     await expect(popup.locator("#page-title")).toBeFocused();
@@ -271,8 +246,6 @@ test("deleting the bookmark stops the popup claiming it is saved", async () => {
     const card = app.getByTestId("resource-card").filter({ hasText: "Popup delete fixture" });
     await expect(card).toBeVisible();
 
-    // Delete it in the library: the app reports the page as gone, so the
-    // extension's "saved" note for it is no longer true.
     await card.hover();
     await card.getByRole("button", { name: "Move Popup delete fixture to trash" }).click();
     await expect(card).toHaveCount(0);
@@ -343,8 +316,6 @@ test("a stale saved note heals on the next app load", async () => {
     });
     await expect(popup.locator("#status-region")).toHaveAttribute("data-kind", "saved");
 
-    // The next handshake asks the library what still exists, so the stale note
-    // is dropped without the page being saved again.
     await app.reload();
     await expect(app.getByRole("heading", { name: "Fluid Deck" })).toBeVisible();
     await expect
@@ -371,12 +342,10 @@ test("the capture card: domain cover, duplicate badge, collection picker and Ent
     const readyMs = Number(await popup.locator("html").getAttribute("data-ready-ms"));
     expect(readyMs).toBeGreaterThan(0);
 
-    // A page that is not in the library yet.
     await expect(popup.locator("#save-badge")).toHaveText("New");
     await expect(popup.locator("#save-label")).toHaveText("Save page");
     await expect(popup.locator("#page-host")).toContainText("127.0.0.1");
 
-    // The picker starts at the default collection, synced list or not.
     await expect(popup.locator("#collection-select option").first()).toHaveText("Capture inbox");
 
     // The preview never shows a broken image: the deterministic domain cover
@@ -388,7 +357,6 @@ test("the capture card: domain cover, duplicate badge, collection picker and Ent
     expect(previewSrc === null || previewSrc.startsWith("data:image/")).toBe(true);
     await expect(popup.locator("#preview-favicon")).toBeHidden();
 
-    // One keystroke saves the page.
     await popup.locator("#page-title").focus();
     await popup.keyboard.press("Enter");
 
@@ -401,7 +369,6 @@ test("the capture card: domain cover, duplicate badge, collection picker and Ent
     await expect(popup.locator("#save-badge")).toHaveText("Saved");
     await expect(popup.locator("#save-label")).toHaveText("Saved ✓");
 
-    // Reopened, the page is a duplicate: the card says so and offers a copy.
     const reopened = await openPopup(
       context,
       popupUrl,
@@ -419,7 +386,6 @@ test("the capture card: domain cover, duplicate badge, collection picker and Ent
 test("restricted and missing tabs never enable the save action; axe passes", async () => {
   const { context, popupUrl, dispose } = await launchExtension();
   try {
-    // The extension page itself is a chrome-extension:// tab: restricted.
     const popup = await context.newPage();
     await popup.goto(popupUrl);
     await popup.evaluate(
@@ -433,7 +399,6 @@ test("restricted and missing tabs never enable the save action; axe passes", asy
     await expect(popup.locator("#page-title")).toHaveValue("No active tab");
     await expect(popup.locator("#save-button")).toBeDisabled();
 
-    // Restricted URL surface (non-http scheme can never be captured).
     await popup.evaluate(() => {
       (
         window as unknown as { __fluidDeckPopup: { setActiveTab: (v: unknown) => void } }
@@ -446,11 +411,9 @@ test("restricted and missing tabs never enable the save action; axe passes", asy
     await expect(popup.locator("#status-text")).toHaveText("This page can’t be captured");
     await expect(popup.locator("#save-button")).toBeDisabled();
 
-    // Accessibility: axe on the fully rendered popup surface.
     const results = await new AxeBuilder({ page: popup }).analyze();
     expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
 
-    // Empty queue while nothing is pending.
     await expect(popup.locator("#queue-summary")).toBeHidden();
   } finally {
     await dispose();

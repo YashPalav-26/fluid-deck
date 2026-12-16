@@ -1,12 +1,4 @@
-/**
- * M9-020..023 - export scope coverage in a real browser against real IndexedDB.
- *
- * 1. Current filter is unavailable with no criteria and exports every match when
- *    a query is active.
- * 2. Selected exports only the ticked cards, and the selection does not leak into
- *    an "Everything" export opened from Settings.
- * 3. Flatten writes full-path folders for HTML and survives a re-import.
- */
+/** Export scope checks against a real browser and IndexedDB. */
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 
@@ -77,7 +69,6 @@ test.describe("M9 WS-B export scopes", () => {
     await page.goto(appUrl);
     await importFile(page, htmlPath, 3);
 
-    // No active query or facets: the scope refuses instead of exporting everything.
     await openSettings(page);
     let dialog = await openExport(page);
     await expect(dialog.getByRole("radio", { name: /Current filter/ })).toBeDisabled();
@@ -133,7 +124,6 @@ test.describe("M9 WS-B export scopes", () => {
       "https://flat.example/tools",
     ]);
 
-    // A fresh dialog from Settings must still default to the whole library.
     await openSettings(page);
     dialog = await openExport(page);
     await expect(dialog.getByRole("radio", { name: "Everything" })).toBeChecked();

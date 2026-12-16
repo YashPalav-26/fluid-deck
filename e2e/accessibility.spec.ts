@@ -1,15 +1,4 @@
-/**
- * M9 WS-A - accessibility checks for the search and import/export experiences.
- *
- * Automated coverage only: axe scans, keyboard and focus behaviour, live-region
- * semantics and reflow at 200/300/400% zoom. A passing axe scan is not a
- * screen-reader result and not a WCAG conformance claim - the manual gaps are
- * recorded in `docs/M9_ACCESSIBILITY_IMPLEMENTATION_REPORT.md`.
- *
- * Zoom is emulated the way the reflow criterion is measured: the layout
- * viewport is reduced to the CSS size the content would have at that zoom
- * (1280px reference -> 640 / 427 / 320 CSS px).
- */
+/** Accessibility checks (axe, keyboard, zoom emulation) in real browsers; manual gaps are in docs/M9_ACCESSIBILITY_IMPLEMENTATION_REPORT.md. */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -43,18 +32,13 @@ async function seed(page: Page) {
   await page.reload();
 }
 
-/**
- * Waits until a dialog's entrance has settled. axe samples colours from the
- * pixels as they are, so scanning a panel that is still at 0.97 opacity reports
- * a contrast violation that no user ever sees.
- */
+/** Waits for a dialog entrance to settle; axe samples rendered pixels, so 0.97 opacity reads as a contrast violation. */
 async function settled(dialog: Locator) {
   await expect
     .poll(async () => dialog.evaluate((element) => getComputedStyle(element).opacity))
     .toBe("1");
 }
 
-/** Fails the test with the exact violation list instead of a generic message. */
 async function expectNoViolations(page: Page, include: string) {
   const results = await new AxeBuilder({ page }).include(include).analyze();
   // Every impact level counts: the audited surfaces scan clean, so anything
@@ -90,7 +74,6 @@ test.describe("M9 WS-A accessibility", () => {
   });
 
   test("the export dialog has no axe violations", async ({ page, browserName }) => {
-    // Same documented scope as the import dialog above.
     test.skip(browserName === "firefox", "axe-core crashes Firefox with an open Radix dialog");
     await page.goto("/");
     await page.getByRole("button", { name: "Settings" }).click();
@@ -122,7 +105,6 @@ test.describe("M9 WS-A accessibility", () => {
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    // The page scrolls again as soon as the dialog is closed.
     await expect
       .poll(async () => page.evaluate(() => getComputedStyle(document.body).overflow))
       .not.toBe("hidden");
@@ -131,10 +113,8 @@ test.describe("M9 WS-A accessibility", () => {
   test("the search flow is keyboard operable and announces its state", async ({ page }) => {
     await seed(page);
     const input = page.getByLabel("Search resources");
-    // Wait for the app to boot before using the shortcut.
     await expect(page.getByTestId("grid-count")).toContainText("of 2 resources");
 
-    // The `/` shortcut focuses the search box.
     await page.keyboard.press("/");
     await expect(input).toBeFocused();
 
@@ -152,7 +132,6 @@ test.describe("M9 WS-A accessibility", () => {
     await expect(page.getByLabel("Type")).toBeVisible();
     await expect(page.getByLabel("Sort")).toBeVisible();
 
-    // Escape clears the query and returns to browsing.
     await input.press("Escape");
     await expect(page).not.toHaveURL(/q=react/);
   });
@@ -170,7 +149,6 @@ test.describe("M9 WS-A accessibility", () => {
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "Import bookmarks" });
 
-    // Initial focus is the file input, and the dialog is a labelled modal.
     await expect(dialog.getByLabel("Bookmark file")).toBeFocused();
     await expect(dialog).toHaveAttribute("role", "dialog");
     await expect(dialog).toHaveAttribute("aria-label", "Import bookmarks");
@@ -184,7 +162,6 @@ test.describe("M9 WS-A accessibility", () => {
       dialog.getByRole("heading", { name: "This file could not be imported" }),
     ).toBeFocused();
 
-    // Escape dismisses the dialog and focus returns to the trigger.
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -215,14 +192,11 @@ test.describe("M9 WS-A accessibility", () => {
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(zoom.width + 1);
 
-      // The filter controls wrap instead of being clipped: the trigger stays in
-      // the row and the panel opens inside the same region.
       const filters = page.getByRole("region", { name: "Search filters" });
       await filters.getByRole("button", { name: /^Filters/ }).click();
       await expect(filters.getByLabel("Type")).toBeVisible();
       await expect(filters.getByLabel("Sort")).toBeVisible();
 
-      // No unintended horizontal scrolling at this zoom level.
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -233,7 +207,6 @@ test.describe("M9 WS-A accessibility", () => {
   test("the import dialog reflows at 200%, 300% and 400% zoom", async ({ page }) => {
     for (const zoom of ZOOM_WIDTHS) {
       await page.setViewportSize({ width: zoom.width, height: zoom.height });
-      // The sidebar is a drawer below 768px; the surface itself is the subject here.
       await page.goto("/?view=settings");
       await page.getByRole("button", { name: "Import bookmarks" }).click();
       const dialog = page.getByRole("dialog", { name: "Import bookmarks" });
@@ -245,7 +218,6 @@ test.describe("M9 WS-A accessibility", () => {
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
 
-      // No unintended horizontal scrolling at this zoom level.
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );

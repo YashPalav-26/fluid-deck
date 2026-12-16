@@ -13,19 +13,7 @@ import {
   type Worker,
 } from "@playwright/test";
 
-/**
- * EXT-005 — real-browser acceptance for the two approved capture triggers.
- *
- * Chromium's own context menu and keyboard-shortcut UI live outside the
- * automation boundary, so the native gesture itself is manual. Everything the
- * gesture invokes is real here: the browser-supplied tab URL, EXT-002 metadata
- * extraction over a live HTTP page, the canonical draft, the durable outbox,
- * the EXT-004 bridge, the Dexie commit and the ACK.
- *
- * The test-only seam is `globalThis.__fluidDeck`, the service-worker diagnostics
- * global the background already exposes (`captureActiveTab` is the exact
- * function the `commands.onCommand` listener calls).
- */
+/** Real-browser capture-trigger test using the built extension and the __fluidDeck worker seam. */
 
 const EXTENSION_PATH = path.resolve("apps/extension/.output/chrome-mv3");
 const APP_URL = "http://127.0.0.1:5199/";
@@ -80,7 +68,6 @@ test.afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-/** Launches real Chromium with the built extension and waits for the worker. */
 async function launchExtension(): Promise<{
   context: BrowserContext;
   worker: Worker;
@@ -114,7 +101,6 @@ async function launchExtension(): Promise<{
   };
 }
 
-/** Opens the web app, which starts the inbox and announces `capture.ready`. */
 async function openApp(context: BrowserContext, worker: Worker): Promise<Page> {
   const page = await context.newPage();
   await page.goto(APP_URL);
@@ -133,7 +119,6 @@ async function openApp(context: BrowserContext, worker: Worker): Promise<Page> {
   return page;
 }
 
-/** Opens the target page and makes it the active tab, as a user would. */
 async function openTarget(context: BrowserContext, fixturePath: string): Promise<string> {
   const target = await context.newPage();
   const url = `${fixtureBase}${fixturePath}`;

@@ -1,13 +1,7 @@
-/**
- * UI-004 - search interface end-to-end: debounced input, `/` shortcut,
- * facet + sort URL state (refresh / back / forward), the disabled-in-trash
- * rule, and a mobile-width smoke check. Seeds the real Dexie database and
- * reloads so boot builds the search index from it.
- */
+/** Search UI end-to-end: URL state, `/` shortcut, facets and mobile smoke. */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-/** Facet controls live in the Filters panel; opening it is part of the flow. */
 async function openFilters(page: Page) {
   const trigger = page.getByRole("button", { name: /^Filters/ });
   if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
@@ -131,7 +125,6 @@ test("trash disables search and drops the query, and back restores it", async ({
 test("search input is reachable on a phone-width viewport", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 });
   await seed(page);
-  // At phone width the field sits in the header's search layer.
   await page.getByRole("button", { name: "Open search" }).click();
   const input = page.getByLabel("Search resources");
   await expect(input).toBeVisible();

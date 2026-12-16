@@ -1,11 +1,4 @@
-/**
- * IMPORT-008 - import/export round-trip against a real browser and real IndexedDB.
- *
- * The UI is driven exactly as a user would: Settings -> Import -> preview -> commit,
- * then Settings -> Export -> download, then a fresh browser context imports the
- * downloaded file. Comparisons use normalized semantic data (collection names, tag
- * names, URLs) so database ids and timestamps do not make the result flaky.
- */
+/** Import/export round-trip against a real browser and IndexedDB. */
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 
@@ -21,7 +14,6 @@ interface LibraryRows {
   resourceTags: Row[];
 }
 
-/** Reads the app's real IndexedDB - not fake-indexeddb, not jsdom. */
 async function readLibrary(page: Page): Promise<LibraryRows> {
   return page.evaluate(async () => {
     const open = indexedDB.open("fluid-deck");
@@ -268,7 +260,6 @@ test.describe("IMPORT-008 round-trip", () => {
     expect(library.resources).toHaveLength(1200);
     const data = JSON.parse(await fs.readFile(exportedPath, "utf8")) as { items: unknown[] };
     expect(data.items).toHaveLength(1200);
-    // Reported as wall-clock UI time on this machine, not an extrapolation.
     console.log(`IMPORT-008 large flow: import ${importMs} ms, export ${exportMs} ms`);
   });
 

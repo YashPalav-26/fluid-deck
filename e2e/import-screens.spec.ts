@@ -1,12 +1,4 @@
-/**
- * IMPORT-009 - import screens against a real browser and real IndexedDB.
- *
- * Covers the acceptance contract from the M8 plan: the picker opens and focuses,
- * per-batch progress is shown, validation warnings surface, a parse failure shows
- * a dismissible error summary with a working "Re-run", dismissal writes nothing,
- * "Import another file" returns to the picker, and the dialog survives a phone
- * viewport.
- */
+/** Import dialog screens against a real browser and IndexedDB. */
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 

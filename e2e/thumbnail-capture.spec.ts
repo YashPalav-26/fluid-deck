@@ -6,18 +6,7 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { chromium, expect, test, type Page, type Worker } from "@playwright/test";
 
-/**
- * EXT-008 — real-browser acceptance for captured page thumbnails.
- *
- * The extension is the built one, the page is served over real HTTP, and the
- * capture goes through the production path (background → `captureVisibleTab` →
- * 640×400 WebP → durable outbox → bridge → Dexie → card). Nothing is mocked; the
- * only seam is the `__fluidDeck` service-worker global the background exposes.
- *
- * What this proves that unit tests cannot: the screenshot really is taken from
- * the live tab, the encoded string really fits the bridge envelope, and the card
- * really renders it.
- */
+/** Real-browser thumbnail test through the built extension and a live HTTP page. */
 
 const EXTENSION_PATH = path.resolve("apps/extension/.output/chrome-mv3");
 const APP_URL = "http://127.0.0.1:5199/";
@@ -39,7 +28,6 @@ test.describe.configure({ timeout: 120_000 });
 let server: Server;
 let fixtureBase = "";
 
-/** A page with large, recognisable blocks so a screenshot is not blank. */
 function tallPage(): string {
   return `<!doctype html><html><head><meta charset="utf-8">
     <title>Thumbnail fixture page</title>
@@ -179,7 +167,6 @@ test("a saved page lands with a 640×400 captured thumbnail and no broken image"
     }, row!.thumbnail!);
     expect(size).toEqual({ width: 640, height: 400 });
 
-    // The card renders the captured string, and there is no broken <img> left.
     const card = app.getByTestId("resource-card").filter({ hasText: "Thumbnail fixture page" });
     await expect(card).toBeVisible();
     const image = card.getByTestId("resource-thumbnail-image");
