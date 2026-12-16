@@ -1,10 +1,3 @@
-/**
- * EXT-009 — the popup's keyboard policy.
- *
- * Enter saves the page, except where Enter belongs to the control the caret
- * is in. The rule is deliberately small and structural so it can be checked
- * without a DOM.
- */
 import { describe, expect, it } from "vitest";
 import { NOTE_FIELD_ID, TAG_INPUT_ID, shouldSaveOnEnter } from "./popup-keyboard.ts";
 

@@ -1,13 +1,6 @@
 import { defineConfig } from "wxt";
 
-/**
- * Manifest V3 foundation for Chrome, Edge (chromium) and Firefox.
- *
- * `<all_urls>` (FR-CAP-001): the content-script relay must run on the page the
- * user captures from, and any page can be captured. Approved rationale is
- * documented in SYSTEM_ARCHITECTURE §4 and shown in the store listing. No other
- * host permission is used: no history, cookies, tabs content or webRequest.
- */
+/** MV3 manifest: <all_urls> is required to capture any page; no other host permissions. */
 export default defineConfig({
   manifest: ({ browser }) => ({
     name: "Fluid Deck",
@@ -15,9 +8,7 @@ export default defineConfig({
     version: "0.1.0",
     permissions: ["storage", "activeTab", "scripting", "contextMenus", "alarms"],
     host_permissions: ["<all_urls>"],
-    // The deck mark on its own obsidian plate. A toolbar icon cannot rely on
-    // the browser chrome behind it, so the plate travels with the raster; the
-    // four sizes are rendered from `icons/icon.svg` at exact pixel dimensions.
+    // Toolbar icon includes its own plate so it reads on any browser chrome.
     icons: {
       16: "icons/icon-16.png",
       32: "icons/icon-32.png",
@@ -32,9 +23,7 @@ export default defineConfig({
         128: "icons/icon-128.png",
       },
     },
-    // EXT-005: the only keyboard trigger. `Ctrl+Shift+S` / `⌘⇧S` per PRD
-    // FR-CAP-008; `commands` is a manifest key, not an extra permission, and
-    // the user can rebind it in the browser's extension shortcuts page.
+    // The only keyboard trigger (Ctrl+Shift+S / ⌘⇧S); rebindable in the browser.
     commands: {
       "save-current-tab": {
         suggested_key: { default: "Ctrl+Shift+S", mac: "Command+Shift+S" },

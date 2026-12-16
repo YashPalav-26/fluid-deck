@@ -1,18 +1,5 @@
 /**
- * EXT-008 — viewport screenshot, compressed into the card frame.
- *
- * `captureVisibleTab` is called at the start of the capture flow, while the tab
- * is still the active one in its window; after the popup closes or focus moves
- * it throws. Every failure here (restricted page, no `OffscreenCanvas`, decode
- * error, every rung of the ladder too large) returns `undefined`, and the
- * capture continues with `og:image` → `cover.ts` → no image. Nothing in this
- * module is allowed to surface an error to the user.
- *
- * Two encoders, no new permissions:
- * - `OffscreenCanvas` in the MV3 service worker (Chromium);
- * - the capture content script that is already injected on every http(s) page,
- *   which draws with a DOM canvas. Pages that cannot host a content script
- *   (`chrome://`, the store) simply produce no thumbnail.
+ * Viewport screenshot; captureVisibleTab only works while the tab is active, and failures return undefined.
  */
 import {
   THUMBNAIL_ENCODINGS,
@@ -23,10 +10,8 @@ import {
   sanitizeThumbnail,
 } from "@fluid-deck/extension-core";
 
-/** Internal runtime message (background → capture content script). */
 export const COMPOSE_THUMBNAIL_MESSAGE = "fluiddeck:internal:compose-thumbnail";
 
-/** Defensive bound on the ladder walk; the ladder itself terminates sooner. */
 const MAX_STEPS = 16;
 
 export interface ScreenshotApis {
@@ -47,7 +32,6 @@ async function dataUrlFromBlob(blob: Blob): Promise<string> {
   return `data:${blob.type};base64,${toBase64(new Uint8Array(await blob.arrayBuffer()))}`;
 }
 
-/** OffscreenCanvas path: decode once, crop once, then walk the quality ladder. */
 export async function encodeWithOffscreenCanvas(raw: string): Promise<string | undefined> {
   if (typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") {
     return undefined;
@@ -93,10 +77,7 @@ export async function encodeWithOffscreenCanvas(raw: string): Promise<string | u
   }
 }
 
-/**
- * Captures and compresses the visible tab. Resolves `undefined` on every failure
- * path — the caller treats that as "no captured thumbnail", not as an error.
- */
+/** Resolves undefined on every failure path. */
 export async function capturePageThumbnail(
   target: { tabId?: number; windowId?: number },
   apis: ScreenshotApis,

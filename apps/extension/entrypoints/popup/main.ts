@@ -1,23 +1,4 @@
-/**
- * EXT-009 - the popup controller.
- *
- * It owns no capture logic and no queue: it renders a view derived from
- * durable state (the EXT-001 outbox plus the two outbox-exit registries the
- * background maintains) and forwards the save action to the background through
- * one internal message. Reopening the popup reconstructs everything from
- * `browser.storage.local`, so a closure never loses or cancels a durably
- * enqueued capture.
- *
- * Two rules shape the code:
- *
- *   - The shell paints first. Nothing below waits on the screenshot, the
- *     bridge or storage before the header is on screen; every one of them is
- *     kicked off after the first paint and fills the card in when it lands.
- *   - A failure never blocks a save. No screenshot, an app that is not
- *     running, no synced collections: the popup degrades to the domain
- *     gradient, the offline dot and the default collection, and the page can
- *     still be saved.
- */
+/** Popup controller: renders from durable state and paints the shell before slow work; failures never block a save. */
 import {
   COLLECTIONS_STORAGE_KEY,
   FAILED_CAPTURES_STORAGE_KEY,
@@ -59,25 +40,19 @@ interface TabLike {
 
 interface PopupState {
   activeTab: TabLike | undefined;
-  /** The active-tab query (or the e2e seam) has actually run. */
   activeTabResolved: boolean;
   records: OutboxRecord[];
   saved: SavedCaptureEntry[];
   failed: FailedCaptureEntry[];
-  /** The collections the app synced; empty until it does. */
   collections: CollectionSummary[];
   storageFailed: boolean;
   submitting: boolean;
-  /** The user started a save in this popup session. */
   submitted: boolean;
-  /** The user edited the title, so it replaces the extracted one. */
   titleDirty: boolean;
   tags: string[];
   /** One line about an accepted capture; cleared once the truth arrives. */
   notice: string | undefined;
-  /** The primary button opens the app instead of capturing. */
   buttonOpensApp: boolean;
-  /** The popup is closing after a successful save. */
   closing: boolean;
 }
 
@@ -132,9 +107,7 @@ const els = {
   appOriginHint: byId<HTMLParagraphElement>("app-origin-hint"),
 };
 
-/**
- * Icons carry the status beyond color. Inline SVG only — no external assets.
- */
+/** Status icons carry state beyond color; inline SVG only. */
 const ICONS: Record<string, string> = {
   "not-captured":
     '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 5v3.5l2 1.5" stroke-linecap="round"/></svg>',
@@ -148,7 +121,6 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V9" stroke-linecap="round"/><circle cx="8" cy="11.25" r=".4" fill="currentColor" stroke="none"/></svg>',
 };
 
-/** Registry-ish restriction list (chrome://, edge://, the store, etc.). */
 function isRestrictedUrl(url: string | undefined): boolean {
   if (url === undefined) return true;
   try {
@@ -222,7 +194,6 @@ function canCapture(): boolean {
   return state.activeTab?.id !== undefined && !isRestrictedUrl(url);
 }
 
-/** The status the popup shows for the page it is looking at. */
 function currentStatus(): PageCaptureStatus {
   if (state.storageFailed) return { kind: "failed", reason: "storage-unavailable" };
   if (state.activeTab !== undefined && isRestrictedUrl(state.activeTab.url)) {
@@ -340,12 +311,7 @@ function render(): void {
   if (state.submitted && status.kind === "saved") scheduleAutoClose();
 }
 
-/**
- * Whether this is the browser's popup window rather than a page hosted in a
- * tab. Only the real popup closes itself; the e2e harness opens the popup
- * page as a tab, and that page has to stay open so its state can still be
- * read.
- */
+/** Only the real popup closes itself; the e2e harness opens popup.html as a tab and must keep it open. */
 async function isPopupWindow(): Promise<boolean> {
   try {
     const current = await browser.windows.getCurrent();
@@ -355,10 +321,7 @@ async function isPopupWindow(): Promise<boolean> {
   }
 }
 
-/**
- * A save the user started closes the popup once the library has it. The delay
- * is long enough to read "Saved ✓" and short enough not to be in the way.
- */
+/** Close after a successful save once "Saved ✓" has been readable for a moment. */
 function scheduleAutoClose(): void {
   if (state.closing) return;
   state.closing = true;
@@ -368,7 +331,6 @@ function scheduleAutoClose(): void {
   });
 }
 
-/** One read for all four stores; a failure here is never rendered as success. */
 async function readStorage(): Promise<void> {
   try {
     const stored = await browser.storage.local.get([
@@ -389,7 +351,6 @@ async function readStorage(): Promise<void> {
   }
 }
 
-/** The deterministic cover the preview falls back to. */
 function applyDomainCover(host: string): void {
   if (host === "") {
     els.previewMedia.style.backgroundImage = "";
@@ -420,12 +381,7 @@ async function applyFavicon(tab: TabLike): Promise<void> {
 
 let previewToken = 0;
 
-/**
- * The live viewport preview. The screenshot is taken by the background, while
- * the tab is still the active one, and lands here whenever it lands: until
- * then the domain gradient is on screen, so the card is never empty and never
- * shows a broken image.
- */
+/** Live viewport preview arrives whenever it lands; the domain gradient shows until then. */
 async function loadPreview(tab: TabLike | undefined): Promise<void> {
   const tabId = tab?.id;
   if (tabId === undefined) return;
@@ -435,8 +391,7 @@ async function loadPreview(tab: TabLike | undefined): Promise<void> {
       type: POPUP_PREVIEW_MESSAGE,
       tabId,
     })) as { thumbnail?: string; detectedType?: string } | undefined;
-    // M3 — the read-only type chip. It is independent of the screenshot: a
-    // preview failure still leaves the classification visible.
+    // Read-only type chip is independent of the screenshot, so preview failures keep it visible.
     if (token === previewToken && typeof result?.detectedType === "string") {
       els.detectedType.textContent = `Detected: ${result.detectedType}`;
       els.detectedType.hidden = false;
@@ -482,13 +437,11 @@ async function loadBridgeStatus(): Promise<boolean> {
   }
 }
 
-/** Grows the title field to fit the title instead of clipping it. */
 function syncTitleHeight(): void {
   els.title.style.height = "auto";
   els.title.style.height = `${els.title.scrollHeight}px`;
 }
 
-/** Applies the active tab to the card. */
 function applyTab(tab: TabLike | undefined): void {
   state.titleDirty = false;
   if (tab === undefined) {
@@ -509,7 +462,6 @@ function applyTab(tab: TabLike | undefined): void {
   void applyFavicon(tab);
 }
 
-/** The current custom origin, or "" when none is configured. */
 async function loadCustomOrigin(): Promise<string> {
   try {
     const stored = await browser.storage.local.get(CUSTOM_ORIGIN_STORAGE_KEY);
@@ -520,11 +472,7 @@ async function loadCustomOrigin(): Promise<string> {
   }
 }
 
-/**
- * Saves the optional PWA origin. The host permission is requested first: if the
- * user declines, nothing is stored and the allowlist stays at the two local
- * dev origins.
- */
+/** Request host permission before saving a PWA origin; declining stores nothing. */
 async function saveCustomOrigin(): Promise<void> {
   const raw = els.appOrigin.value.trim();
   if (raw === "") {
@@ -551,10 +499,7 @@ async function saveCustomOrigin(): Promise<void> {
   els.appOriginHint.textContent = `Captures can now reach ${origin}`;
 }
 
-/**
- * Opens the app in this browser: the existing app tab if there is one, a new
- * tab otherwise. The outbox drains on the next handshake either way.
- */
+/** Open the existing app tab or a new one; the outbox drains on the next handshake. */
 async function openApp(): Promise<void> {
   try {
     const origins = resolveAppOrigins(await loadCustomOrigin());
@@ -577,7 +522,6 @@ async function openApp(): Promise<void> {
   if (await isPopupWindow()) window.close();
 }
 
-/** The save button posts the internal popup message; no second capture path. */
 async function triggerCapture(): Promise<void> {
   if (state.submitting) return;
   state.submitting = true;
@@ -621,7 +565,6 @@ async function triggerCapture(): Promise<void> {
   }
 }
 
-/** The triage the user collected, and only what they actually changed. */
 function collectOverrides(): CaptureOverrides {
   const overrides: CaptureOverrides = {};
   if (state.titleDirty) overrides.title = els.title.value;

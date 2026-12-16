@@ -1,10 +1,3 @@
-/**
- * EXT-009 — a queued capture leaves the popup's "Saving…" state.
- *
- * The popup showed "Saving…" for as long as a record stayed in the outbox,
- * which is forever when no app tab is open. A durable capture must instead say
- * where it went and offer the one action that moves it: the app tab.
- */
 import { describe, expect, it } from "vitest";
 import { acceptedCaptureNotice, saveButtonState } from "@fluid-deck/extension-core/popup";
 import type { PageCaptureStatus } from "@fluid-deck/extension-core/popup";

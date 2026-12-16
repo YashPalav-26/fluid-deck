@@ -1,11 +1,3 @@
-/**
- * EXT-004 — bridge recovery on an open app tab.
- *
- * Reloading the unpacked extension drops every content-script context while
- * the app tab keeps running, so `tabs.sendMessage` fails with "receiving end
- * does not exist" and the outbox retries forever. The background must inject
- * the relay into that tab and finish the delivery in the same attempt.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const APP_TAB_ID = 7;
@@ -27,7 +19,6 @@ const sendMessage = vi.fn(async (_tabId: number, message: unknown) => {
 });
 
 const executeScript = vi.fn(async () => {
-  // Injecting the relay is what makes a receiver exist again.
   receiversPresent = true;
   return [];
 });
@@ -160,13 +151,11 @@ describe("bridge recovery", () => {
       target: { tabId: APP_TAB_ID },
       files: BRIDGE_FILES,
     });
-    // The envelope was sent after the injection, not before it.
     const deliverIndex = sent.findIndex((message) => message.type === "capture.deliver");
     const firstPingIndex = sent.findIndex((message) => message.type === "fluiddeck:bridge:ping");
     expect(firstPingIndex).toBe(0);
     expect(deliverIndex).toBeGreaterThan(firstPingIndex);
 
-    // The app answered: the queued record is flushed out of the outbox.
     api().transport.routeAck(APP_TAB_ID, ackEnvelope(CAPTURE_ID));
     await settled;
 

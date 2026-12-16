@@ -1,12 +1,3 @@
-/**
- * EXT-005 — live metadata recovery for tabs opened before this extension load.
- *
- * A tab that predates the content script makes `tabs.sendMessage` reject with
- * "Receiving end does not exist". The policy under test: inject the capture
- * content script once and retry, but never inject on a timeout/invalid
- * response, and always degrade to URL-derived metadata instead of dropping the
- * capture.
- */
 import { describe, expect, it, vi } from "vitest";
 import type { CaptureMetadata } from "@fluid-deck/extension-core";
 import {
@@ -17,9 +8,7 @@ import {
 
 const PAGE = "https://example.com/docs/getting-started";
 const FILES = ["content-scripts/capture.js"];
-const MISSING_RECEIVER = new Error(
-  "Could not establish connection. Receiving end does not exist.",
-);
+const MISSING_RECEIVER = new Error("Could not establish connection. Receiving end does not exist.");
 
 function liveMetadata(overrides: Partial<CaptureMetadata> = {}): CaptureMetadata {
   return {

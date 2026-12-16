@@ -1,8 +1,3 @@
-/**
- * The bridge allowlist is exact-origin by design: the two dev origins are
- * always present, a custom PWA origin is opt-in and must be https, and nothing
- * widens the list by accident.
- */
 import { describe, expect, it } from "vitest";
 import {
   APP_ORIGINS,

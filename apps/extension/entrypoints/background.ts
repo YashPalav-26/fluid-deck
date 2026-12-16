@@ -45,30 +45,11 @@ import { capturePageThumbnail } from "../src/capture-screenshot.ts";
 import { extractMetadataFromTab } from "../src/capture-metadata.ts";
 import type { ScriptPublicPath } from "wxt/utils/inject-script";
 
-/**
- * EXT-001 + EXT-004 — MV3 lifecycle and the production bridge transport.
- *
- * The durable outbox is reconciled on every worker start; the transport turns
- * the queue head into a `capture.deliver` envelope addressed to a live app tab.
- * Attempts, ACK timeouts, backoff, FIFO and durable state all remain in
- * `OutboxMachine`. The transport owns only the hop-1 registry and envelope
- * direction — it is not a second queue and never schedules retries itself.
- *
- * When no app tab is reachable the machine's attempt resolves `"timeout"`,
- * the record stays durable, and the alarm wakes the worker again. Nothing is
- * dropped and nothing is delivered early.
- *
- * EXT-005 adds the two approved triggers (context menu, keyboard command).
- * Both call the single `captureTab()` path — there is no second pipeline.
- */
+/** MV3 worker: reconciles the durable outbox and delivers through the bridge transport; triggers share captureTab(). */
 
 const STORAGE_KEY = OUTBOX_STORAGE_KEY;
 
-/**
- * Bridge origins for this worker: the two dev origins plus the optional
- * user-configured PWA origin. Refreshed from storage on every reconcile and on
- * a storage change, so a saved origin takes effect without a reload.
- */
+/** Bridge origins: dev origins plus optional stored PWA origin, refreshed on reconcile and storage changes. */
 let appPatterns: string[] = [...APP_URL_PATTERNS];
 
 async function refreshAppPatterns(): Promise<string[]> {
@@ -82,11 +63,7 @@ async function refreshAppPatterns(): Promise<string[]> {
   return appPatterns;
 }
 
-/**
- * Internal liveness probe — never a bridge protocol message. The relay ignores
- * the type (it parses only `capture.deliver` / `library.verify`) and answers
- * nothing, so a resolved `tabs.sendMessage` means "a receiver is listening".
- */
+/** Internal liveness probe; a resolved sendMessage means a relay receiver is listening. */
 const BRIDGE_PING_MESSAGE = "fluiddeck:bridge:ping";
 
 const storageAdapter: OutboxStorage = {
@@ -99,12 +76,7 @@ const storageAdapter: OutboxStorage = {
   },
 };
 
-/**
- * EXT-006 - the two outbox-exit registries. When a record leaves the outbox
- * (ACK after the web commit, or a permanent nack), a small durable entry is
- * kept so the popup can still classify that page after the record is gone.
- * It derives nothing for delivery and is never the capture path's authority.
- */
+/** Outbox-exit registries let the popup classify pages after their outbox record is gone. */
 async function loadRegistry<T>(key: string): Promise<T[]> {
   try {
     const stored = await browser.storage.local.get(key);
@@ -139,11 +111,7 @@ async function rememberFailedCapture(entry: FailedCaptureEntry): Promise<void> {
   );
 }
 
-/**
- * The web app removed these pages from the library, so the popup's "saved"
- * entry for them is no longer true. Only the registry is touched: the outbox
- * and the capture path are unaffected.
- */
+/** Drop stale saved entries for pages removed from the library. */
 async function forgetSavedCaptures(urls: readonly string[]): Promise<void> {
   const existing = await loadRegistry<SavedCaptureEntry>(SAVED_CAPTURES_STORAGE_KEY);
   const next = removeSavedCaptures(urls, existing);
@@ -152,11 +120,7 @@ async function forgetSavedCaptures(urls: readonly string[]): Promise<void> {
   await persistRegistry(SAVED_CAPTURES_STORAGE_KEY, next);
 }
 
-/**
- * The collection list the web app syncs. The popup offers real destinations
- * from this cache; an app that sends none leaves the cache empty and the
- * popup keeps the default collection.
- */
+/** Collections synced from the app; empty cache means the popup keeps the default collection. */
 async function persistCollections(message: unknown): Promise<void> {
   const parsed = collectionsPayloadSchema.safeParse(
     (message as { payload?: unknown } | null)?.payload,
@@ -165,13 +129,7 @@ async function persistCollections(message: unknown): Promise<void> {
   await persistRegistry(COLLECTIONS_STORAGE_KEY, parsed.data.collections);
 }
 
-/**
- * The "saved" registry is a local note; the library is the authority. On every
- * app-tab handshake the extension asks which remembered pages are still there,
- * so bookmarks deleted earlier (or while the popup was closed) stop reading as
- * "Saved". The app answers with the same `library.removed` notice a fresh
- * deletion produces.
- */
+/** The saved registry is a local cache; on each handshake ask the library which pages still exist. */
 async function reconcileLibraryRegistry(tabId: number): Promise<void> {
   const saved = await loadRegistry<SavedCaptureEntry>(SAVED_CAPTURES_STORAGE_KEY);
   const urls = [
@@ -210,12 +168,7 @@ function payloadFor(captureId: string): { url?: string; canonicalUrlHint?: strin
   };
 }
 
-/**
- * The bridge relay's built file list, read from the manifest so a rename
- * cannot leave a stale path behind. Two content scripts run in an app tab:
- * the capture relay (`<all_urls>`) and the bridge relay (exact app origins).
- * The `<all_urls>` entry is the capture one, so it is skipped.
- */
+/** Bridge relay manifest files; skip the <all_urls> capture entry. */
 function bridgeContentScriptFiles(): string[] {
   try {
     const manifest = browser.runtime.getManifest();
@@ -232,16 +185,7 @@ function bridgeContentScriptFiles(): string[] {
   return [];
 }
 
-/**
- * Restores the bridge relay in one tab (`chrome.scripting.executeScript`).
- *
- * Chrome destroys a content-script context when the extension is reloaded or
- * re-uploaded, while the app tab keeps running. `tabs.sendMessage` then fails
- * with "receiving end does not exist" until the user reloads the page — which
- * is exactly the loop the user saw. Injecting repairs the receiver without
- * user action; the relay re-reads its nonce from the tab's sessionStorage, so
- * the still-open page keeps the handshake it already had.
- */
+/** Re-inject the bridge relay after an extension reload drops the content-script context. */
 async function injectBridgeRelay(tabId: number): Promise<boolean> {
   const files = bridgeContentScriptFiles();
   if (files.length === 0) {
@@ -263,7 +207,6 @@ async function injectBridgeRelay(tabId: number): Promise<boolean> {
   }
 }
 
-/** True when the tab answers, injecting the relay first when it does not. */
 async function ensureBridgeRelay(tabId: number): Promise<boolean> {
   try {
     await browser.tabs.sendMessage(tabId, { type: BRIDGE_PING_MESSAGE });
@@ -285,12 +228,7 @@ async function ensureBridgeRelay(tabId: number): Promise<boolean> {
   }
 }
 
-/**
- * One delivery hop. A tab that rejects the send has lost its receiver, so the
- * relay is restored and the same envelope is sent once more inside the same
- * outbox attempt — the user does not have to reload the tab, and the record
- * does not wait a whole backoff cycle for a problem the extension can fix.
- */
+/** One delivery hop; on a rejected send restore the relay and retry once inside the same attempt. */
 async function sendToAppTab(tabId: number, message: unknown): Promise<void> {
   try {
     await browser.tabs.sendMessage(tabId, message);
@@ -337,12 +275,7 @@ function reconcileAlarm() {
   scheduler.reconcile(effectiveDeadlineMs(outbox.queue()[0], Date.now()));
 }
 
-/**
- * Worker restarts lose the in-memory ready registry but not the app tab or the
- * relay's nonce. Querying app tabs restores delivery targets without a new
- * handshake, and re-injects the relay where an extension reload left the tab
- * without one. Returns true when at least one app tab can take a delivery.
- */
+/** After a worker restart, rediscover app tabs and re-inject the relay where needed. */
 async function discoverAppTabs(): Promise<boolean> {
   let reachable = false;
   try {
@@ -355,8 +288,7 @@ async function discoverAppTabs(): Promise<boolean> {
         transport.markCandidate(tab.id);
         reachable = true;
       } else {
-        // Nothing can be delivered there; a stale target would only add a
-        // failed attempt to every record.
+        // No deliverable tab; a stale target would only add failed attempts.
         transport.forgetTab(tab.id);
       }
     }
@@ -366,7 +298,6 @@ async function discoverAppTabs(): Promise<boolean> {
   return reachable;
 }
 
-/** Reconcile durable state on boot, then attempt the head if anything is queued. */
 export async function reconcile(): Promise<void> {
   await outbox.restore();
   await discoverAppTabs();
@@ -383,26 +314,12 @@ export async function reconcile(): Promise<void> {
 
 export { outbox, transport };
 
-// ---------------------------------------------------------------------------
-// EXT-005 — capture triggers
-// ---------------------------------------------------------------------------
-
 /** Context-menu item id and command id; `wxt.config.ts` declares the command. */
 export const SAVE_MENU_ID = "fluid-deck:save-page";
 export const SAVE_COMMAND = "save-current-tab";
 
-/**
- * One capture path for every trigger. Metadata comes from the EXT-002 live-DOM
- * reader in the capture content script (an MV3 worker has no `DOMParser`, so
- * `extractMetadata(url)` cannot parse here); the draft is the canonical shared
- * schema; `outbox.enqueue` is the accepted boundary.
- */
-/**
- * EXT-008 thumbnail for a capture. `windowId` is needed by
- * `captureVisibleTab`, which only captures the active tab of a given window. A
- * throw anywhere (including the tab already gone) means "no thumbnail", never a
- * failed save.
- */
+/** Shared capture entry for all triggers; MV3 workers lack DOMParser, so metadata comes from the content script. */
+/** Viewport thumbnail; any failure means no thumbnail, never a failed save. */
 async function captureThumbnailFor(target: {
   url: string;
   tabId?: number;
@@ -431,11 +348,7 @@ const captureService = createCaptureService({
   queueDepth: () => outbox.queue().length,
 });
 
-/**
- * The capture content script's manifest files. WXT hashes nothing here (the
- * files are stable entrypoints), but the manifest stays the source of truth so
- * a rename cannot leave a stale path behind.
- */
+/** Capture content-script manifest files. */
 function captureContentScriptFiles(): string[] {
   try {
     const manifest = browser.runtime.getManifest();
@@ -451,13 +364,7 @@ function captureContentScriptFiles(): string[] {
   return [];
 }
 
-/**
- * EXT-002 metadata for the target tab. Missing, restricted or unresponsive
- * content scripts degrade to `fallbackMetadata` — the capture is still queued,
- * it just keeps the URL-derived title. A tab opened before this extension load
- * has no content script at all; `extractMetadataFromTab` injects it and retries,
- * so the page's real title/description/favicon is not lost.
- */
+/** Live metadata with inject-and-retry for tabs opened before this extension load; degrades to fallbackMetadata. */
 async function extractForCapture(target: {
   url: string;
   tabId?: number;
@@ -478,10 +385,7 @@ async function extractForCapture(target: {
 
 let lastCapture: CaptureResult | undefined;
 
-/**
- * Truthful feedback only: `accepted` means durable, never "saved". The ACK
- * arrives later and is the web app's statement, surfaced by EXT-006.
- */
+/** Accepted means durable, never saved; the web app's ACK is surfaced separately. */
 function reportCapture(result: CaptureResult): void {
   if (result.status === "accepted") {
     console.info("[Fluid Deck] capture accepted (%s) %o", result.trigger, {
@@ -504,7 +408,6 @@ function reportCapture(result: CaptureResult): void {
   });
 }
 
-/** Captures one known tab (context menu supplies it; the command resolves it). */
 export async function captureTab(
   tab: { id?: number; url?: string } | undefined,
   trigger: CaptureTrigger,
@@ -521,7 +424,6 @@ export async function captureTab(
   return result;
 }
 
-/** The tab id the popup passes with its request (its own tabs.query result). */
 export async function captureTabById(
   tabId: number,
   overrides?: CaptureOverrides,
@@ -535,12 +437,7 @@ export async function captureTabById(
   }
 }
 
-/**
- * EXT-006 — popup requests come only from extension-owned pages: an extension
- * page running as its own tab still reports `sender.tab`, so a valid request
- * is either a no-sender-tab extension page (the real popup) or a page under
- * `chrome-extension://<runtime.id>/`. A normal web page can never qualify.
- */
+/** Popup messages must come from extension pages (no tab, or chrome-extension://<id>/); web pages never qualify. */
 function isExtensionPage(sender: { id?: string; tab?: { url?: string } | null }): boolean {
   if (sender.id !== browser.runtime.id) return false;
   if (sender.tab === undefined || sender.tab === null) return true;
@@ -556,7 +453,6 @@ function isPopupCaptureRequest(
   return isExtensionPage(sender);
 }
 
-/** Any other internal popup message: same sender rule, different payload. */
 function isPopupRequest(
   message: unknown,
   type: string,
@@ -566,7 +462,6 @@ function isPopupRequest(
   return isExtensionPage(sender);
 }
 
-/** Resolves the background result for the popup (sanitized for rendering). */
 async function handlePopupCapture(request: {
   tabId?: number;
   overrides?: CaptureOverrides;
@@ -578,13 +473,7 @@ async function handlePopupCapture(request: {
   return captureTabById(tab.id, request.overrides);
 }
 
-/**
- * The popup's live viewport preview. The capture runs here, in the service
- * worker, because `captureVisibleTab` only works there — and it runs while
- * the target tab is still the active one. Every failure (a restricted page, a
- * tab that lost focus) resolves to "no thumbnail", and the popup falls back to
- * the domain gradient.
- */
+/** Live viewport preview; captureVisibleTab only works in the worker while the tab is active, so failures degrade to no thumbnail. */
 async function handlePopupPreview(request: {
   tabId?: number;
 }): Promise<{ thumbnail?: string; detectedType?: string }> {
@@ -600,8 +489,7 @@ async function handlePopupPreview(request: {
         sendToTab: (id, message) => browser.tabs.sendMessage(id, message),
       },
     );
-    // M3 — the popup shows what Fluid Deck would classify this page as. A
-    // metadata read failure simply omits the chip; the capture still works.
+    // The popup shows the detected type; metadata failure omits the chip but the capture still works.
     let detectedType: string | undefined;
     try {
       const metadata = await extractForCapture({ url: tab.url ?? "", tabId });
@@ -625,10 +513,7 @@ async function handlePopupPreview(request: {
   }
 }
 
-/**
- * Whether the web app is reachable right now. The app tabs are rediscovered
- * on every answer, so a worker that was suspended still reports the truth.
- */
+/** Bridge reachability; tabs are rediscovered on every answer so a restarted worker tells the truth. */
 async function handlePopupBridgeStatus(): Promise<{ connected: boolean }> {
   return { connected: await discoverAppTabs() };
 }
@@ -646,13 +531,7 @@ export async function captureActiveTab(trigger: CaptureTrigger): Promise<Capture
   }
 }
 
-/**
- * Menus are browser-persisted, so this only needs to run on install/update.
- * `removeAll` first keeps it idempotent, but only the callback form guarantees
- * the removal finished before `create` runs (the promise form is Chrome 123+).
- * Reading `runtime.lastError` inside the create callback marks a duplicate-id
- * result as handled, so MV3 never reports it as an unchecked runtime error.
- */
+/** Menus are browser-persisted; removeAll-first and consuming runtime.lastError keeps registration idempotent. */
 export async function registerContextMenus(): Promise<void> {
   try {
     await new Promise<void>((resolve) => {
@@ -675,7 +554,6 @@ export async function registerContextMenus(): Promise<void> {
   }
 }
 
-/** Alarm wake: reload durable state, rediscover tabs, and attempt the head. */
 export async function onAlarmWake(name: string): Promise<void> {
   if (name !== ALARM_NAME) return;
   await outbox.restore();
@@ -686,12 +564,7 @@ export async function onAlarmWake(name: string): Promise<void> {
   if (queue.length > 0) await outbox.tick();
 }
 
-/**
- * Hop-2 → hop-1 routing. The relay already checked page origin, source and
- * nonce; background re-validates the envelope (role, version, payload) before
- * it can touch outbox state. `sender.tab.id` is browser-provided and cannot be
- * spoofed by the page.
- */
+/** Background re-validates relay messages before touching outbox state; sender.tab.id is browser-provided. */
 function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): void {
   const tabId = sender.tab?.id;
   if (tabId === undefined) return;
@@ -714,8 +587,7 @@ function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): voi
     void outbox
       .handleAck(route.captureId)
       .then(() => {
-        // EXT-006: "saved" registry entry, written only after the ack that
-        // only exists because the Dexie transaction committed.
+        // "saved" entry written only after the ack that follows the Dexie commit.
         if (draft)
           void rememberSavedCapture({
             captureId: route.captureId,
@@ -761,11 +633,7 @@ function routeIncoming(message: unknown, sender: { tab?: { id?: number } }): voi
   }
 }
 
-/**
- * Internal test/diagnostics surface (service-worker global only — never
- * reachable from a page). EXT-006 reads the same outbox; the Playwright
- * bridge test enqueues through it without adding capture triggers early.
- */
+/** Test/diagnostics surface on the service worker global, never reachable from a page. */
 export interface FluidDeckTestApi {
   outbox: OutboxMachine;
   transport: BridgeTransport;
@@ -773,7 +641,7 @@ export interface FluidDeckTestApi {
   enqueue: (entry: OutboxEntry) => Promise<void>;
   tick: () => Promise<void>;
   queue: () => OutboxRecord[];
-  /** EXT-005: run the real trigger handler against the active tab / a known tab. */
+  /** Run the real trigger handler against the active tab or a known tab. */
   captureActiveTab: (trigger: CaptureTrigger) => Promise<CaptureResult>;
   captureTab: (
     tab: { id?: number; url?: string } | undefined,
@@ -804,7 +672,6 @@ export default defineBackground(() => {
   console.info(`[Fluid Deck] background ready - ${PROTOCOL} v${PROTOCOL_VERSION}`);
   void browser.storage.local.set({ "fluid-deck:booted": Date.now() });
 
-  // Reconcile durable state + alarm on every worker start.
   void reconcile();
   browser.runtime.onStartup.addListener(() => {
     void reconcile();
@@ -818,7 +685,6 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message, sender) => {
     routeIncoming(message, sender);
     if (isPopupCaptureRequest(message, sender)) {
-      // The returned promise is the popup's response (ext messaging).
       return handlePopupCapture(message);
     }
     if (isPopupRequest(message, POPUP_PREVIEW_MESSAGE, sender)) {
@@ -838,11 +704,8 @@ export default defineBackground(() => {
     if (areaName !== "local" || !(CUSTOM_ORIGIN_STORAGE_KEY in changes)) return;
     void refreshAppPatterns().then(() => discoverAppTabs());
   });
-  // EXT-005 — context menu: the browser supplies the tab that was clicked, so
-  // no extra query (and no `tabs` permission) is needed.
-  // An install or update is the moment Chrome drops every content-script
-  // context. Re-injecting the bridge and draining the outbox here means an
-  // already-open app tab works again without a manual page reload.
+  // Context menu supplies the clicked tab; no tabs permission or extra query.
+  // Install/update drops content-script contexts; re-inject the bridge and drain so open app tabs work without reload.
   browser.runtime.onInstalled.addListener(() => {
     void registerContextMenus();
     void reconcile();
@@ -851,7 +714,7 @@ export default defineBackground(() => {
     if (info.menuItemId !== SAVE_MENU_ID) return;
     void captureTab(tab, "context-menu").catch(() => undefined);
   });
-  // EXT-005 — keyboard command (`Ctrl+Shift+S` / `⌘⇧S`, declared in the manifest).
+  // Keyboard command (Ctrl+Shift+S / ⌘⇧S, declared in the manifest).
   browser.commands.onCommand.addListener((command) => {
     if (command !== SAVE_COMMAND) return;
     void captureActiveTab("command").catch(() => undefined);

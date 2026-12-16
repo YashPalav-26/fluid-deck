@@ -1,11 +1,3 @@
-/**
- * EXT-005 — context menu registration is idempotent.
- *
- * The service worker re-runs registration on install and on startup. Chrome
- * reports a duplicate menu id through `runtime.lastError`, so the callback
- * pair must remove first, then create, and the create callback must consume
- * that error instead of leaving it "unchecked".
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type CreateProperties = { id: string; title: string; contexts: string[] };

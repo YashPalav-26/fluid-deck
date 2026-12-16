@@ -1,16 +1,4 @@
-/**
- * EXT-005 — live metadata for a capture, with recovery for stale tabs.
- *
- * The capture content script is the only place with a DOM. A tab that was
- * already open when the extension was installed, updated or reloaded has no
- * content script, so `tabs.sendMessage` fails with "Receiving end does not
- * exist" and the capture would otherwise keep a URL-derived title. The
- * `scripting` permission and `<all_urls>` host permission are already declared,
- * so the recovery path injects the same capture content script once and retries
- * — no new permission and no second extraction implementation.
- *
- * Browser APIs are injected so the retry policy is testable without a browser.
- */
+/** Live metadata with inject-and-retry recovery for tabs opened before this extension load. */
 import {
   EXTRACTION_TIMEOUT_MS,
   READ_METADATA_MESSAGE,
@@ -21,11 +9,8 @@ import {
 
 export interface CaptureMetadataApis {
   sendMessage(tabId: number, message: unknown): Promise<unknown>;
-  /** The capture content script's manifest JS files (`content_scripts[].js`). */
   contentScriptFiles: () => string[];
-  /** Injects those files into the already-open tab. */
   injectContentScript: (tabId: number, files: string[]) => Promise<void>;
-  /** Overrides the shared extraction budget (tests use a tiny one). */
   timeoutMs?: number;
 }
 
@@ -35,7 +20,6 @@ export function isMissingReceiver(error: unknown): boolean {
   return /receiving end does not exist|could not establish connection/i.test(message);
 }
 
-/** Resolves or rejects after `ms`; the timer never outlives the call. */
 export async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -62,12 +46,7 @@ async function readOnce(
   return isCaptureMetadata(response) ? response : undefined;
 }
 
-/**
- * Resolves the page metadata for a tab. Missing, restricted or unresponsive
- * content scripts degrade to `fallbackMetadata` — the capture is still queued,
- * it just keeps the URL-derived title. A missing receiver (a tab opened before
- * this extension load) is the one recoverable case: inject, then retry once.
- */
+/** Degrades to fallbackMetadata; a missing receiver is the one recoverable case (inject once and retry). */
 export async function extractMetadataFromTab(
   target: { url: string; tabId?: number },
   apis: CaptureMetadataApis,

@@ -11,30 +11,10 @@ import {
 import { COMPOSE_THUMBNAIL_MESSAGE } from "../src/capture-screenshot.ts";
 import { extractReadableArticle } from "../src/article-extraction.ts";
 
-/**
- * EXT-005 / EXT-008 — live page helper.
- *
- * Runs where the DOM actually is, because an MV3 service worker has neither
- * `DOMParser` nor (in every browser) a canvas:
- *
- * - `READ_METADATA_MESSAGE` answers with the approved metadata fields (title,
- *   description, canonical, favicon, image) from `readMetadata`.
- * - `COMPOSE_THUMBNAIL_MESSAGE` is the thumbnail fallback: the background hands
- *   over the viewport data URL it captured, and this script crops and encodes it
- *   with a DOM canvas when `OffscreenCanvas` is unavailable.
- *
- * It never runs page code, never injects anything into the page, and returns
- * only a bounded data URL. `matches: ["<all_urls>"]` is the already-declared
- * host permission; restricted pages simply have no content script, and the
- * background degrades instead of failing.
- */
+/** Live-page helper: reads metadata and composes thumbnails on a DOM canvas because the MV3 worker has no DOM. */
 const MAX_STEPS = 16;
 
-/**
- * Metadata plus optional reader extraction. Readability runs on a clone of the
- * live document and degrades to null on pages that are not articles, so the
- * metadata response shape is unchanged for non-article pages.
- */
+/** Readability runs on a cloned document and returns null for non-articles. */
 async function readCaptureMetadata() {
   const metadata = await readMetadataWhenReady(document, location.href);
   const article = extractReadableArticle(document);
@@ -86,10 +66,7 @@ async function composeThumbnail(dataUrl: unknown): Promise<string | undefined> {
 
 export default defineContentScript({
   matches: ["<all_urls>"],
-  // The listener must exist before the page is fully loaded: a capture can be
-  // triggered while a slow SPA is still hydrating, and `document_start` is the
-  // only injection point that guarantees a receiver. Metadata is read on the
-  // message, so the DOM is already current by then.
+  // Register at document_start so a capture finds a receiver even while a slow SPA hydrates; metadata is read on message.
   runAt: "document_start",
   main() {
     browser.runtime.onMessage.addListener((message: unknown) => {
