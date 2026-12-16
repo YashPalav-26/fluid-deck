@@ -1,9 +1,15 @@
 /** Shared trash actions; each button shows the count of the set it deletes. */
 import { useState } from "react";
+import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
 import { Button, type ButtonSize } from "../../components/ui/Button.tsx";
 import { useToast } from "../../contexts/toast.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
-import { useEmptyTrash, usePurgeExpiredTrash, useTrashCounts } from "../../hooks/queries.ts";
+import {
+  useEmptyTrash,
+  usePurgeExpiredTrash,
+  useRetentionDays,
+  useTrashCounts,
+} from "../../hooks/queries.ts";
 
 function plural(count: number): string {
   return count === 1 ? "item" : "items";
@@ -30,7 +36,12 @@ export function PurgeExpiredButton({
         disabled={expiredCount === 0}
         onClick={() => setOpen(true)}
       >
-        Purge expired ({expiredCount})
+        Purge expired
+        {expiredCount > 0 ? (
+          <span className="tnum rounded-full bg-line px-1.5 text-[11px] leading-4 text-ink-2">
+            {expiredCount}
+          </span>
+        ) : null}
       </Button>
       <ConfirmDialog
         open={open}
@@ -104,8 +115,10 @@ export function EmptyTrashButton({
 }
 
 export function TrashViewActions() {
-  const counts = useTrashCounts();
+  const retentionDays = useRetentionDays().data ?? DEFAULT_PURGE_RETENTION_DAYS;
+  const counts = useTrashCounts(retentionDays);
   const totalCount = counts.data?.totalTrashCount ?? 0;
+  const expiredCount = counts.data?.expiredTrashCount ?? 0;
 
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -114,7 +127,10 @@ export function TrashViewActions() {
           ? "Trash is empty."
           : `${totalCount} ${plural(totalCount)} in trash. Restoring an item puts it back in the library.`}
       </p>
-      <EmptyTrashButton totalCount={totalCount} />
+      <div className="flex flex-wrap items-center gap-2">
+        <PurgeExpiredButton expiredCount={expiredCount} retentionDays={retentionDays} />
+        <EmptyTrashButton totalCount={totalCount} />
+      </div>
     </div>
   );
 }
