@@ -1,10 +1,3 @@
-/**
- * EXT-001 — durable outbox state machine (R-1).
- * Pending = queued never attempted; waiting = attempted, nextAttemptAt in
- * the future. Delivery+ack only ever happen through `processOutbox` with
- * an injected transport; this module owns transitions, persistence shape,
- * backoff math, and recovery.
- */
 import { describe, expect, it, vi } from "vitest";
 import {
   ACK_TIMEOUT_MS,
@@ -56,7 +49,6 @@ describe("outbox", () => {
     await m.enqueue({ payload: payload(), captureId: "c1" });
     expect(store.records).toHaveLength(1);
     expect(store.records[0]).toMatchObject({ status: "pending", attempts: 0 });
-    // And nothing was delivered early.
     expect(m.queue().length).toBe(1);
   });
 
@@ -138,7 +130,7 @@ describe("outbox", () => {
     await m.enqueue({ payload: payload(), captureId: "first" });
     await m.tick();
     await m.enqueue({ payload: { ...payload(), title: "later" }, captureId: "second" });
-    state.now = 500; // still waiting on backoff
+    state.now = 500;
     state.deliver.mockClear();
     await m.tick();
     expect(state.deliver).not.toHaveBeenCalled();
@@ -184,7 +176,7 @@ describe("outbox", () => {
     await expect(m.enqueue({ payload: payload(), captureId: "c1" })).rejects.toThrowError(
       "storage unavailable",
     );
-    expect(m.queue()).toHaveLength(0); // in-memory mirrors only durably-saved records
+    expect(m.queue()).toHaveLength(0);
     await m.enqueue({ payload: { ...payload(), title: "second" }, captureId: "c2" });
     expect(store.records).toHaveLength(1);
   });
@@ -222,7 +214,7 @@ describe("outbox", () => {
     state.now = 1000;
     state.deliver.mockResolvedValueOnce("ack");
     await m.tick();
-    await m.handleAck("c1"); // duplicate ack: no crash
+    await m.handleAck("c1");
     expect(m.queue()).toEqual([]);
   });
 

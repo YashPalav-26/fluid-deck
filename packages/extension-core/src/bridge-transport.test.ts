@@ -1,7 +1,3 @@
-/**
- * EXT-004 — background transport: env/profile, tab registry, ack/nack
- * validation. No browser APIs; `sendToTab` is a spy.
- */
 import { describe, expect, it, vi } from "vitest";
 import { PROTOCOL, PROTOCOL_VERSION } from "./index.ts";
 import { BridgeTransport } from "./bridge-transport.ts";

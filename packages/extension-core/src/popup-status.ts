@@ -1,63 +1,26 @@
-/**
- * EXT-006 - the popup's status model, derived from the real outbox.
- *
- * This module owns NO transitions. It derives a read-only view from the
- * durable outbox records (EXT-001) plus the small registries the background
- * maintains for captures that have *left* the outbox:
- *
- * - saved: recorded only after `OutboxMachine.handleAck` resolved for a
- *   validated `capture.ack` (the web app committed first);
- * - failed: recorded only after a validated `capture.nack` whose code is
- *   permanent (EXT-001 then discarded the record).
- *
- * Everything else (queued / saving / retrying) is derived from the record
- * itself, so a reopened popup reconstructs the truth from durable state with
- * no second queue and no duplicated state machine.
- */
+/** Read-only popup status derived from durable outbox records plus saved/failed registries; owns no transitions. */
 import { canonicalizeUrl } from "@fluid-deck/core/url";
 import type { CaptureResult, CaptureTrigger } from "./capture.ts";
 import type { OutboxRecord } from "./outbox.ts";
 
-/** The exact key the background persists outbox records under (EXT-001). */
 export const OUTBOX_STORAGE_KEY = "fluid-deck:outbox";
 
-/** Extension storage keys for the two outbox-exit registries. */
 export const SAVED_CAPTURES_STORAGE_KEY = "fluid-deck:saved-captures";
 export const FAILED_CAPTURES_STORAGE_KEY = "fluid-deck:failed-captures";
 
-/**
- * The last collection list the web app synced. The popup offers real
- * destinations from it; an empty list means "not synced yet", and the capture
- * still lands in the default collection.
- */
+/** Last collection list synced from the app; empty means not synced yet. */
 export const COLLECTIONS_STORAGE_KEY = "fluid-deck:collections";
 
-/**
- * Internal popup → background runtime message (same family as
- * `READ_METADATA_MESSAGE`: extension-internal, never part of the R-2 web
- * bridge protocol). The background captures the popup's selected tab through
- * the one shared capture pipeline and returns a sanitized result.
- */
+/** Popup → background capture request; extension-internal, never part of the web bridge. */
 export const POPUP_CAPTURE_MESSAGE = "fluiddeck:popup:capture";
 
-/**
- * Internal popup → background runtime message: the live viewport preview for
- * the popup card. Extension-internal, never part of the R-2 web bridge
- * protocol.
- */
+/** Popup → background viewport preview request; extension-internal. */
 export const POPUP_PREVIEW_MESSAGE = "fluiddeck:popup:preview";
 
-/**
- * Internal popup → background runtime message: is the web app bridge
- * connected right now? Extension-internal, never part of the R-2 web bridge
- * protocol.
- */
+/** Popup → background bridge status request; extension-internal. */
 export const POPUP_BRIDGE_STATUS_MESSAGE = "fluiddeck:popup:bridge-status";
 
-/**
- * The popup-facing shape of a `CaptureResult`: the same statuses and fields,
- * with the un-serializable `error` object replaced by a plain message string.
- */
+/** Serialisable result shape; `error` becomes a plain message. */
 export interface PopupCaptureResult {
   status: "accepted" | "rejected" | "failed";
   trigger: CaptureTrigger;
@@ -69,7 +32,6 @@ export interface PopupCaptureResult {
   errorMessage?: string;
 }
 
-/** Maps a capture result to the sanitized shape the popup can render. */
 export function toPopupCaptureResult(result: CaptureResult): PopupCaptureResult {
   if (result.status === "accepted") {
     return {
@@ -105,16 +67,11 @@ export interface SavedCaptureEntry {
 export interface FailedCaptureEntry {
   captureId: string;
   url?: string;
-  /** The permanent NACK code, e.g. `invalid_url` (omitted where unknowable). */
   code?: string;
   at: number;
 }
 
-/**
- * The popup's capture status for the page it is showing. One kind per
- * distinct user-facing state; nothing infers "saved" from click handlers,
- * messages, extraction, enqueue, or a started delivery.
- */
+/** One kind per user-facing state; only an acknowledged capture counts as saved. */
 export type PageCaptureStatus =
   | { kind: "not-captured" }
   | { kind: "queued"; captureId: string; position: number }
@@ -124,7 +81,7 @@ export type PageCaptureStatus =
       captureId: string;
     }
   | {
-      /** Durable retry scheduled by R-1 (timeout or transient nack). */
+      /** Durable retry scheduled after a timeout or transient nack. */
       kind: "retrying";
       captureId: string;
       attempts: number;
@@ -166,7 +123,6 @@ function samePage(pageUrl: string, payload: Record<string, unknown>): boolean {
   );
 }
 
-/** Canonical form of a URL, or undefined when it is not a usable absolute URL. */
 function canonicalUrlHint(url: string | undefined): string | undefined {
   if (url === undefined) return undefined;
   try {
@@ -200,17 +156,12 @@ export interface DerivePageStatusInput {
   failed: FailedCaptureEntry[];
 }
 
-/**
- * Derives the current capture status for one page. Precedence:
- * outbox record (newest first) -> newest saved/failed exit entry ->
- * not captured.
- */
+/** Outbox record (newest first), then saved/failed exit entry, else not captured. */
 export function derivePageCaptureStatus(input: DerivePageStatusInput): PageCaptureStatus {
   const { pageUrl, records, saved, failed } = input;
   if (!pageUrl) return { kind: "not-captured" };
 
-  // FIFO: an earlier record may still be the head/in flight, but the newest
-  // record for this URL is what a repeat trigger produced, so it wins.
+  // Newest record for this URL wins: it is what a repeat trigger produced.
   let newest: OutboxRecord | undefined;
   let position = 0;
   for (let index = 0; index < records.length; index++) {
@@ -246,14 +197,12 @@ export function derivePageCaptureStatus(input: DerivePageStatusInput): PageCaptu
       })),
   ];
   if (exits.length === 0) return { kind: "not-captured" };
-  // The newest exit wins: a failed capture that was later recaptured and
-  // acked shows as saved, and the other way round as failed.
+  // Newest exit wins: a recaptured saved page shows as saved, and the reverse shows as failed.
   exits.sort((a, b) => b.stamp - a.stamp);
   const latest = exits[0];
   return latest ? latest.kind : { kind: "not-captured" };
 }
 
-/** Queue counts for the popup's summary line, straight from the records. */
 export function summarizeOutbox(records: OutboxRecord[]): { pending: number; retrying: number } {
   let pending = 0;
   let retrying = 0;
@@ -275,7 +224,6 @@ function mergeRegistry<T extends { captureId: string } & { savedAt?: number; at?
     .slice(0, limit);
 }
 
-/** Adds (or refreshes) the saved entry and prunes to the newest `limit` items. */
 export function addSavedCapture(
   entry: SavedCaptureEntry,
   existing: SavedCaptureEntry[],
@@ -284,12 +232,7 @@ export function addSavedCapture(
   return mergeRegistry(entry, existing, limit);
 }
 
-/**
- * Drops "saved" entries for pages the app reports as gone from the library.
- * The registry is a cache of acknowledged captures, never the authority on
- * what the library holds: once a page is deleted there, "Saved" stops being
- * true for it, so the popup must stop claiming it.
- */
+/** Drops saved entries for pages the library no longer holds; this registry is a cache, not the authority. */
 export function removeSavedCaptures(
   urls: readonly string[],
   existing: SavedCaptureEntry[],
@@ -301,7 +244,6 @@ export function removeSavedCaptures(
   );
 }
 
-/** Adds (or refreshes) the failed entry and prunes to the newest `limit` items. */
 export function addFailedCapture(
   entry: FailedCaptureEntry,
   existing: FailedCaptureEntry[],

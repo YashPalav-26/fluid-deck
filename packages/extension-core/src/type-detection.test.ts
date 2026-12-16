@@ -1,8 +1,3 @@
-/**
- * M3 — automatic type detection in the capture draft. The classifier itself is
- * tested in `@fluid-deck/core`; here we check the draft builder wires the
- * metadata signals through and records the reason in `extractionNotes`.
- */
 import { describe, expect, it } from "vitest";
 import { createCaptureDraft, type CaptureMetadata } from "./index.ts";
 

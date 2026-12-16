@@ -1,8 +1,3 @@
-/**
- * EXT-004 — late NACK cleanup in the durable outbox. The normal permanent-nack
- * path is inside `tick()`; this covers a NACK whose ACK timeout already passed
- * (or whose delivery promise was already resolved by a newer attempt).
- */
 import { describe, expect, it, vi } from "vitest";
 import {
   OutboxMachine,

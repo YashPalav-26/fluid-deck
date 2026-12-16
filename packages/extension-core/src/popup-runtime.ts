@@ -1,11 +1,4 @@
-/**
- * EXT-009 — the popup's runtime surface.
- *
- * The popup has to paint fast, so it imports from here instead of the
- * protocol barrel: the decisions, the domain cover and the status model, with
- * no protocol schemas and no zod. The barrel stays the full contract for the
- * background and the web app; this is the narrow door the popup uses.
- */
+/** Narrow popup imports: status decisions and domain cover without protocol schemas or zod. */
 export * from "./popup-triage.ts";
 export * from "./domain-cover.ts";
 export {

@@ -1,8 +1,3 @@
-/**
- * Lifecycle — ACK deadline persistence and restart recovery.
- * The ACK deadline is persisted (alarm observed to be scheduled) BEFORE
- * delivery begins, so a suspended worker still has a durable record.
- */
 import { describe, expect, it } from "vitest";
 import { OutboxMachine, type OutboxStorage } from "./outbox.ts";
 import type { OutboxRecord } from "./outbox.ts";
@@ -42,7 +37,7 @@ describe("ACK deadline lifecycle", () => {
       onSchedule: (deadline) => state.scheduled.push(deadline),
     });
     await machine.enqueue({ payload: { url: "https://a" }, captureId: "c" });
-    await machine.tick(); // ACK deadline is persisted when the attempt starts
+    await machine.tick();
     expect(state.scheduled).toContain(10_000);
     expect(duringDelivery).toMatchObject({ ackDeadlineAt: 10_000 });
   });
@@ -104,7 +99,7 @@ describe("ACK deadline lifecycle", () => {
     const machine = new OutboxMachine({
       store,
       deliver: async () => {
-        store.failNextSave = true; // the outcome/transition save fails once
+        store.failNextSave = true;
         return "timeout";
       },
       now: () => 0,
@@ -135,7 +130,7 @@ describe("ACK deadline lifecycle", () => {
     const machine = new OutboxMachine({
       store,
       deliver: async () => {
-        store.failSaves = 2; // outcome save + best-effort re-save both fail
+        store.failSaves = 2;
         return "timeout";
       },
       now: () => 0,
@@ -158,9 +153,9 @@ describe("ACK deadline lifecycle", () => {
     });
     await restarted.restore();
     const head = restarted.queue()[0];
-    expect(head).toBeDefined(); // capture not lost
-    expect(head!.attempts).toBe(0); // not incremented (never durable), never reset below durable
-    expect(head!.ackDeadlineAt).toBe(10_000); // armed deadline survives restart
+    expect(head).toBeDefined();
+    expect(head!.attempts).toBe(0);
+    expect(head!.ackDeadlineAt).toBe(10_000);
     // Exact limitation: the failed saves mean that one failure is
     // re-attempted at the same backoff step — never escalated, never reset.
   });
@@ -193,8 +188,8 @@ describe("ACK deadline lifecycle", () => {
     ];
     await machine.restore();
     await machine.tick();
-    expect(deliverCount).toBe(0); // not delivered early / not twice
-    expect(state.scheduled).toContain(10_000); // re-armed, not lost
+    expect(deliverCount).toBe(0);
+    expect(state.scheduled).toContain(10_000);
   });
 
   it("a timeout transition clears the consumed ACK deadline", async () => {
@@ -232,11 +227,11 @@ describe("ACK deadline lifecycle", () => {
       onSchedule: () => undefined,
     });
     await machine.enqueue({ payload: {}, captureId: "c" });
-    store.failSaves = 1; // the arming save is the next save
+    store.failSaves = 1;
     await expect(machine.tick()).rejects.toThrowError("storage unavailable");
     expect(deliverCount).toBe(0); // delivery never started without a durable deadline
     expect(store.records[0]).toMatchObject({ status: "pending", attempts: 0 });
-    await machine.tick(); // storage recovered: proceeds normally
+    await machine.tick();
     expect(deliverCount).toBe(1);
   });
 
@@ -255,7 +250,7 @@ describe("ACK deadline lifecycle", () => {
     });
     await machine.enqueue({ payload: {}, captureId: "c" });
     await machine.tick();
-    state.now = 500; // before nextAttemptAt (1000)
+    state.now = 500;
     await machine.tick();
     expect(deliverCount).toBe(1);
     expect(state.scheduled).toContain(1000);

@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * EXT-006 - the popup's status model, derived from the real outbox.
- *
- * The popup never owns transition logic; it derives a view from
- * (a) the durable outbox records and (b) the small registry the background
- * maintains of captures that left the outbox (acked = saved, permanently
- * nacked = failed). Every status below has exactly one source:
- *
- *   queued / saving / retrying -> the OUTBOX record itself
- *   saved   -> recorded only after `OutboxMachine.handleAck` resolved
- *   failed  -> recorded only after a validated `capture.nack` (permanent)
- *
- * "Saving" and "Saved" follow R-1/R-2: an in-flight attempt is at best
- * "saving", and only an ACK after the web commit is "saved".
- */
 import { describe, expect, it } from "vitest";
 import type { OutboxRecord } from "./outbox.ts";
 import {

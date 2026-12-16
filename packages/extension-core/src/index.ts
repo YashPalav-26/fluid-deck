@@ -1,7 +1,4 @@
-/**
- * Protocol contract for the extension <-> web bridge (R-2, approved v1).
- * Browser-independent: imports nothing but zod + core. No chrome.* here.
- */
+/** Shared bridge protocol; browser-independent (no chrome.*). */
 import { z } from "zod";
 import {
   MAX_ARTICLE_LENGTH,
@@ -26,21 +23,11 @@ export const MESSAGE_TYPES = [
   "capture.ack",
   "capture.nack",
   "capture.ready",
-  /**
-   * Web app → extension: these pages are no longer in the library, so the
-   * popup's "Saved" claim for them is stale and must be dropped.
-   */
+  /** Pages no longer in the library; drop any stale "Saved" claim in the popup. */
   "library.removed",
-  /**
-   * Extension → web app: the library is the authority, so on every handshake
-   * the app is asked which of the pages the extension remembers still exist.
-   */
+  /** Ask which remembered pages still exist; the library is the authority. */
   "library.verify",
-  /**
-   * Web app → extension: the collections the library holds, so the popup can
-   * offer real destinations. Additive: an app that does not send it leaves the
-   * popup with the default collection.
-   */
+  /** Collections synced from the app; optional so older apps keep the default collection. */
   "library.collections",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
@@ -89,12 +76,7 @@ export const captureDraftSchema = z.object({
   source: z.literal("extension"),
   description: shortString.optional(),
   thumbnailUrl: shortString.optional(),
-  /**
-   * Captured viewport thumbnail (base64 data URL, bounded by the shared
-   * budget). Optional: a capture without one is still a complete capture, and a
-   * malformed one is dropped here instead of failing the whole draft — the
-   * bookmark always lands.
-   */
+  /** Optional viewport thumbnail; malformed values are dropped so the bookmark still lands. */
   thumbnail: z.preprocess((value) => sanitizeThumbnail(value), thumbnailSchema.optional()),
   faviconUrl: shortString.optional(),
   type: z.enum(RESOURCE_TYPES).optional(),
@@ -102,13 +84,11 @@ export const captureDraftSchema = z.object({
   tagNames: z.array(z.string().min(1).max(200)).optional(),
   notes: shortString.optional(),
   canonicalUrlHint: z.string().max(MAX_STRING_LENGTH).optional(),
-  /** Reader metadata extracted from a readable page; each field is optional. */
   articleText: z.string().max(MAX_ARTICLE_LENGTH).optional(),
   articleHtml: z.string().max(MAX_ARTICLE_LENGTH).optional(),
   byline: shortString.optional(),
   siteName: shortString.optional(),
   wordCount: z.number().int().nonnegative().optional(),
-  /** Machine-readable notes about how this capture was classified. */
   extractionNotes: z.array(z.string().max(200)).max(50).optional(),
 });
 export type CaptureDraft = z.infer<typeof captureDraftSchema>;
@@ -127,7 +107,6 @@ export const nackPayloadSchema = z.object({
   message: z.string().optional(),
 });
 
-/** A collection as the popup needs it: an id it can file with, a name it can show. */
 export const collectionSummarySchema = z.object({
   id: z.uuid(),
   name: z.string().min(1).max(200),
@@ -136,20 +115,14 @@ export const collectionSummarySchema = z.object({
 export const readyPayloadSchema = z.object({
   nonce: z.string().min(1),
   protocolVersion: z.number().int().positive(),
-  /**
-   * The app's collections, so the popup can offer real destinations.
-   * Optional on purpose: an app that predates this field sends none, and the
-   * popup then keeps the default collection.
-   */
+  /** Optional so older apps still send no collections and the popup uses the default. */
   collections: z.array(collectionSummarySchema).max(200).optional(),
 });
 
-/** The collection list the app syncs to the extension. */
 export const collectionsPayloadSchema = z.object({
   collections: z.array(collectionSummarySchema).max(200),
 });
 
-/** Bounded batch of canonical URLs removed from the library in one action. */
 export const libraryRemovedPayloadSchema = z.object({
   urls: z.array(z.string().min(1).max(MAX_STRING_LENGTH)).min(1).max(20),
 });
@@ -163,20 +136,12 @@ export function isSupportedVersion(version: number): boolean {
   return version === PROTOCOL_VERSION;
 }
 
-/**
- * Triage the popup adds on top of the extracted metadata: a cleaned-up title,
- * the collection to file into, the tags to apply and a note.
- *
- * Every field is optional and every field is user input, so it is normalised
- * before it reaches the draft — an unknown collection id or an empty tag must
- * never turn a valid capture into a rejected one.
- */
+/** User input is normalized before it reaches the draft so bad overrides never reject a capture. */
 export interface CaptureOverrides {
   title?: string;
   collectionIds?: string[];
   tagNames?: string[];
   notes?: string;
-  /** Explicit type chosen by the user; skips automatic detection when set. */
   type?: ResourceType;
 }
 
@@ -184,7 +149,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const MAX_TAGS = 10;
 const MAX_COLLECTIONS = 20;
 
-/** Trims, drops empties and bounds every override. Never throws. */
+/** Never throws; bad values are dropped. */
 export function normalizeOverrides(
   overrides: CaptureOverrides | undefined,
 ): Required<Omit<CaptureOverrides, "type">> & Pick<CaptureOverrides, "type"> {
@@ -225,15 +190,12 @@ export * from "./bridge-relay.ts";
 export * from "./domain-cover.ts";
 export * from "./popup-triage.ts";
 
-/** Maps EXT-002 metadata onto the frozen R-2 draft (validated at the boundary). */
 export function createCaptureDraft(input: {
   url: string;
   metadata: CaptureMetadata;
   captureId: string;
   capturedAt: number;
-  /** Encoded 640×400 thumbnail, when the viewport capture succeeded. */
   thumbnail?: string;
-  /** Popup triage applied on top of the extracted metadata. */
   overrides?: CaptureOverrides;
 }): CaptureDraft {
   // The thumbnail is a bonus, never a precondition: an invalid or oversized
@@ -261,8 +223,7 @@ export function createCaptureDraft(input: {
   };
   const byline = optionalMetadata(input.metadata.byline);
   const siteName = optionalMetadata(input.metadata.siteName);
-  // M3 — automatic type detection. An explicit override wins; otherwise the
-  // pure classifier decides from the URL and the metadata already extracted.
+  // Explicit override wins; otherwise detect from URL and extracted metadata.
   const detection = overrides.type
     ? { type: overrides.type, reason: "override:user" }
     : detectResourceType({

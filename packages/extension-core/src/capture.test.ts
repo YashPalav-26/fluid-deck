@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * EXT-005 - capture service tests.
- *
- * A trigger (context menu, keyboard command, popup button) supplies nothing but
- * the tab URL and its own name. One shared pipeline behind every trigger:
- * everything is injected
- * (extraction, enqueue, clock, id) so each case is deterministic; one case uses
- * the real EXT-002 extractor with a fixture response to prove the reuse.
- */
 import { describe, expect, it, vi } from "vitest";
 import {
   CAPTURE_TRIGGERS,
@@ -171,7 +162,7 @@ describe("metadata reuse", () => {
     const result = accepted(await service.capture({ url: PAGE, trigger: "context-menu" }));
 
     expect(result.degraded).toBe(true);
-    // Same URL-derived title the EXT-002 fallback chain would produce.
+    // Same URL-derived title the fallback chain would produce.
     expect(entries[0]?.payload).toMatchObject({
       title: fallbackMetadata(PAGE).title,
       url: PAGE,

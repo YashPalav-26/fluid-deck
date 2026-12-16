@@ -1,18 +1,5 @@
 /**
- * EXT-002 — metadata extraction (M1).
- *
- * Precedence is the approved fallback chain in SYSTEM_ARCHITECTURE §7:
- * Open Graph → Twitter Card → `<title>`/meta description/canonical/favicon →
- * URL-derived title. First hit wins per field; steps that miss fall through.
- * Step 4 (first `<img>`) is thumbnail work and belongs to EXT-003.
- *
- * Two acquire paths, one extractor:
- * - `readMetadata(document)` for the live page (content script / offscreen document).
- * - `extractMetadata(url)` for captures with no live DOM, with timeout, size and
- *   content-type guards. Every failure degrades to `fallbackMetadata`, never throws.
- *
- * Everything here treats the page as untrusted text: no script execution, no HTML
- * injection, http(s)-only URLs, size-capped fields.
+ * Metadata extraction: Open Graph → Twitter Card → title/canonical/favicon → URL slug; degrades to fallbackMetadata, never throws.
  */
 import {
   MAX_EXTRACTION_NOTES,
@@ -22,35 +9,29 @@ import {
   type ExtractionStatus,
 } from "@fluid-deck/core";
 
-/** Fields EXT-002 can produce; `type` stays unset (rule-based detection is M3, CORE-side). */
 export interface CaptureMetadata {
   title: string;
   description?: string;
-  /** Display-only; the frozen R-2 draft has no site-name field. */
+  /** Display-only; the bridge draft has no site-name field. */
   siteName?: string;
-  /** Canonicalized absolute http(s) URL, advisory (`canonicalUrlHint`). */
   canonicalUrl?: string;
   faviconUrl?: string;
-  /** og:image / twitter:image; consumed as `thumbnailUrl` (EXT-003 owns fetching it). */
+  /** og:image / twitter:image, consumed as `thumbnailUrl`. */
   imageUrl?: string;
   status: ExtractionStatus;
   /** Machine-readable degradation steps — never page content. */
   notes: string[];
-  /** Optional reader metadata extracted from a readable article page. */
   articleText?: string;
   articleHtml?: string;
   byline?: string;
   wordCount?: number;
-  /** `og:type`, when the page declared one. Feeds type detection (M3). */
   ogType?: string;
-  /** `twitter:card`, when the page declared one. Feeds type detection (M3). */
   twitterCard?: string;
 }
 
 export const EXTRACTION_TIMEOUT_MS = 5_000;
 export const EXTRACTION_MAX_BYTES = 512 * 1024;
 
-/** Longest excerpt taken from page copy when no meta description exists. */
 export const MAX_DESCRIPTION_LENGTH = 240;
 /** Copy is bounded before whitespace collapsing, so a huge SPA stays cheap. */
 const MAX_COPY_SCAN_LENGTH = 4_000;
@@ -67,7 +48,6 @@ export interface ExtractMetadataOptions {
   maxBytes?: number;
 }
 
-/** Collapses whitespace, drops control characters, caps at the shared text limit. */
 function clean(value: string | null | undefined): string | undefined {
   const text = value
     ?.replace(/[\u0000-\u001f\u007f]+/g, " ")
@@ -94,7 +74,6 @@ function hostOf(rawUrl: string): string | undefined {
   }
 }
 
-/** Step 5: domain + path slug, so a title always exists. */
 function deriveTitle(rawUrl: string): string {
   try {
     const url = new URL(rawUrl);
@@ -166,11 +145,7 @@ function firstHeading(document: Document): string | undefined {
   return undefined;
 }
 
-/**
- * True when a document title carries no information — empty, the URL itself,
- * or the URL-derived form ("example.com — page"). SPAs often leave one of these
- * in place while the real title hydrates, so it must not win over `<h1>`.
- */
+/** True when a title is empty or just the URL, so a hydrated SPA title can win over it. */
 function isUrlLikeTitle(title: string, pageUrl: string): boolean {
   const value = title.trim().toLowerCase();
   if (value === "") return true;
@@ -207,7 +182,6 @@ function pageDescription(document: Document): string | undefined {
   return undefined;
 }
 
-/** Pure DOM extraction — the approved mechanism (no network, no parsing library). */
 export function readMetadata(document: Document, pageUrl: string): CaptureMetadata {
   const metas = collectMeta(document);
   const links = collectLinks(document);
@@ -272,20 +246,13 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
 }
 
 export interface ReadMetadataOptions {
-  /** How long to wait for an SPA to hydrate a real title. */
   waitMs?: number;
-  /** Poll interval while waiting. */
   pollMs?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
 
-/**
- * Live-DOM read with a brief hydration wait. SPAs such as chatgpt.com render
- * their `<title>`/Open Graph tags after `document_idle`, so a single immediate
- * read can capture the URL-derived placeholder. Poll until the title becomes
- * informative, or the (default one second) budget expires.
- */
+/** Poll briefly for a hydrated title on SPAs before falling back. */
 export async function readMetadataWhenReady(
   document: Document,
   pageUrl: string,
@@ -309,7 +276,6 @@ export async function readMetadataWhenReady(
   return metadata;
 }
 
-/** Predictable payload when there is no page to read: URL-derived title only. */
 export function fallbackMetadata(pageUrl: string): CaptureMetadata {
   return {
     title: deriveTitle(pageUrl),
@@ -332,10 +298,7 @@ function isHtmlContentType(contentType: string | null): boolean {
   return contentType !== null && /^(text\/html|application\/xhtml\+xml)\b/i.test(contentType);
 }
 
-/**
- * Reads at most `maxBytes` and returns `null` as soon as the limit is crossed,
- * so oversized content never reaches the parser. Stream errors reject.
- */
+/** Reads at most maxBytes bounds; stream errors reject. */
 async function readBoundedText(response: Response, maxBytes: number): Promise<string | null> {
   const body = response.body;
   if (!body) {
@@ -364,7 +327,6 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   }
 }
 
-/** Fetch + parse one HTML document and extract its metadata. Never throws. */
 export async function extractMetadata(
   pageUrl: string,
   options: ExtractMetadataOptions = {},

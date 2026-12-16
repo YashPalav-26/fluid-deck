@@ -1,7 +1,3 @@
-/**
- * EXT-008 — thumbnail geometry, the encoder ladder and the data-URL gate.
- * Pure math only: no canvas, no browser, no image services.
- */
 import { describe, expect, it } from "vitest";
 import {
   THUMBNAIL_HEIGHT,
@@ -27,8 +23,6 @@ describe("cropBox", () => {
     expect(box).not.toBeNull();
     expect(box).toMatchObject({ sy: 0 });
     expect(ratio(box!)).toBeCloseTo(THUMBNAIL_WIDTH / THUMBNAIL_HEIGHT, 1);
-    // Full height is cropped to the frame, and the crop starts at y = 0.
-    // A tall page keeps its full width and loses the bottom of the viewport.
     expect(box!.sh).toBeLessThan(3000);
     expect(box!.sw).toBe(1000);
     expect(box!.sx).toBe(0);

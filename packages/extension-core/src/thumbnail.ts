@@ -1,14 +1,4 @@
-/**
- * EXT-003 — thumbnail availability probe (M2).
- *
- * The card owns placeholder rendering; this module owns one question: can the
- * captured `imageUrl` be shown? It fetches headers only (the body is cancelled),
- * and it remembers 429 cooldowns in memory so a rate-limited host is not hit
- * again for the retry window.
- *
- * Deliberately small: no background service, no persisted queue, no scheduler.
- * Cooldowns live for the session and are keyed by exact URL.
- */
+/** Checks whether a captured image can be shown (headers only); remembers 429 cooldowns in memory. */
 import { httpUrlSchema } from "@fluid-deck/core";
 
 export const THUMBNAIL_TIMEOUT_MS = 5_000;
@@ -33,7 +23,6 @@ export type ThumbnailOutcome =
 export interface ThumbnailProbeResult {
   outcome: ThumbnailOutcome;
   status?: number;
-  /** Present for rate limiting and cooldown: how long until a retry is allowed. */
   retryAfterMs?: number;
 }
 
@@ -53,10 +42,7 @@ function clampRetryAfter(ms: number): number {
   return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, Math.round(ms)));
 }
 
-/**
- * Parses `Retry-After` (delta-seconds or HTTP-date) into a bounded delay.
- * `undefined` means "no usable header" — the caller applies its own default.
- */
+/** Parses Retry-After (seconds or HTTP-date) into a bounded delay; undefined when unusable. */
 export function parseRetryAfter(value: string | null, nowMs: number): number | undefined {
   const raw = value?.trim();
   if (!raw) return undefined;
@@ -78,10 +64,7 @@ function isImageContentType(contentType: string | null): boolean {
   return contentType !== null && /^image\//i.test(contentType);
 }
 
-/**
- * Creates a probe bound to one fetch implementation and one clock. Every call
- * resolves — failures are outcomes, never throws.
- */
+/** Never throws; failures are outcomes. */
 export function createThumbnailProbe(options: ThumbnailProbeOptions = {}): ThumbnailProbe {
   const {
     fetchImpl = fetch,

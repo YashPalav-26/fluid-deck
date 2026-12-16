@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * EXT-002 — fixture-based extraction tests. Everything is deterministic: fixtures
- * instead of live sites, injected fetch, fake timers for the timeout path.
- */
 import { describe, expect, it, vi } from "vitest";
 import { captureDraftSchema, createCaptureDraft } from "./index.ts";
 import {

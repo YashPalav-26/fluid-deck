@@ -1,7 +1,3 @@
-/**
- * EXT-004 — content-script relay: origin + source + role + nonce checks,
- * background→page nonce injection. Browser globals are injected.
- */
 import { describe, expect, it } from "vitest";
 import { PROTOCOL, PROTOCOL_VERSION } from "./index.ts";
 import { createBridgeRelay } from "./bridge-relay.ts";

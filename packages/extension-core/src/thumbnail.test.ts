@@ -1,7 +1,3 @@
-/**
- * EXT-003 — thumbnail probe: 429 + Retry-After, cooldown, URL and content gates.
- * Deterministic: injected fetch, injected clock, no live image services.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RETRY_AFTER_MS,

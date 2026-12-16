@@ -1,26 +1,5 @@
 /**
- * EXT-005 - the single capture path shared by every approved trigger.
- *
- * A trigger (context menu, keyboard command, popup button) supplies nothing
- * but the tab URL, the tab id (when the browser gives us one) and its own
- * name. This module owns the rest of the approved flow:
- *
- *   validate URL → metadata (EXT-002) → canonical draft → durable outbox
- *   enqueue (EXT-001) → EXT-004 delivers and acks.
- *
- * Metadata comes from the *live DOM* path (`readMetadata` in the capture content
- * script), not `extractMetadata(url)`: an MV3 service worker has no `DOMParser`,
- * so the streaming fetch path cannot parse there. `readMetadata` is the approved
- * mechanism for a page that is already loaded (SYSTEM_ARCHITECTURE §7); the
- * caller falls back to `fallbackMetadata` when no content script answers.
- *
- * The accepted boundary is the enqueue result: `status: "accepted"` is only
- * returned after storage confirmed the write. There is deliberately no "saved"
- * outcome here — only the web app's ACK can say that (EXT-006 owns the
- * user-facing status surfaces).
- *
- * No `browser.*` here: metadata, enqueue and the id/clock are injected, so
- * every branch is testable without a browser.
+ * Single capture path; a worker has no DOMParser, so metadata comes from the content script. Accepted means durable, never saved.
  */
 import { httpUrlSchema } from "@fluid-deck/core";
 import { createCaptureDraft, type CaptureOverrides } from "./index.ts";
@@ -30,24 +9,15 @@ import type { OutboxEntry } from "./outbox.ts";
 export const CAPTURE_TRIGGERS = ["context-menu", "command", "popup"] as const;
 export type CaptureTrigger = (typeof CAPTURE_TRIGGERS)[number];
 
-/**
- * Internal extension runtime message (hop: background → capture content
- * script). Deliberately NOT part of the R-2 web bridge protocol: it never
- * crosses the extension boundary and adds no protocol version or message type.
- */
+/** Extension-internal message; not part of the web bridge protocol. */
 export const READ_METADATA_MESSAGE = "fluiddeck:internal:read-metadata";
 
 export type CaptureRejectionReason = "missing-url" | "unsupported-url";
 
 export interface CaptureTarget {
   url?: string;
-  /** Present when the trigger knows the tab (menu click, active-tab query). */
   tabId?: number;
-  /**
-   * Triage the popup collected (title, collection, tags, note). Applied on top
-   * of the extracted metadata; absent for the other triggers, which keep the
-   * page exactly as it is.
-   */
+  /** Optional popup triage applied on top of the extracted metadata. */
   overrides?: CaptureOverrides;
 }
 
@@ -72,17 +42,10 @@ export type CaptureResult =
     };
 
 export interface CaptureServiceOptions {
-  /** EXT-002 metadata for the target (live DOM via the content script). */
   extract: (target: { url: string; tabId?: number }) => Promise<CaptureMetadata>;
-  /**
-   * EXT-008 viewport thumbnail. Injected so this module stays browser-free; it
-   * must resolve (never throw) and is started alongside extraction, while the
-   * tab is still active. A miss simply means the bookmark has no captured image.
-   */
+  /** Viewport thumbnail capture; must never throw, and starts while the tab is active. */
   captureThumbnail?: (target: { url: string; tabId?: number }) => Promise<string | undefined>;
-  /** EXT-001 durable enqueue; resolves only after the record is persisted. */
   enqueue: (entry: OutboxEntry) => Promise<void>;
-  /** Current durable queue depth, for truthful feedback. */
   queueDepth?: () => number;
   now?: () => number;
   createId?: () => string;
@@ -94,10 +57,7 @@ export interface CaptureService {
 
 const EXTRACTION_STATUSES: readonly string[] = ["complete", "partial", "failed"];
 
-/**
- * Structural gate for the content-script response. It is our own isolated-world
- * script, but a message response is still an untrusted boundary.
- */
+/** Structural gate for the content-script response; still an untrusted boundary. */
 export function isCaptureMetadata(value: unknown): value is CaptureMetadata {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<CaptureMetadata>;

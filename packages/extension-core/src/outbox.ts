@@ -1,16 +1,4 @@
-/**
- * EXT-001 — durable outbox state machine (R-1).
- *
- * Canonical protocol lives in `index.ts`; this module owns ONLY the
- * queue lifecycle: enqueue → attempt → ack/nack/timeout transitions,
- * exponential backoff, FIFO ordering, single-flight ticking, and the
- * durable record shape that survives MV3 suspension.
- *
- * Delivery is injected (`deliver`): EXT-004 wires the real transport.
- * This module never touches `browser.*` — tests run with an in-memory
- * adapter and a fake clock; the background supplies the WXT storage
- * adapter.
- */
+/** Durable outbox: queue transitions, exponential backoff, FIFO and single-flight ticks; delivery is injected. */
 
 export type DeliveryOutcome = "ack" | "nack-permanent" | "nack-transient" | "timeout";
 
@@ -23,7 +11,7 @@ export type OutboxRecord = OutboxEntry & {
   status: "pending" | "waiting";
   attempts: number;
   nextAttemptAt: number;
-  /** Persisted ACK deadline for the in-flight attempt (EXT-001 correction). Null when no attempt is armed. */
+  /** Persisted ACK deadline for the in-flight attempt; null when none is armed. */
   ackDeadlineAt?: number;
   createdAt: number;
 };
@@ -38,11 +26,10 @@ export interface OutboxMachineOptions {
   deliver: (entry: OutboxEntry) => Promise<DeliveryOutcome>;
   now?: () => number;
   timeoutMs?: number;
-  /** EXT-001 correction: called with the head's next attempt deadline (epoch ms) after enqueue/failure transitions. */
+  /** Called with the head's next attempt deadline (epoch ms) after enqueue or failure. */
   onSchedule?: (deadlineMs: number) => void;
 }
 
-/** R-1 approved parameters. */
 export const ACK_TIMEOUT_MS = 10_000;
 export const BACKOFF_BASE_MS = 1_000;
 export const BACKOFF_MAX_MS = 60_000;
@@ -73,12 +60,10 @@ export class OutboxMachine {
     this.#onSchedule = options.onSchedule;
   }
 
-  /** FIFO snapshot for diagnostics/tests. */
   queue(): OutboxRecord[] {
     return structuredClone(this.#records);
   }
 
-  /** Load durable records after worker restart (called once at boot). */
   async restore(): Promise<void> {
     const records = await this.#store.load();
     const now = this.#now();
@@ -105,12 +90,7 @@ export class OutboxMachine {
     }
   }
 
-  /**
-   * Enqueue a capture. The record is durable BEFORE any delivery can
-   * start: the caller's `await enqueue()` resolves only after storage
-   * confirms the write. Storage failures throw (never swallowed) and
-   * leave the in-memory mirror untouched.
-   */
+  /** Resolves only after storage confirms the write; storage failures throw. */
   async enqueue(entry: OutboxEntry): Promise<void> {
     const record: OutboxRecord = {
       captureId: entry.captureId,
@@ -126,11 +106,7 @@ export class OutboxMachine {
     this.#onSchedule?.(this.#records[0]!.nextAttemptAt);
   }
 
-  /**
-   * Attempt delivery of the current head (FIFO). Later items cannot
-   * overtake a waiting head. Single-flight: concurrent ticks share one
-   * attempt.
-   */
+  /** Deliver the FIFO head; concurrent ticks share one attempt and later items cannot overtake. */
   async tick(): Promise<void> {
     if (this.#inFlight) return;
     const head = this.#records[0];
@@ -153,9 +129,7 @@ export class OutboxMachine {
     this.#inFlight = true;
     let deliveryStarted = false;
     try {
-      // Persist the attempt + ack deadline BEFORE delivering: a suspended
-      // worker leaves an in-flight record, and the ack-deadline alarm is
-      // armed so the timeout transition is never lost.
+      /** Persist the attempt and ACK deadline before delivering, so the timeout is never lost if the worker suspends. */
       if (head.ackDeadlineAt == null || this.#now() >= head.ackDeadlineAt) {
         const ackDeadlineAt = this.#now() + this.#timeoutMs;
         const armed: OutboxRecord = { ...head, ackDeadlineAt };
@@ -216,16 +190,7 @@ export class OutboxMachine {
     }
   }
 
-  /**
-   * EXT-004 — late permanent NACK cleanup. The normal path is the transport
-   * resolving `"nack-permanent"` inside `tick()`; this covers a NACK that
-   * arrives after the ACK timeout (worker/transport already moved on).
-   *
-   * Only a matching head is removed, and only `permanent: true` acts: a late
-   * transient NACK changes nothing because the scheduled backoff already owns
-   * the retry. Ignoring it also makes the call safe when `tick()` handled the
-   * same NACK microseconds earlier (no double increment).
-   */
+  /** Late permanent nack: remove a matching head; late transient nacks are ignored because backoff already owns the retry. */
   async handleNack(captureId: string, permanent: boolean): Promise<void> {
     if (!permanent) return;
     if (!isValidCaptureId(captureId)) return;
@@ -238,11 +203,7 @@ export class OutboxMachine {
     this.#onSchedule?.(next[0]?.nextAttemptAt ?? 0);
   }
 
-  /**
-   * Web-originated ACK validation entry point: only a captureId matching
-   * the current head completes it. Everything else (empty, malformed,
-   * unknown, stale/duplicated acks) is ignored idempotently.
-   */
+  /** Only an ack matching the current head completes it; all other acks are ignored. */
   async handleAck(captureId: string): Promise<void> {
     if (!isValidCaptureId(captureId)) return;
     const head = this.#records[0];

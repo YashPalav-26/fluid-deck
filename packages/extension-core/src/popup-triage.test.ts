@@ -1,12 +1,3 @@
-/**
- * EXT-009 - the popup's view decisions.
- *
- * Three things the popup must get right, with no browser involved:
- *
- *   - a page that is already in the library reads differently from a new one;
- *   - a capture that has not been synced yet still offers a destination;
- *   - the save button says what is actually happening.
- */
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_COLLECTION_ID,

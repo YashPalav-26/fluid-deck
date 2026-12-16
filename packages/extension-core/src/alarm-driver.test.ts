@@ -1,10 +1,3 @@
-/**
- * EXT-001 correction — alarm driver for MV3 wake-ups.
- * One-shot alarms only (no polling, no aggressive recurring alarms).
- * The durable outbox stays the source of truth; alarms are pure wake-up
- * signals — duplicates, stale names, and early firings are all harmless
- * because `tick()` is idempotent and single-flight.
- */
 import { describe, expect, it } from "vitest";
 import {
   ALARM_NAME,

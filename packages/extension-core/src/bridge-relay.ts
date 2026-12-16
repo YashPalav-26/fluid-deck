@@ -1,23 +1,4 @@
-/**
- * EXT-004 — content-script bridge relay (hop 2).
- *
- * Runs only on exact app origins (manifest `matches`). It is a message
- * forwarder, not a participant: it owns the per-load nonce and the two
- * origin checks, and nothing else.
- *
- * Page → relay: accept only `event.origin === allowedOrigin`,
- * `event.source === pageWindow`, a canonical envelope, `senderRole:
- * "webapp"`, and — for ack/nack/library.removed — the current nonce.
- * `capture.ready` installs the nonce; it is the only message allowed
- * without one.
- *
- * Relay → page: accept only a valid `capture.deliver` or `library.verify`
- * from the extension, inject `meta.nonce`, and post with `targetOrigin =
- * allowedOrigin`.
- *
- * Browser globals are injected so this module stays unit-testable and
- * `extension-core` stays free of `window`/`browser` references.
- */
+/** Content-script relay: forwards bridge messages on exact app origins and owns the per-load nonce. */
 import { envelopeSchema, isSupportedVersion, readyPayloadSchema, type Envelope } from "./index.ts";
 
 export interface BridgeRelayEvent {

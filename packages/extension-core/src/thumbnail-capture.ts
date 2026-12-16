@@ -1,14 +1,4 @@
-/**
- * EXT-008 — page-thumbnail geometry, the encoder budget and the boundary gate.
- *
- * Pure by design: no canvas, no `chrome.*`, no DOM. The extension draws with
- * `cropBox()` and the web app accepts with the same budget, so the pixels the
- * user sees in the inbox are the pixels the card frames.
- *
- * Framing rule: fill 640×400 exactly and crop from the top. The library renders
- * thumbnails with `object-cover object-top`, so a capture cropped any other way
- * would show a different part of the page than the live image would.
- */
+/** Pure thumbnail geometry and encoder budget; fill 640×400 and crop from the top to match object-cover object-top. */
 import {
   THUMBNAIL_HEIGHT,
   THUMBNAIL_MAX_CHARS,
@@ -37,12 +27,7 @@ export interface CropBox {
   sh: number;
 }
 
-/**
- * Source rectangle that fills 640×400 without letterboxing or stretching,
- * anchored at the top and centred horizontally — the same framing as
- * `object-cover object-top`. Returns `null` for unusable dimensions so callers
- * fall back instead of drawing a broken frame.
- */
+/** Top-anchored 640×400 crop; null for unusable dimensions so callers fall back. */
 export function cropBox(sourceWidth: number, sourceHeight: number): CropBox | null {
   if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight)) return null;
   if (sourceWidth < 1 || sourceHeight < 1) return null;
@@ -59,12 +44,10 @@ export function cropBox(sourceWidth: number, sourceHeight: number): CropBox | nu
   return { sx, sy: 0, sw, sh };
 }
 
-/** Encoded output size — always the card's ratio, never the source's. */
 export function outputGeometry(): { width: number; height: number } {
   return { width: THUMBNAIL_WIDTH, height: THUMBNAIL_HEIGHT };
 }
 
-/** Quality for ladder step `index`; `undefined` once the ladder is spent. */
 export function qualityAt(index: number): number | undefined {
   return THUMBNAIL_QUALITY_LADDER[index];
 }

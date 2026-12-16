@@ -1,20 +1,4 @@
-/**
- * EXT-004 — production bridge transport (background side, hop 1).
- *
- * This module is the `deliver` seam wired into `OutboxMachine`. It never
- * touches `browser.*`: the background injects `sendToTab`, the tab registry is
- * fed by `capture.ready` messages and `tabs.query`, and every incoming ack /
- * nack is re-validated here before it can complete a delivery.
- *
- * What it is NOT: a queue, a retry loop, or a second state machine. The
- * durable outbox owns attempts, backoff, FIFO and ACK timeouts; this object
- * only turns one outbox entry into one `capture.deliver` envelope and reports
- * the web app's response back to that same machine.
- *
- * Nonce ownership: the content-script relay injects the per-load nonce, not
- * this module (see `bridge-relay.ts`). Background only routes validated
- * `capture.ready`/`capture.ack`/`capture.nack` envelopes.
- */
+/** Bridge transport (background side): turns outbox entries into envelopes; owns no queue, retries or state. */
 import {
   PROTOCOL,
   PROTOCOL_VERSION,
@@ -28,7 +12,6 @@ import {
 import type { DeliveryOutcome, OutboxEntry } from "./outbox.ts";
 
 export interface BridgeTransportOptions {
-  /** Deliver one envelope to a specific app tab (`browser.tabs.sendMessage`). */
   sendToTab: (tabId: number, message: unknown) => Promise<void>;
   now?: () => number;
   createMessageId?: () => string;
@@ -37,7 +20,6 @@ export interface BridgeTransportOptions {
 export interface AckRoute {
   captureId: string;
   outcome: "created" | "duplicate";
-  /** True when a pending `deliver()` promise was resolved by this ack. */
   consumed: boolean;
 }
 
@@ -45,7 +27,6 @@ export interface NackRoute {
   captureId: string;
   code: string;
   permanent: boolean;
-  /** True when a pending `deliver()` promise was resolved by this nack. */
   consumed: boolean;
 }
 
@@ -58,7 +39,6 @@ export class BridgeTransport {
   readonly #sendToTab: (tabId: number, message: unknown) => Promise<void>;
   readonly #now: () => number;
   readonly #createMessageId: () => string;
-  /** App tabs known to host the relay (ready handshake or query-discovered). */
   readonly #tabs = new Set<number>();
   readonly #pending = new Map<string, PendingDelivery>();
 
@@ -68,11 +48,7 @@ export class BridgeTransport {
     this.#createMessageId = options.createMessageId ?? (() => crypto.randomUUID());
   }
 
-  /**
-   * Registers a tab that completed the `capture.ready` handshake. Returns
-   * false for anything that is not a valid, version-compatible ready envelope
-   * — those tabs are simply not delivery targets.
-   */
+  /** Registers a ready handshake tab; invalid or version-mismatched envelopes return false. */
   markReady(tabId: number, envelope: unknown): boolean {
     const parsed = envelopeSchema.safeParse(envelope);
     if (!parsed.success) return false;
@@ -86,11 +62,7 @@ export class BridgeTransport {
     return true;
   }
 
-  /**
-   * Registers a tab discovered by URL (startup/worker-restart recovery). The
-   * page may already be ready — the relay still holds the nonce — so this is
-   * enough to attempt delivery without a new handshake.
-   */
+  /** Registers a tab found by URL after a worker restart (the relay still holds its nonce). */
   markCandidate(tabId: number): void {
     this.#tabs.add(tabId);
   }
@@ -106,7 +78,6 @@ export class BridgeTransport {
     return [...this.#tabs];
   }
 
-  /** Outbox `deliver` implementation: one entry → one envelope → one outcome. */
   async deliver(entry: OutboxEntry): Promise<DeliveryOutcome> {
     if (this.#tabs.size === 0) return "timeout";
 
@@ -122,23 +93,17 @@ export class BridgeTransport {
     };
 
     return new Promise<DeliveryOutcome>((resolve) => {
-      // A tab id can outlive its tab (worker restart, a missed `onRemoved`,
-      // a discarded tab). Registry order is insertion order, so always trying
-      // only the first entry would pin the queue to a dead tab forever. Try
-      // each candidate in turn and prune the ones `sendMessage` rejects.
+      // Tab ids outlive tabs (restart, missed onRemoved): try each candidate and prune the rejected ones.
       const tryNext = (candidates: number[]): void => {
         const tabId = candidates[0];
         if (tabId === undefined) {
           resolve("timeout");
           return;
         }
-        // Registered before the send so an ack can never arrive for a pending
-        // id the transport has not recorded yet.
+        // Register before sending so an ack cannot arrive before the pending id exists.
         this.#pending.set(entry.captureId, { tabId, resolve });
         this.#sendToTab(tabId, envelope).catch(() => {
-          // No receiver (relay absent, tab navigated/closed, extension
-          // reloaded): prune this target and try the next. Never reject — the
-          // machine would count the same failure from its catch path too.
+          // No receiver: prune this tab and try the next; never reject, or the machine counts the failure twice.
           const current = this.#pending.get(entry.captureId);
           if (current?.resolve !== resolve || current.tabId !== tabId) return;
           this.#pending.delete(entry.captureId);

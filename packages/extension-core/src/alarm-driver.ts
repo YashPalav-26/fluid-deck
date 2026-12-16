@@ -1,26 +1,4 @@
-/**
- * EXT-001 correction — durable MV3 alarm driver.
- *
- * Alarms are wake-up signals only: one-shot, cleared + recreated on
- * reconcile, matching the single alarm name. The outbox machine stays
- * the source of truth; this driver never reads or mutates queue state.
- * Conversion: this module speaks epoch milliseconds (outbox clock);
- * `browser.alarms` speaks epoch seconds.
- *
- * Timing contract (B): the persisted logical deadline is exact, but the
- * browser wake is NOT. Chrome production alarms have a 30 s minimum
- * firing interval and may be delayed — a 1 s retry or 10 s ACK deadline
- * may wake the worker later than the deadline. Prompt execution while
- * the worker is alive comes from the machine's in-worker `setTimeout`
- * race (`#deliverWithTimeout`); the alarm is only the suspension /
- * restart fallback. The machine compares `now()` against the persisted
- * deadline on every wake and never delivers early, so a late alarm is
- * late-but-correct, never early.
- *
- * Firefox: alarms do not survive a browser restart (same as Chrome);
- * startup reconciliation (`reconcile()` on boot + `onStartup`) recreates
- * the alarm from durable state, so a missing alarm is never assumed.
- */
+/** MV3 wake-up fallback: one-shot alarms recreated on reconcile; a late alarm never delivers early. */
 
 export const ALARM_NAME = "fluid-deck:outbox-retry";
 
@@ -43,13 +21,7 @@ export type AlarmHead = {
   ackDeadlineAt?: number;
 };
 
-/**
- * Earliest future wake deadline for a queue head, or null when no alarm
- * is needed (empty queue, pending without an armed attempt, or all
- * deadlines already past — the machine's due-transition handles those).
- * Reconcile MUST use this, not `nextAttemptAt` alone: an in-flight head
- * is woken by its ACK deadline, not by `nextAttemptAt` (0).
- */
+/** Next future wake deadline (the ACK deadline for an in-flight head), or null when none is armed. */
 export function effectiveDeadlineMs(head: AlarmHead | undefined, nowMs: number): number | null {
   if (!head) return null;
   const candidates: number[] = [];
