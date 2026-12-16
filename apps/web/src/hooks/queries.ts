@@ -147,6 +147,14 @@ export async function readTrashCounts(retentionDays?: number): Promise<TrashCoun
   return countTrash(await listTrashedResources(db), days);
 }
 
+/** Saved retention window shared by the trash view and its purge confirm copy. */
+export function useRetentionDays() {
+  return useQuery({
+    queryKey: ["purge-retention-days"],
+    queryFn: readSavedRetentionDays,
+  });
+}
+
 /** Counts for the danger zone, trash view and sidebar badge. */
 export function useTrashCounts(retentionDays?: number) {
   return useQuery({
