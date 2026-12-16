@@ -1,4 +1,5 @@
-/** Command palette: cmdk handles filtering and roving selection; every action mutates Dexie then invalidates queries, and the surface is the Animate UI pop dialog. */
+/** Command palette: cmdk handles filtering and roving selection, and the surface is the Animate UI pop dialog. */
+import { useEffect } from "react";
 import { Command } from "cmdk";
 import {
   DialogContent,
@@ -8,6 +9,20 @@ import {
   DialogTitle,
 } from "../../components/ui/animate/dialog.tsx";
 import { useCollectionItems, useTagItems } from "./palette-items.ts";
+
+/** Ctrl/Cmd+K toggles the palette from anywhere, including while typing. */
+export function usePaletteShortcut(onToggle: () => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        onToggle();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onToggle]);
+}
 
 export interface PaletteActions {
   goAll: () => void;
