@@ -10,7 +10,7 @@ import { SelectionBar } from "./features/library/SelectionBar.tsx";
 import { CollectionsPage } from "./features/collections/CollectionsPage.tsx";
 import { InboxPage } from "./features/inbox/InboxPage.tsx";
 import { SettingsPage } from "./features/settings/SettingsPage.tsx";
-import { CommandPalette } from "./features/palette/CommandPalette.tsx";
+import { CommandPalette, usePaletteShortcut } from "./features/palette/CommandPalette.tsx";
 import { ExportDialog } from "./features/import-export/ExportDialog.tsx";
 import { ImportDialog } from "./features/import-export/ImportDialog.tsx";
 import { AddResourceDialog } from "./features/library/AddResourceDialog.tsx";
@@ -83,6 +83,8 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const queryClient = useQueryClient();
   const { toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const togglePalette = useCallback(() => setPaletteOpen((open) => !open), []);
+  usePaletteShortcut(togglePalette);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [addResourceOpen, setAddResourceOpen] = useState(false);
@@ -162,14 +164,9 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     });
   }, [install.updateReady, install.applyUpdate, pushToast]);
 
-  // Ctrl/Cmd+K opens the palette; `/` focuses search unless typing.
+  // `/` focuses search unless typing.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setPaletteOpen((open) => !open);
-        return;
-      }
       if (
         (event.key === "r" || event.key === "R") &&
         !event.ctrlKey &&
