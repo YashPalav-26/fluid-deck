@@ -1,15 +1,4 @@
-/**
- * M9 durability — backup reminder rules.
- *
- * The library lives only in this browser, so an export is the only real backup.
- * The rules are pure so the reminder can be tested without a browser:
- *
- * - fewer than `BACKUP_MIN_RESOURCES` live resources: `"not-needed"`, because a
- *   small library is quick to rebuild and a prompt would be noise;
- * - no `lastBackupAt` at all: `"never"`;
- * - older than `BACKUP_STALE_DAYS`: `"stale"`;
- * - otherwise `"recent"`.
- */
+/** Pure backup reminder rules: under the resource minimum is not-needed, no backup is never, past the stale window is stale. */
 
 /** 14 days: two weeks is long enough that new work has accumulated. */
 export const BACKUP_STALE_DAYS = 14;
@@ -22,15 +11,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** One prompt per browser session, not one per render. */
 export const BACKUP_REMINDER_SESSION_KEY = "fluid-deck:backup-reminder-shown";
 
-/** Preference key that holds the last successful export time, as ISO text. */
 export const LAST_BACKUP_PREFERENCE = "lastBackupAt";
 
-/** Preference key that holds the moment the reminder card was dismissed. */
 export const BACKUP_DISMISSED_PREFERENCE = "backupReminderDismissedAt";
 
 export type BackupStatus = "never" | "stale" | "recent" | "not-needed";
 
-/** Whole days since the backup, or `null` when there was none. */
 export function backupAgeDays(lastBackupAt: string | null | undefined, now: number): number | null {
   if (!lastBackupAt) return null;
   const stamp = Date.parse(lastBackupAt);
@@ -49,7 +35,6 @@ export function backupStatus(
   return age > BACKUP_STALE_DAYS ? "stale" : "recent";
 }
 
-/** One sentence for the Settings card and the session toast. */
 export function backupMessage(status: BackupStatus, ageDays: number | null = null): string {
   switch (status) {
     case "never":
@@ -66,7 +51,6 @@ export function backupMessage(status: BackupStatus, ageDays: number | null = nul
   }
 }
 
-/** True when the card and the toast should appear. */
 export function backupNeedsReminder(status: BackupStatus): boolean {
   return status === "never" || status === "stale";
 }

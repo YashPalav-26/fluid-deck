@@ -1,20 +1,4 @@
-/**
- * UI-002 - one resource card.
- *
- * Text-only rendering for all third-party fields (Security §4); the only
- * external link is the resource URL itself, http(s)-only by repository
- * validation.
- *
- * EXT-003: the media slot always exists (16:10), so a missing, unsafe, or
- * failed thumbnail swaps to the deterministic cover instead of collapsing the
- * card or showing a broken-image glyph.
- *
- * Phase 2: the card tilts and lights up under the pointer. Both are driven by
- * `useMotionValue` + `useSpring`, so a pointer move writes a transform and a
- * background gradient — it never sets React state and never re-renders the
- * grid. Tilt is capped at ±4deg so a card cannot read as broken, and the
- * spotlight is a low-alpha Verdigris wash inside the 5% accent budget.
- */
+/** Resource card: text-only third-party fields, always-present 16:10 media slot with cover fallback, and pointer tilt/spotlight driven by motion values (no React state). */
 import { memo, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BookOpen, Trash2, Undo2 } from "lucide-react";
@@ -37,12 +21,10 @@ import { Thumbnail } from "./Thumbnail.tsx";
 import { CollectionPopover } from "./CollectionPopover.tsx";
 import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
 
-/** Half the total tilt: -4deg … +4deg. */
 const TILT_RANGE = 4;
 
 interface ResourceCardProps {
   resource: Resource;
-  /** Position in the window; feeds the cascade delay. */
   index?: number;
   trashed?: boolean;
   selected?: boolean;
@@ -53,7 +35,6 @@ interface ResourceCardProps {
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
   onRead?: (id: string) => void;
-  /** Body-match excerpt shown instead of the description while searching. */
   snippet?: string;
 }
 

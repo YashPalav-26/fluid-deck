@@ -1,7 +1,3 @@
-/**
- * UI-001 - URL-param routing: view state round-trips through the URL,
- * so copying a URL reproduces the view and back/forward restores it.
- */
 import { describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import { buildRouteSearch, parseRoute } from "./useViewState.ts";

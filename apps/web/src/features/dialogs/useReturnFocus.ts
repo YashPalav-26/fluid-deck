@@ -1,12 +1,4 @@
-/**
- * Focus restore for a dialog that was opened by a plain button rather than a
- * Radix `Dialog.Trigger`.
- *
- * Radix restores focus to the trigger it knows about; these dialogs are opened
- * from ordinary buttons and shortcuts, so the element to return to is recorded
- * here: while the dialog is closed, every focus change is remembered, and the
- * last one before it opened is where focus goes back.
- */
+/** Restores focus to the last focused element when a dialog opened from a plain button closes (Radix only knows triggers). */
 import { useCallback, useEffect, useRef } from "react";
 
 export function useReturnFocus(open: boolean): (event: Event) => void {

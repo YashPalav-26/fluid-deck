@@ -1,7 +1,4 @@
-/**
- * DB-002 — saved searches. Phase 2.2 §1: the store ships schema-complete in MVP;
- * surfacing them is S5. `alertEnabled` is stored but no alert machinery exists.
- */
+/** Saved searches store ships schema-complete; alertEnabled is stored but no alerts exist yet. */
 import {
   savedSearchInputSchema,
   savedSearchSchema,

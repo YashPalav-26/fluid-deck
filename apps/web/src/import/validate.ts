@@ -1,19 +1,4 @@
-/**
- * IMPORT-003 — validation, sanitization and input caps at the import boundary.
- *
- * Pipeline: size/count guard -> sanitize (HTML only, DOMPurify) -> existing
- * parser -> per-record strict validation. No persistence: the result carries
- * persistence-ready `ResourceInput` values plus import-only metadata separately,
- * so nothing extra ever reaches the strict core schema or `createResource`.
- *
- * Policy sources (no invented limits):
- *   - file size 50 MB HTML / 20 MB JSON, record cap 100k, JSON depth 20
- *     (SECURITY_AND_PRIVACY_ARCHITECTURE §7; SPRINT_7_READINESS_REVIEW condition 6)
- *   - field lengths MAX_TEXT_LENGTH / MAX_NAME_LENGTH (packages/core constants)
- *   - collection depth warns at COLLECTION_WARNING_DEPTH, never blocks (U2)
- *   - HTML: DOMPurify before parsing (PRD NFR-SEC-002 / §15.3)
- *   - JSON: Zod validation only (PRD NFR-SEC-002); text is never rendered as HTML
- */
+/** Import validation, DOMPurify sanitization and input caps; parsed metadata stays separate so nothing extra reaches Dexie. */
 import DOMPurify from "dompurify";
 import type { z } from "zod";
 import {
@@ -84,9 +69,7 @@ export interface ValidatedImportResource {
 
 export interface ValidatedImportCollection {
   name: string;
-  /** Source collection id; null for flat HTML folders. Needed to map memberships. */
   sourceId: string | null;
-  /** Source parent id; null for top level. */
   parentSourceId: string | null;
   orderIndex: number;
 }
@@ -97,7 +80,7 @@ export interface ValidatedImportTag {
   usageCount: number;
 }
 
-/** The validated import contract consumed by IMPORT-004/005. */
+/** The validated import contract consumed by commit and preview. */
 export interface ValidatedImport {
   format: ImportFormat;
   resources: ValidatedImportResource[];
@@ -159,11 +142,7 @@ function topLevelRecordCount(payload: unknown): number {
   return size(record["items"]) + size(record["collections"]) + size(record["tags"]);
 }
 
-/**
- * Walk with an explicit stack: rejects excessive nesting and strips prototype
- * keys before any parser sees the payload. Iterative so a hostile depth cannot
- * exhaust the call stack.
- */
+/** Iterative walk rejects excessive nesting and strips prototype keys before any parser sees the payload. */
 function guardJsonPayload(payload: unknown): void {
   const maxDepth = IMPORT_LIMITS.raindrop.maxJsonDepth;
   const stack: Array<{ value: unknown; depth: number }> = [{ value: payload, depth: 1 }];
@@ -377,7 +356,6 @@ function rainDropInput(resource: ParsedRaindropResource): z.input<typeof resourc
   };
 }
 
-/** Validates a Netscape bookmark export. */
 export function validateHtmlImport(html: string): ValidatedImport {
   enforceSize(html, "html");
   enforceRecordCount(countAnchorTags(html), "html");
@@ -435,12 +413,7 @@ export function validateHtmlImport(html: string): ValidatedImport {
   };
 }
 
-/**
- * Our JSON export writes two fields the Raindrop parser ignores: `collectionIds`
- * (every membership, not just the mirrored `collection`) and `faviconUrl`.
- * `shortcut: merged here because raindrop.ts is outside this task's committable
- * files; move these two reads into the parser once that file is tracked.`
- */
+/** JSON export writes collectionIds and faviconUrl, which the Raindrop parser ignores. */
 interface PayloadExtras {
   collectionIds: string[];
   faviconUrl?: string;
@@ -518,7 +491,6 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
   return extras;
 }
 
-/** Validates a Raindrop.io JSON export. */
 export function validateRaindropImport(json: string): ValidatedImport {
   enforceSize(json, "raindrop");
 

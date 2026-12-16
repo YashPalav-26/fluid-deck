@@ -55,7 +55,6 @@ describe("full-text article search", () => {
     });
     const { hits } = searchIndex(index, "pelagic");
     expect(hits[0]!.resource.id).toBe(UUID(1));
-    // The title hit has no body match, so it carries no snippet.
     expect(hits[0]!.matchedSnippet).toBeUndefined();
     expect(hits[1]!.matchedSnippet).toContain("pelagic");
   });

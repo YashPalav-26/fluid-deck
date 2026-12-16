@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The dialog primitive: it is still a Radix dialog (role, name, focus trap,
- * Escape) and it still tips into place — but with the tilt and the scale when
- * motion is allowed, and a plain fade when the OS asks for less.
- *
- * The closing half is tested too, because that is where a portal that stays
- * mounted for its exit can go wrong: the leaving tree must be inert at once,
- * the scroll lock must be released at once, and the tree must leave the DOM
- * even if an animation never reports back.
- */
 import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -81,7 +71,6 @@ describe("Animate UI dialog primitive", () => {
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
     expect(dialog).toHaveAttribute("data-dialog-motion", "fade");
 
-    // The only animated property left is the opacity.
     const style = dialog.getAttribute("style") ?? "";
     expect(style).not.toContain("rotateX");
     expect(style).not.toContain("rotateY");
@@ -206,7 +195,6 @@ describe("Animate UI dialog primitive", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(1));
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
 
-    // Still mounted for its exit, and still listening — but already closed.
     await waitFor(() => expect(dialog).toHaveAttribute("inert"));
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.keyDown(document, { key: "Escape" });

@@ -1,8 +1,4 @@
-/**
- * UI-003 - one of four small global UI contexts (Phase 2.5 §4):
- * theme only. Persisted via the preferences store; `documentElement`
- * class is the single source of truth for Tailwind dark: variants.
- */
+/** Theme persisted in preferences; the documentElement class drives Tailwind dark variants. */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { db } from "../persistence/db.ts";
@@ -21,8 +17,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
 
-  // UI-010: load the persisted theme preference once on mount (fixes the
-  // Sprint 3 write-only behavior — the theme used to reset every reload).
+  // Load the persisted theme preference once on mount so it survives reloads.
   useEffect(() => {
     let cancelled = false;
     (async () => {

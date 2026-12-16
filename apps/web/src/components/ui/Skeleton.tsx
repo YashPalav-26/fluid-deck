@@ -1,7 +1,4 @@
-/**
- * Skeleton — loading geometry that matches the real card, so the grid does not
- * jump when data arrives. Never a spinner in the middle of the content area.
- */
+/** Loading geometry matching the real card so the grid does not jump. */
 import { cn } from "@fluid-deck/ui";
 
 export function Skeleton({ className }: { className?: string }) {

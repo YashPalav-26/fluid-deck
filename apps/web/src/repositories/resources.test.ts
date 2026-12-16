@@ -223,13 +223,11 @@ describe("resource repository", () => {
     expect(result.emptied).toBe(2);
     expect([...result.ids].sort()).toEqual([old.resource.id, recent.resource.id].sort());
 
-    // The live resource survives; nothing points at the deleted ones.
     expect(await db.resources.count()).toBe(1);
     expect((await db.resources.get(live.resource.id))?.id).toBe(live.resource.id);
     expect(await db.resourceCollections.count()).toBe(0);
     expect(await db.resourceTags.count()).toBe(0);
     expect((await db.tags.get(tag.id))?.usageCount).toBe(0);
-    // No orphaned join rows, no drifted tag counts.
     expect((await checkIntegrity(db)).ok).toBe(true);
   });
 

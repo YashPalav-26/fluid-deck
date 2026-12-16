@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-009 — the shared thumbnail frame. Two states only: a page image, or the
- * deterministic cover. Deterministic DOM tests; no live image services.
- */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it } from "vitest";
@@ -48,7 +44,6 @@ describe("Thumbnail", () => {
     const frame = screen.getByTestId("thumbnail-frame");
     expect(frame).toHaveClass("ring-1", "ring-inset");
     expect(frame.getAttribute("style")).toContain("linear-gradient");
-    // The monogram is the registrable label's first letter.
     expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("V");
   });
 

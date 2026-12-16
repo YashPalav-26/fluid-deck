@@ -1,11 +1,4 @@
-/**
- * IMPORT-007 - shared export source: scope selection, join-table relations,
- * collection tree and the download hand-off. JSON/HTML/Markdown/CSV all read the
- * same snapshot so their scope and soft-delete semantics cannot drift.
- *
- * `filter` mirrors the browse chain in `services/library.ts` without its 500-card
- * grid cap: "Current Filter" must export every match, not the first screen.
- */
+/** Shared export source; filter mirrors the library browse chain without the 500-card grid cap. */
 import type { Collection, Resource, ResourceArticle, ViewState } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
@@ -13,7 +6,6 @@ import { listResources } from "../repositories/resources.ts";
 import { sortResources, viewDateBounds } from "../services/library.ts";
 import { searchAllMatchingIds } from "../services/search.ts";
 
-/** True when the view narrows the library at all (the non-"Everything" scopes need this). */
 export function viewHasCriteria(view: ViewState): boolean {
   return (
     view.q.trim() !== "" ||
@@ -40,11 +32,9 @@ export interface ExportFileMeta {
   version: number;
   exportedAt: string;
   resourceCount: number;
-  /** True when a scope narrowed the export (everything was not exported). */
   truncated: boolean;
 }
 
-/** What every format hands to `downloadExport`. */
 export interface ExportFile {
   blob: Blob;
   filename: string;
@@ -59,13 +49,10 @@ export interface ExportTag {
 
 export interface ExportSource {
   resources: Resource[];
-  /** Referenced collections plus their ancestors, tree order. */
   collections: Collection[];
-  /** Every membership per exported resource, sorted. */
   collectionIds: Map<string, string[]>;
   tagNames: Map<string, string[]>;
   tags: ExportTag[];
-  /** Reader article rows keyed by resource id; absent when no article exists. */
   articles: Map<string, ResourceArticle>;
   meta: ExportFileMeta;
 }
@@ -91,10 +78,7 @@ async function selectResources(
   }
 }
 
-/**
- * `shortcut: filter rules duplicated from the library service; unify when the grid cap
- * is separated from the query (IMPORT-009 screens)`.
- */
+/** shortcut: filter rules duplicated from services/library.ts; unify once the grid cap is separated from the query. */
 async function filterByView(
   database: FluidDeckDatabase,
   resources: Resource[],
@@ -173,10 +157,7 @@ async function filterByView(
   return sortResources(next, view.sort);
 }
 
-/**
- * `shortcut: join tables are scanned whole; fine for a personal library (the 10k
- * corpus is ~2 rows per resource), switch to indexed `anyOf` past ~1e5 join rows`.
- */
+/** shortcut: join tables are scanned whole; fine for a personal library, switch to indexed anyOf past ~1e5 join rows. */
 async function readRelations(
   database: FluidDeckDatabase,
   exported: readonly Resource[],
@@ -218,7 +199,6 @@ async function readRelations(
   return { collectionIds, tagNames, tags };
 }
 
-/** Referenced collections plus their ancestors, so the export keeps the tree. */
 function collectCollections(
   collections: readonly Collection[],
   referenced: ReadonlySet<string>,
@@ -258,7 +238,6 @@ export function exportFilename(meta: ExportFileMeta, extension: string): string 
   return `fluid-deck-export-${meta.exportedAt.slice(0, 10)}.${extension}`;
 }
 
-/** One resource count for a scope, without building the file (used by the dialog). */
 export async function countExportScope(
   database: FluidDeckDatabase,
   scope: ExportScope,

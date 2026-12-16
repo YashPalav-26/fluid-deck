@@ -1,7 +1,3 @@
-/**
- * UI-001/UI-002 - library service: browse filters, sort, 500 cap, windowing.
- * Runs on fake-indexeddb via the shared test fixture (simulated, not a browser).
- */
 import { describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import type { ViewState } from "@fluid-deck/core";
@@ -87,7 +83,7 @@ describe("getLibraryResources", () => {
     expect(RESOURCE_GRID_CAP).toBe(500);
   });
 
-  // UI-004: browse path also honours the domain and unorganized facets.
+  // Browse path also honours the domain and unorganized facets.
   it("filters by domain and by unorganized", async () => {
     const { collection } = await createCollection(fixture.db, { name: "Reading", parentId: null });
     const filed = await createResource(fixture.db, input("https://one.example.com/a", "Filed"));

@@ -1,9 +1,3 @@
-/**
- * EXT-007 acceptance: the web app consumes the SAME canonical protocol
- * definitions as the extension (`@fluid-deck/extension-core`) — no
- * duplicated envelope schemas, no drifted constants. This seam is the
- * shared contract surface; EXT-004 will import `parseEnvelope` here.
- */
 import { describe, expect, it } from "vitest";
 import {
   MESSAGE_TYPES,

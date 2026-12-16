@@ -1,11 +1,4 @@
-/**
- * Popover — the one floating surface (filters, overflow menus). Radix supplies
- * collision handling, escape and outside-click; the styling is shared by every
- * caller so a new popover cannot invent its own chrome.
- *
- * It sits on the named `--z-popover` layer, above dialogs, because a popover is
- * always opened from a surface that is already on screen.
- */
+/** Shared floating surface on --z-popover, above dialogs. */
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type { ReactNode } from "react";
 import { cn } from "@fluid-deck/ui";

@@ -1,12 +1,4 @@
-/**
- * UI-009 — explicit-confirm dialog for destructive actions (U5 purge,
- * delete collection/tag). The confirm step text includes the count so
- * the user knows what will happen before committing.
- *
- * The surface and its motion come from `AlertDialogShell` (Animate UI's alert
- * dialog). The props, the two button names and the pending behaviour are
- * unchanged.
- */
+/** Explicit confirm for destructive actions; the step text includes the count. */
 import { AlertDialogShell } from "./AlertDialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 

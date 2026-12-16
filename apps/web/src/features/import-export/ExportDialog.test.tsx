@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-006/007 acceptance: the dialog exports real database rows through the
- * service, triggers a named download, and keeps the blob URL alive long enough to
- * save. HTML/Markdown/CSV load lazily and keep their own filenames/types.
- */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

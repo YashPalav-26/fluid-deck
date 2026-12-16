@@ -1,4 +1,3 @@
-/** UI-002 / U3 - every resource type renders as one of 8 card variants. */
 import type { ResourceType } from "@fluid-deck/core";
 
 export const CARD_VARIANTS = [
@@ -14,10 +13,7 @@ export const CARD_VARIANTS = [
 
 export type CardVariant = (typeof CARD_VARIANTS)[number];
 
-/**
- * The original 8 types keep their own variant. Broader types fold into the
- * closest visual family, and `other` renders as the default card (U3).
- */
+/** Original 8 types keep their variant; broader types fold into the closest family and `other` uses the default card. */
 const TYPE_VARIANTS: Record<ResourceType, CardVariant> = {
   article: "article",
   blog: "article",

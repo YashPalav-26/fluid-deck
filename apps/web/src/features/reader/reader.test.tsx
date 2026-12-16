@@ -121,7 +121,7 @@ describe("ReaderView", () => {
     const range = document.createRange();
     const textNode = paragraph.firstChild!;
     range.setStart(textNode, 4);
-    range.setEnd(textNode, 9); // "quick"
+    range.setEnd(textNode, 9);
     const selection = window.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
@@ -141,7 +141,6 @@ describe("ReaderView", () => {
       expect(document.querySelector("mark[data-highlight-id]")?.textContent).toBe("quick");
     });
 
-    // Deleting the highlight removes it from storage.
     fireEvent.click(screen.getByRole("button", { name: /Delete highlight/ }));
     await waitFor(async () => {
       const stored = await getResourceArticle(db, resource.id);

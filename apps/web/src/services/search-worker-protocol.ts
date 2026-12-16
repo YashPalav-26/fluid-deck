@@ -1,7 +1,4 @@
-/**
- * SEARCH-007/008 internal Search Worker protocol. Version 1 only; this is a
- * same-origin, in-app message contract, not a network or extension protocol.
- */
+/** Internal same-origin Search Worker message contract, version 1 only. */
 import type { SearchDocument } from "./search-engine.ts";
 
 export const SEARCH_WORKER_PROTOCOL_VERSION = 1 as const;

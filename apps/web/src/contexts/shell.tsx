@@ -1,12 +1,4 @@
-/**
- * UI-003 shell context. Two independent pieces of state:
- * - `collapsed` is the desktop rail (248px <-> 56px) and is a preference, so it
- *   survives a reload through the same store the theme uses;
- * - `drawerOpen` is the transient mobile drawer and is never persisted.
- *
- * `viewMode` lives here too: the toolbar sets it, the grid reads it, and it is
- * a preference rather than URL state because it does not describe a result set.
- */
+/** Shell state: collapsed rail is persisted, mobile drawer is transient, and viewMode is a preference rather than URL state. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { db } from "../persistence/db.ts";
@@ -19,7 +11,6 @@ interface ShellContextValue {
   toggleCollapsed: () => void;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
-  /** The mobile menu button, so the drawer can restore focus to it on close. */
   drawerTriggerRef: RefObject<HTMLButtonElement | null>;
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;

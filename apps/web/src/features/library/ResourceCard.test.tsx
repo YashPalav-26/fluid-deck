@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * EXT-003 / UI-009 — thumbnail states on the resource card: captured image,
- * remote image, deterministic cover, failure fallback.
- *
- * Every test uses its own source URL: the frame remembers failed sources for the
- * whole session, so reusing one URL would make the order of tests matter.
- * Deterministic DOM tests; no live image services.
- */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it } from "vitest";
@@ -114,7 +106,6 @@ describe("ResourceCard thumbnail", () => {
       "href",
       "https://example.com/article",
     );
-    // The footer and the fallback lockup both print the domain.
     expect(screen.getAllByText("example.com").length).toBeGreaterThan(0);
   });
 

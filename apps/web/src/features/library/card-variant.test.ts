@@ -1,4 +1,3 @@
-/** UI-002 / U3 - every resource type maps into the 8 card variants; `other` is the default. */
 import { describe, expect, it } from "vitest";
 import { RESOURCE_TYPES } from "@fluid-deck/core";
 import { CARD_VARIANTS, cardVariantForType } from "./card-variant.ts";

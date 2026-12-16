@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-005 - read-only preview and HTML folder-membership carry-forward.
- *
- * DOMPurify needs a DOM (HTML validation); Dexie runs on fake-indexeddb. Every
- * preview assertion is made against real committed state, so "preview counts match
- * commit" is observed rather than assumed.
- */
 import { beforeEach, describe, expect, it } from "vitest";
 import fs from "fs";
 import path from "path";

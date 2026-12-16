@@ -1,8 +1,3 @@
-/**
- * The fallback cover names the site. These tests pin the derivation rules:
- * a page title is preferred and its site suffix is dropped, a missing or
- * URL-shaped title becomes the domain word (`gpt.me` -> `GPT.me`).
- */
 import { describe, expect, it } from "vitest";
 import { brandLabelFor, siteNameFor } from "./cover.ts";
 

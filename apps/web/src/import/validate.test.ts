@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-003 — validation, sanitization and caps. DOMPurify needs a DOM.
- */
 import { describe, expect, it } from "vitest";
 import fs from "fs";
 import path from "path";

@@ -1,8 +1,3 @@
-/**
- * EXT-004 — web capture inbox: validation, ack-after-commit, idempotency,
- * failure mapping, and no-reply paths for untrusted traffic. Uses the real
- * Dexie repository on a fake-indexeddb fixture (not mocked helpers).
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";

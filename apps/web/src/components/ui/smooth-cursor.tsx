@@ -1,22 +1,4 @@
-/**
- * SmoothCursor — Magic UI's spring-physics pointer follower.
- *
- * Source: https://magicui.design/r/smooth-cursor.json (registry file
- * `registry/magicui/smooth-cursor.tsx`). Kept from the source: the spring
- * configs (`{damping: 45, stiffness: 400, mass: 1, restDelta: 0.001}`, rotation
- * 60/300, scale 500/35), the 150ms scale dip after a fast move, the
- * `requestAnimationFrame` throttle, the visibility fade (0.15s), the fixed
- * `-50%` centre, `pointer-events: none` and `z-index: 100`.
- *
- * It mounts only where it cannot hurt: `(any-hover: hover) and
- * (any-pointer: fine)` must match, and reduced motion returns `null` before
- * any spring is created.
- *
- * Deviation from the source: the source hides the OS pointer
- * (`document.body.style.cursor = "none"`) and draws a black arrow. This app
- * keeps its native pointer and its own look, so the follower is a Verdigris
- * dot drawn over it with tokens instead. The motion is unchanged.
- */
+/** Magic UI pointer follower; mounts only for fine hover pointers and returns null under reduced motion. */
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion, useSpring } from "motion/react";
 import * as m from "motion/react-m";

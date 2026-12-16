@@ -1,11 +1,4 @@
-/**
- * Header — 52px, sticky. Holds the page title, the one search field, and the
- * actions. Below 768px the search collapses to an icon that opens a full-width
- * layer: the field is never squeezed into a 200px gap beside four buttons.
- *
- * The field is rendered once, in one of the two slots, because a hidden copy
- * would duplicate the input's label and id.
- */
+/** Sticky 52px header; below 768px search collapses into a full-width layer, still rendered once to avoid duplicate ids. */
 import { useEffect, useState } from "react";
 import { Menu, PanelLeft, Plus, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -17,14 +10,7 @@ import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Kbd } from "./ui/Kbd.tsx";
 import { Blur } from "./ui/animate/blur.tsx";
 
-/**
- * The bar reveals once, on mount: title, then the search field, then the
- * actions, 30ms apart. Milliseconds, as the Animate UI primitive takes them.
- *
- * The blur stays on these three clusters and never on the sticky `<header>`:
- * a `filter` there would unpin it and trap the Add popover and the tooltips in
- * a new stacking context.
- */
+/** Reveals title, search and actions 30ms apart; never put a filter on the sticky header or it unpins and traps popovers. */
 const REVEAL = { left: 0, search: 30, actions: 60 } as const;
 const REVEAL_MS = 0.28;
 const REVEAL_BLUR = 6;
@@ -34,9 +20,7 @@ interface HeaderProps {
   search?: ReactNode;
   onOpenPalette?: () => void;
   onImport?: () => void;
-  /** Manual Add resource dialog. */
   onAddResource?: () => void;
-  /** The existing Create Collection dialog. */
   onNewCollection?: () => void;
 }
 

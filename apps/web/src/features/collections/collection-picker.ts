@@ -1,8 +1,4 @@
-/**
- * Pure logic behind the collection picker, kept out of the component so the
- * hierarchy, the toggle and the quick-create naming rule can be tested without
- * rendering a popover.
- */
+/** Pure picker logic, kept out of the component so it can be tested without rendering a popover. */
 import type { Collection } from "@fluid-deck/core";
 import { normalizeCollectionName } from "../../repositories/collections.ts";
 import { buildTree, type TreeNode } from "./tree.ts";
@@ -10,12 +6,10 @@ import { buildTree, type TreeNode } from "./tree.ts";
 export interface PickerRow {
   id: string;
   name: string;
-  /** 1 for a root collection; children are indented by the component. */
   depth: number;
   selected: boolean;
 }
 
-/** Depth-first rows in `orderIndex` order, each marked with its membership. */
 export function pickerRows(
   collections: readonly Collection[],
   memberIds: ReadonlySet<string>,
@@ -55,12 +49,7 @@ export function planToggle(memberIds: ReadonlySet<string>, collectionId: string)
 export type QuickCreatePlan =
   { kind: "create"; name: string } | { kind: "reuse"; collection: Collection } | { kind: "empty" };
 
-/**
- * The quick-create field always makes a root collection (the popover has no
- * "create inside…" affordance), so a clash can only be with another root. A
- * name that already exists at the root is reused instead of letting the
- * repository's sibling-uniqueness check fail on a case or spacing difference.
- */
+/** Quick-create makes root collections; an existing root name (case/spacing-insensitive) is reused instead of failing. */
 export function planQuickCreate(
   rawName: string,
   collections: readonly Collection[],

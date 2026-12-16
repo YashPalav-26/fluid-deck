@@ -1,12 +1,4 @@
-/**
- * SEARCH-002 — thin MiniSearch adapter + Search Service query layer.
- * SEARCH-003 — startup rebuild lifecycle (chunked, post-paint, cancellation,
- * progress/readiness state, degraded browse-only on failure).
- *
- * Owns the MiniSearch instance (derived, disposable) and the approved ranking
- * rules (exact-title pin, AND-then-OR degrade, deterministic tie-breaks).
- * MiniSearch's concrete API must not leak past this module.
- */
+/** MiniSearch adapter and search service; owns the startup rebuild lifecycle and approved ranking rules, and MiniSearch stays internal. */
 import type MiniSearch from "minisearch";
 import type { Resource, ResourcePatch } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
@@ -100,10 +92,6 @@ export function searchResources(
   return searchIndex(index, query, options).hits.map((hit) => hit.resource);
 }
 
-/* ------------------------------------------------------------------ */
-/* SEARCH-003 — startup rebuild lifecycle                              */
-/* ------------------------------------------------------------------ */
-
 export type SearchIndexStatus = "idle" | "indexing" | "ready" | "error";
 
 export interface SearchIndexProgress {
@@ -119,7 +107,6 @@ export interface SearchIndexState {
   error: unknown | null;
   progress: SearchIndexProgress | null;
   engine: SearchEngineKind;
-  // Convenience aliases for consumers/tests that read these names.
   lifecycle: SearchIndexStatus;
   ready: boolean;
   indexing: boolean;
@@ -372,7 +359,6 @@ interface SearchSnapshot {
   resourcesById: Map<string, Resource>;
 }
 
-/** One consistent read of every source row needed to build the index. */
 async function loadSearchSnapshot(
   database: FluidDeckDatabase,
   checkCurrent: () => void = () => {},
@@ -439,7 +425,7 @@ export async function rebuildSearchIndex(
   const chunkSize = Math.max(1, options.chunkSize ?? 200);
   hydratePendingBucket(database);
 
-  // SEARCH-004: restart the build if any write lands during it, so a stale
+  // Restart the build if any write lands during it, so a stale
   // snapshot can never overwrite a committed mutation. Explicit cancellation
   // (cancelSearchIndexBuild) still throws and leaves state idle.
   while (true) {
@@ -509,10 +495,6 @@ export function cancelSearchIndexBuild(): void {
     setState(makeState("idle", null, null, null, state.engine));
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* SEARCH-008 — Web Worker lifecycle, recovery, bounded fallback        */
-/* ------------------------------------------------------------------ */
 
 export interface SearchWorkerLike {
   onmessage: ((event: MessageEvent<unknown>) => void) | null;
@@ -989,7 +971,6 @@ async function recoverSearchWorker(): Promise<void> {
   }
 }
 
-/** Worker-first startup with a bounded main-thread fallback. */
 export async function startSearch(
   database: FluidDeckDatabase,
   options: StartSearchOptions = {},
@@ -1033,11 +1014,7 @@ async function requestWorkerQuery(query: string, limit: number, idsOnly: boolean
   throw new Error("Search worker returned a stale query response");
 }
 
-/**
- * M9-020 / WS-C - every ranked id for a query, without the 500-result grid cap.
- * Exports need the complete match set; `null` means no index is available or
- * pending Dexie mutations could not yet be synchronized.
- */
+/** Every ranked id for a query without the 500-result grid cap; null means the index is unavailable or unsynced. */
 export async function searchAllMatchingIds(
   query: string,
   database?: FluidDeckDatabase,
@@ -1068,10 +1045,6 @@ export async function searchAllMatchingIds(
   }
   return null;
 }
-
-/* ------------------------------------------------------------------ */
-/* SEARCH-004 — incremental update after durable Dexie commits          */
-/* ------------------------------------------------------------------ */
 
 function isDatabase(value: unknown): value is FluidDeckDatabase {
   return (
@@ -1290,10 +1263,7 @@ async function applyBatchToLiveIndex(
   }
 }
 
-/**
- * Replays any pending Dexie->index mutations against the authoritative database.
- * Returns true when no pending mutations remain for `database`.
- */
+/** Replays pending Dexie-to-index mutations; true when none remain. */
 export async function flushPendingSearchSync(
   database: FluidDeckDatabase,
   options: { recoverIfUnavailable?: boolean } = {},
@@ -1396,8 +1366,6 @@ async function applyRemoval(
   if (bumpCounter) mutationCounter += 1;
   await applyBatchToLiveIndex(database, [], [id], undefined, mutationCounter);
 }
-
-// --- Public mutation API (flexible signatures) ---
 
 export async function addSearchDocument(
   first: FluidDeckDatabase | Resource,
@@ -1508,7 +1476,6 @@ export async function updateSearchDocument(
   const stored = idx?.resourcesById.get(id);
   const prior = previous ?? stored;
 
-  // Determine whether any searchable field changed.
   const urlChanged = patch?.url !== undefined;
   const titleChanged = patch?.title !== undefined;
   const descriptionChanged = patch?.description !== undefined;
@@ -1542,8 +1509,6 @@ export async function syncResourceMembership(
   }
   await applyUpsert(database, row as Resource, undefined, false);
 }
-
-// Tag / collection rename + merge + delete targeting.
 
 async function syncResourcesByIds(
   database: FluidDeckDatabase,
@@ -1626,7 +1591,6 @@ export async function syncCollectionDeleted(
   await syncResourcesByIds(database, ids);
 }
 
-// Soft delete / restore / purge helpers.
 export async function onResourceSoftDeleted(
   first: FluidDeckDatabase | string,
   second?: string,
@@ -1680,7 +1644,6 @@ export async function onResourceCreated(
   );
 }
 
-// Batch seam (up to 500 rows).
 export async function syncResourcesBatch(
   first: FluidDeckDatabase | readonly Resource[],
   second?: readonly Resource[] | readonly string[],
@@ -1755,7 +1718,6 @@ export async function syncResourcesBatch(
   }
 }
 
-// Generic mutation dispatcher.
 export type SearchIndexMutation =
   | { type: "resource-created"; resource: Resource }
   | { type: "resource-updated"; resource: Resource; previous?: Resource; patch?: ResourcePatch }
@@ -1818,7 +1780,6 @@ export async function applySearchIndexMutation(
   }
 }
 
-// Generic aliases.
 export async function syncSearchIndex(
   database: FluidDeckDatabase,
   mutation?: SearchIndexMutation,
@@ -1830,17 +1791,12 @@ export async function syncSearchIndex(
   }
 }
 export async function syncSearchIndexFromDatabase(database: FluidDeckDatabase): Promise<void> {
-  // Rebuild is the canonical full sync; provided for compatibility.
   await rebuildSearchIndex(database);
 }
 
 export function getMutationCounter(): number {
   return mutationCounter;
 }
-
-/* ------------------------------------------------------------------ */
-/* SEARCH-005 — faceted filtering + 500-result cap                     */
-/* ------------------------------------------------------------------ */
 
 export const SEARCH_RESULT_CAP = 500;
 
@@ -1931,7 +1887,6 @@ export interface FacetedSearchMetadata {
   collectionCounts: Record<string, number>;
   tagCounts: Record<string, number>;
   unorganizedCount: number;
-  /** Body-match snippets keyed by resource id. */
   snippets: Record<string, string>;
   cap: number;
 }
@@ -2449,7 +2404,7 @@ async function performFacetedSearch(
 function normalizeSortValue(value: unknown): string {
   const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (raw === "") return "relevance";
-  // UI-004 sorts with the canonical ViewState vocabulary; legacy aliases stay.
+  // Sorts use the canonical ViewState vocabulary; legacy aliases stay.
   if (raw === "relevance" || raw === "score" || raw === "rank") return "relevance";
   if (raw === "newest" || raw === "recent") return "createdAt";
   if (raw === "oldest" || raw === "createdatasc") return "createdAtAsc";

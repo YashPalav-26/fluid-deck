@@ -1,21 +1,4 @@
-/**
- * EXT-004 — web app capture inbox (hop 3).
- *
- * Receives `capture.deliver` envelopes from the content-script relay, proves
- * they belong to this tab load (origin + source + per-load nonce + envelope
- * schema), writes through the existing Dexie repository, and **only after the
- * transaction commits** posts `capture.ack`. Nothing is acked on a failed or
- * partial write.
- *
- * Idempotency has two layers, both already owned by the repository:
- * - `captureId` becomes `resources.id` (replay of the same capture);
- * - `canonicalUrl` is a unique index (same page captured twice).
- * A duplicate delivery therefore acks `outcome: "duplicate"` and creates no
- * second resource. There is deliberately no in-memory replay cache.
- *
- * Not here: retry loops, queue state, thumbnail probing, or metadata
- * extraction. Those belong to the extension core and the resource card.
- */
+/** Web capture inbox: validates origin/source/nonce, commits to Dexie first, then acks; duplicates ack without a second row. */
 import {
   canonicalizeUrl,
   detectResourceType,
@@ -106,10 +89,7 @@ function safeOptionalUrl(value: string | undefined): string {
   return value !== undefined && httpUrlSchema.safeParse(value).success ? value : "";
 }
 
-/**
- * Builds one outbound envelope. `meta.nonce` binds it to this tab load; the
- * relay drops anything without the nonce it installed from `capture.ready`.
- */
+/** meta.nonce binds the envelope to this tab load; the relay drops messages without it. */
 function buildEnvelope(
   type: MessageType,
   captureId: string,
@@ -136,12 +116,7 @@ export interface NotifyLibraryRemovedOptions {
   now?: () => number;
 }
 
-/**
- * Tells the extension that these pages are no longer in the library, so its
- * popup stops reporting them as "Saved". Best effort: without a relay nonce
- * (this tab load never announced readiness, or no extension is installed) the
- * message is simply not posted — the library itself is already updated.
- */
+/** Best-effort notice so the extension drops stale "Saved" entries; not posted without a relay nonce. */
 export function notifyLibraryRemoved(
   urls: readonly string[],
   options: NotifyLibraryRemovedOptions = {},
@@ -167,20 +142,12 @@ export function notifyLibraryRemoved(
   return true;
 }
 
-/**
- * The captured thumbnail crosses the bridge as a bounded data URL. A malformed
- * or oversized one is dropped here, at the boundary: the bookmark still lands,
- * it just has no captured image.
- */
+/** Malformed or oversized thumbnails are dropped at the boundary so the bookmark still lands. */
 function safeThumbnail(value: string | undefined): string {
   return value !== undefined && isThumbnailDataUrl(value) ? value : "";
 }
 
-/**
- * True when the stored title says nothing the page says: empty, or the URL the
- * page was saved from. A bookmark captured before metadata extraction landed
- * carries its own address as a title.
- */
+/** True when the stored title is empty or just the saved URL. */
 function isPlaceholderTitle(title: string, draft: CaptureDraft): boolean {
   const value = title.trim();
   if (value === "") return true;
@@ -193,12 +160,7 @@ function isPlaceholderTitle(title: string, draft: CaptureDraft): boolean {
   }
 }
 
-/**
- * A re-capture of a page already in the library is the only way an old row can
- * gain what it never had: the viewport screenshot and the metadata that was not
- * collected then. Only empty fields are filled — nothing the user may have
- * edited is overwritten, and an existing capture is never replaced.
- */
+/** A re-capture only fills empty fields (screenshot, metadata); nothing the user edited is overwritten. */
 export function backfillPatch(existing: Resource, draft: CaptureDraft): ResourcePatch {
   const patch: ResourcePatch = {};
 
@@ -226,12 +188,7 @@ export function backfillPatch(existing: Resource, draft: CaptureDraft): Resource
   return patch;
 }
 
-/**
- * The type and its note for a delivered draft. An explicit type from the
- * extension wins; a missing type (an older extension build or a queued draft)
- * or an `other` fallback is classified here from the URL, so the saved page
- * gets a real type even when the extension only sent the URL.
- */
+/** An explicit type wins; a missing or fallback type is classified from the URL. */
 export function resolveDraftType(draft: CaptureDraft): { type: ResourceType; notes: string[] } {
   const incoming = draft.extractionNotes ?? [];
   const kept = incoming.filter(
@@ -341,11 +298,7 @@ export function startInbox(options: InboxOptions): InboxHandle {
     });
   };
 
-  /**
-   * Answers the extension's "are these pages still in your library?" question
-   * with the same notice a deletion produces, so a stale "Saved" note heals on
-   * the next app load instead of persisting until the page is deleted again.
-   */
+  /** Answers library.verify with the same notice a deletion sends, healing stale "Saved" entries. */
   const verifyLibrary = async (payload: Record<string, unknown>) => {
     const parsed = libraryVerifyPayloadSchema.safeParse(payload);
     if (!parsed.success) return;

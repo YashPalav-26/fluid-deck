@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The destructive confirm is a dialog with `role="alertdialog"`, on the same
- * motion primitive as every other modal. It differs in one way that matters: an
- * outside click must not dismiss it, because dismissal is not confirmation.
- */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";

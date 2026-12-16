@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The theme switch is one animated path. Both controls (the header toggle and
- * Settings) go through this hook, so the wipe is tested here once: it starts a
- * typed View Transition, flips the theme inside the callback, and falls back to
- * an instant swap when the browser has no View Transitions API.
- */
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";

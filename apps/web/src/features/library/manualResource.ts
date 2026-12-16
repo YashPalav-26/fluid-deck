@@ -1,8 +1,4 @@
-/**
- * Pure helpers for the manual "Add resource" form. Validation reuses the same
- * `httpUrlSchema` the repository applies, so the dialog can explain a bad URL
- * before opening a transaction instead of surfacing a Zod message from Dexie.
- */
+/** Pure manual-add helpers; validation reuses httpUrlSchema so bad URLs are explained before a transaction. */
 import {
   detectResourceType,
   httpUrlSchema,
@@ -10,7 +6,6 @@ import {
   type ResourceType,
 } from "@fluid-deck/core";
 
-/** Sentinel `<select>` value that reveals the new-collection field. */
 export const NEW_COLLECTION = "__new_collection__";
 
 export interface ResourceFormValues {
@@ -18,7 +13,6 @@ export interface ResourceFormValues {
   title: string;
   type: ResourceType;
   notes: string;
-  /** Comma separated. Identity is normalized by the repository. */
   tags: string;
 }
 
@@ -30,7 +24,6 @@ export const EMPTY_RESOURCE_FORM: ResourceFormValues = {
   tags: "",
 };
 
-/** "AI, reading , ai," -> ["AI", "reading"] — first spelling wins. */
 export function parseTagNames(raw: string): string[] {
   const seen = new Set<string>();
   const names: string[] = [];
@@ -47,10 +40,7 @@ export function parseTagNames(raw: string): string[] {
 
 export type ResourceDraft = { input: ResourceInput; tagNames: string[] } | { error: string };
 
-/**
- * The type the form should show for a URL: the detected type when the user has
- * not chosen one, otherwise their choice. Used by the dialog's live pre-select.
- */
+/** Type shown for a URL: the user's choice when set, otherwise the detected type. */
 export function previewTypeForUrl(
   url: string,
   userOverrodeType: boolean,

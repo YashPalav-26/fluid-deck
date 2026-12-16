@@ -1,16 +1,3 @@
-/**
- * IMPORT-001: HTML Bookmark Parser — Unit Tests
- *
- * Verifies:
- *   - Parser correctly extracts resources from Netscape-format HTML bookmarks
- *   - Resource entity shape matches Dexie `resources` store
- *   - Collections (folder names) are extracted correctly
- *   - Tags (rel="tag") are extracted correctly
- *   - Malformed HTML is handled gracefully (no crashes, only valid entries parsed)
- *
- * Uses fs.readFileSync to load HTML fixtures (Node environment only).
- */
-
 import { describe, expect, it } from "vitest";
 import { parseHtmlBookmarks } from "./parser";
 import fs from "fs";
@@ -27,7 +14,6 @@ describe("IMPORT-001: HTML Bookmark Parser", () => {
   describe("Chrome bookmarks", () => {
     it("parses resources with correct entity shape", () => {
       const { resources } = parseHtmlBookmarks(chromeHtml);
-      // Core entity shape verification
       resources.forEach((r) => {
         expect(r).toHaveProperty("id");
         expect(r).toHaveProperty("url");
@@ -45,7 +31,6 @@ describe("IMPORT-001: HTML Bookmark Parser", () => {
         expect(r).toHaveProperty("extractionStatus");
         expect(r).toHaveProperty("extractionNotes");
       });
-      // Resources should have URLs and titles
       resources.forEach((r) => {
         expect(r.url).toBeDefined();
         expect(r.title).toBeDefined();
@@ -56,9 +41,7 @@ describe("IMPORT-001: HTML Bookmark Parser", () => {
 
     it("extracts collections (folder names) from the HTML", () => {
       const { collections } = parseHtmlBookmarks(chromeHtml);
-      // Chrome fixture has folder names; verify collections are extracted
       expect(Array.isArray(collections)).toBe(true);
-      // At minimum, "Unorganized" should be present
       expect(collections).toContain("Unorganized");
     });
 
@@ -163,7 +146,6 @@ describe("IMPORT-001: HTML Bookmark Parser", () => {
     it("does not crash; only parses valid entries", () => {
       const { resources } = parseHtmlBookmarks(malformedHtml);
       expect(Array.isArray(resources)).toBe(true);
-      // Should return only the valid entry (example.com)
       const hasValid = resources.some((r) => r.url && r.url.includes("example.com"));
       expect(hasValid).toBe(true);
     });
@@ -194,7 +176,6 @@ describe("IMPORT-001: HTML Bookmark Parser", () => {
     it("extracts top-level folder names as collections", () => {
       const { collections } = parseHtmlBookmarks(chromeHtml);
       expect(Array.isArray(collections)).toBe(true);
-      // Verify collections array is valid
       expect(collections.length).toBeGreaterThanOrEqual(1);
     });
 

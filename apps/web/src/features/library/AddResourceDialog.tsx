@@ -1,21 +1,4 @@
-/**
- * Manual "Add resource" — a URL typed by hand, filed into a collection with
- * tags, at creation.
- *
- * Writes go through `useCreateResource`, which is `createResourceWithMembers`:
- * resource, membership rows and tag usage counts commit in one transaction.
- * A URL that already exists is not an error — the repository returns the
- * existing row, and the dialog files that row into the chosen collection
- * instead of pretending it added a second copy.
- *
- * Both dropdowns are `<AnimatedSelect>` (`components/ui/Select.tsx`): the
- * popup's 0.9 scale + blur entrance, the rows' 33ms × √(10 / n) stagger, one
- * gliding highlight and a check that draws itself.
- *
- * Each one carries a visually hidden native `<select>` in sync with it, so the
- * field is still a plain select for a browser or an automation that asks for
- * one — `dialog.getByLabel("Collection").selectOption(…)` keeps working.
- */
+/** Manual add form; existing URLs are reused and filed into the chosen collection. Both selects carry a hidden native select for labels and automation. */
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { RESOURCE_TYPES, type ResourceType } from "@fluid-deck/core";
@@ -91,8 +74,7 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
     setUserOverrodeType(false);
   }, [open]);
 
-  // M3 — live type pre-selection. Typing or pasting a URL updates the Type
-  // select until the user picks a type themselves; after that their choice wins.
+  // Live type pre-selection: typing or pasting a URL updates the Type select until the user picks one; their choice then wins.
   const detectedType = previewTypeForUrl(values.url, userOverrodeType, values.type);
   useEffect(() => {
     if (userOverrodeType) return;

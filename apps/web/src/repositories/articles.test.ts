@@ -40,7 +40,6 @@ describe("resourceArticles repository", () => {
     });
     expect(updated.articleText).toBe("One two three four");
     expect(updated.wordCount).toBe(4);
-    // Unspecified fields keep their stored value.
     expect(updated.articleHtml).toBe("<p>One two three</p>");
 
     await deleteResourceArticle(db, resource.id);
@@ -67,7 +66,6 @@ describe("resourceArticles repository", () => {
     const afterDelete = await deleteArticleHighlight(db, resource.id, highlight.id);
     expect(afterDelete?.highlights.map((item) => item.text)).toEqual(["here"]);
 
-    // Saving new article content keeps existing highlights.
     const updated = await saveResourceArticle(db, resource.id, {
       articleText: "Replacement article text.",
     });

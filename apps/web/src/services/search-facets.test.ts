@@ -1,9 +1,3 @@
-/**
- * UI-004 - the Search Service contract the UI depends on: canonical
- * ViewState sorts, the 500-result cap + truncation metadata, and the facet
- * semantics the filter bar exposes (tags OR, unorganized, domain).
- * fake-indexeddb fixture; no worker, so the main-thread index is used.
- */
 import { describe, expect, it } from "vitest";
 import { resourceSchema } from "@fluid-deck/core";
 import type { Resource } from "@fluid-deck/core";
@@ -43,7 +37,6 @@ describe("faceted search sort vocabulary (UI-004)", () => {
   it("maps newest/oldest to createdAt, not updatedAt", async () => {
     const first = await createResource(fixture.db, input("https://example.com/one", "One"));
     const second = await createResource(fixture.db, input("https://example.com/two", "Two"));
-    // Touch the older resource so createdAt and updatedAt disagree.
     await fixture.db.resources.update(first.resource.id, { updatedAt: Date.now() + 1000 });
 
     const newest = await searchFaceted(fixture.db, { q: "", sort: "newest" });

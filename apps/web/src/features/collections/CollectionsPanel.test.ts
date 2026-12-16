@@ -1,8 +1,3 @@
-/**
- * UI-006 - tree building and depth warning. Pure logic over the Sprint 2
- * collection rows; persistence/reorder correctness is covered by the
- * collections repository tests (Sprint 2, reorderCollection).
- */
 import { describe, expect, it } from "vitest";
 import { buildTree } from "./tree.ts";
 import type { Collection } from "@fluid-deck/core";

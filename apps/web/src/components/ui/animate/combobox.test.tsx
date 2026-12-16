@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The combobox contract the app relies on: the popup opens on focus, typing
- * filters on the next frame, the arrow keys move the highlight, Enter picks,
- * and Escape closes the list without touching the surrounding form.
- */
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";

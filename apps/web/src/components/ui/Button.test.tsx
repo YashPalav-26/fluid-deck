@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The ripple must not cost the button its contract: `variant`, `size`, `ref`,
- * `type`, `disabled` and the click handler behave as before, on top of the
- * press that Animate UI's ripple button adds.
- */
 import { createRef } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";

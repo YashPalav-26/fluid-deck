@@ -1,12 +1,4 @@
-/**
- * IMPORT-006/007 + M9-020..022 - export dialog.
- *
- * Scopes: everything, the active filter/search view, the ticked resources, or one
- * collection. The filter and selected scopes are disabled when they cannot mean
- * anything (no criteria, zero matches, zero selection), so an export never silently
- * widens to the whole library. HTML/Markdown/CSV builders load lazily so the entry
- * chunk carries only the JSON path.
- */
+/** Export dialog that disables impossible scopes so exports never widen silently; non-JSON builders load lazily. */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ViewState } from "@fluid-deck/core";
@@ -37,13 +29,9 @@ const FORMATS: Array<{ value: Format; label: string }> = [
 interface ExportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Injectable for tests; defaults to the app database. */
   database?: FluidDeckDatabase;
-  /** The active URL view state; without it the filter scope is unavailable. */
   view?: ViewState;
-  /** Resources ticked in the grid; without them the selected scope is unavailable. */
   selectedIds?: readonly string[];
-  /** Which scope to preselect (e.g. the grid's "Export selected…" button). */
   initialScope?: ScopeKind;
 }
 

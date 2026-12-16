@@ -41,11 +41,7 @@ function render(app: React.ReactNode) {
   );
 }
 
-/**
- * DB-004 boot wiring (UI-001): open Dexie once, run the read-only
- * integrity check, then render. A database failure renders an explicit
- * error screen — never a blank page, never an auto-delete.
- */
+/** Opens Dexie, runs the read-only integrity check, then renders; a database failure shows an error screen, never a blank page. */
 async function bootstrap(): Promise<void> {
   try {
     await openDatabase();
@@ -58,7 +54,7 @@ async function bootstrap(): Promise<void> {
     await backfillResourceTypes(db).catch((error) => {
       console.error("[Fluid Deck] type backfill failed", error);
     });
-    // EXT-004: the capture inbox attaches only after IndexedDB is open, so an
+    // The capture inbox attaches only after IndexedDB is open, so an
     // inbound deliver can never race a closed database. A bridge failure must
     // not take down the app shell.
     try {
@@ -70,7 +66,7 @@ async function bootstrap(): Promise<void> {
       console.error("[Fluid Deck] capture bridge unavailable", error);
     }
     render(<App integrity={integrity} />);
-    // SEARCH-008: build the index in a lazy module worker after first paint,
+    // Build the index in a lazy module worker after first paint,
     // with a bounded main-thread fallback. Never blocks DB boot or browse.
     void startSearch(db).catch((error) => {
       console.error("[Fluid Deck] search index build failed", error);

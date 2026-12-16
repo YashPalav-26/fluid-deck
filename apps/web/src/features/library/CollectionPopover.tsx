@@ -1,11 +1,4 @@
-/**
- * The per-resource "Collections" affordance for a card or a row: one icon
- * button whose popover holds the shared `CollectionPicker`.
- *
- * The picker is inside `PopoverContent`, which Radix mounts only while the
- * popover is open — so a grid of fifty cards carries fifty cheap triggers and
- * no query hooks until one is opened.
- */
+/** Per-resource collections button; the picker mounts only while the popover is open. */
 import { useMemo, useState } from "react";
 import { FolderPlus } from "lucide-react";
 import { IconButton } from "../../components/ui/IconButton.tsx";
@@ -14,7 +7,6 @@ import { CollectionPicker } from "../collections/CollectionPicker.tsx";
 
 interface CollectionPopoverProps {
   resourceId: string;
-  /** Used for the accessible name: "Collections for React docs". */
   title: string;
   className?: string;
 }

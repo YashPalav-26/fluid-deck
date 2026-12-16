@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-004 - search input: 150ms debounce, instant clear, Escape, and the
- * rule that URL changes win over a stale draft.
- */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

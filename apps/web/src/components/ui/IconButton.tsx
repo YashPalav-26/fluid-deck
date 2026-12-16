@@ -1,10 +1,4 @@
-/**
- * IconButton — square, icon-only control. The accessible name is required by
- * the type, because an icon alone is never a name. 44px on touch pointers.
- *
- * Phase 2: a spring press, so a dense toolbar of icon buttons still feels
- * physical. Motion forwards the ref, which Radix's `asChild` triggers need.
- */
+/** Icon-only button; the accessible name is required by type and motion forwards the ref for Radix asChild. */
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import type { HTMLMotionProps } from "motion/react";
 import * as m from "motion/react-m";
@@ -15,7 +9,6 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   "aria-label": string;
   children: ReactNode;
   tone?: "default" | "muted" | "danger";
-  /** Forwarded to the button so callers can restore focus to it. */
   ref?: Ref<HTMLButtonElement>;
 }
 

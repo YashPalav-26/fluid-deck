@@ -1,15 +1,4 @@
-/**
- * IMPORT-007 - HTML (Netscape), Markdown and CSV exports over the shared snapshot.
- *
- * All three read `export/source.ts`, so scope and soft-delete semantics match JSON.
- * Untrusted resource text is escaped per format; nothing is emitted as markup.
- * Output is built as Blob parts (one per resource/row) so a large library never
- * becomes a single concatenated string.
- *
- * Known format limits: HTML has one folder per bookmark, so a resource in several
- * collections is filed under its first membership (the TAGS attribute carries tags);
- * Netscape has no description/notes/thumbnail fields, so those do not round-trip.
- */
+/** HTML/Markdown/CSV exports over the shared snapshot; blob parts avoid a giant string and untrusted text is escaped per format. */
 import type { Collection, Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import type { ExportFile, ExportScope, ExportSource } from "./source.ts";
@@ -22,11 +11,7 @@ export interface FormatOptions {
   includeThumbnails?: boolean;
   /** Markdown only; ignored by HTML and CSV, which keep their fixed columns. */
   includeNotes?: boolean;
-  /**
-   * FR-IEX-005 - collapse the collection tree into full-path labels ("Dev / Tools").
-   * HTML gets one flat folder level, Markdown and CSV put the path in `collections`.
-   * JSON is excluded on purpose: flattening it would break the round-trip contract.
-   */
+  /** Flattens collection paths for HTML/Markdown/CSV; JSON stays nested to keep round-trip fidelity. */
   flattenCollections?: boolean;
 }
 
@@ -50,13 +35,7 @@ function collectionPathLabels(source: ExportSource): Map<string, string> {
   return labels;
 }
 
-// --- HTML -------------------------------------------------------------------
-
-/**
- * Text nodes: `<`, `>` and `&` are escaped. `&` must be escaped because the
- * importer decodes entities exactly once (IMPORT-008), so `&amp;` round-trips
- * to `&` while a raw `&` would be swallowed as the start of an entity.
- */
+/** Escape & as well as < and >; the importer decodes entities exactly once. */
 function escapeHtmlText(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -177,13 +156,10 @@ export async function exportHtml(
   };
 }
 
-// --- Markdown ---------------------------------------------------------------
-
 function escapeMarkdown(value: string): string {
   return value.replace(/\s+/g, " ").replace(/([\\`*_[\]<>#|])/g, "\\$1");
 }
 
-/** Angle-bracket link destinations only need the delimiters escaped. */
 function markdownUrl(value: string): string {
   return value.replace(/[\\<>]/g, (character) => encodeURIComponent(character));
 }
@@ -267,8 +243,6 @@ export async function exportMarkdown(
     meta: source.meta,
   };
 }
-
-// --- CSV --------------------------------------------------------------------
 
 export const CSV_COLUMNS = [
   "resourceId",

@@ -1,11 +1,4 @@
-/**
- * One-time-friendly backfill for bookmarks saved before type detection landed.
- *
- * Only rows whose type is `other` are candidates, and a row the user typed by
- * hand (an `type:override:` note) is never touched. Detection reads the stored
- * URL and, when present, the saved article's site name — no network, no DOM.
- * Running it again is a no-op because upgraded rows are no longer `other`.
- */
+/** Backfills types only for `other` rows without a user override; rerunning is a no-op. */
 import {
   detectResourceType,
   MAX_EXTRACTION_NOTES,
@@ -19,7 +12,6 @@ export interface TypeBackfillPlan {
   notes: string[];
 }
 
-/** The new type and notes for one row, or `null` when the row stays as it is. */
 export function planTypeBackfill(
   resource: Pick<Resource, "url" | "type" | "extractionNotes">,
   siteName?: string,
@@ -42,7 +34,6 @@ export interface TypeBackfillResult {
   ids: string[];
 }
 
-/** Upgrades every untyped bookmark that the classifier can name. */
 export async function backfillResourceTypes(
   database: FluidDeckDatabase,
   options: { now?: () => number } = {},

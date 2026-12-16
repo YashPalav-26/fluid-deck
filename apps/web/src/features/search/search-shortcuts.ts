@@ -1,8 +1,4 @@
-/**
- * UI-004 - `/` focuses the shell search unless the user is already typing
- * somewhere else (input, textarea, select, contenteditable) or a dialog owns
- * the keyboard. Pure so the rule is testable without a DOM event.
- */
+/** Pure `/` shortcut rule: ignored while typing in a field or when a dialog owns the keyboard. */
 const EDITABLE_ROLES = new Set(["textbox", "searchbox", "combobox"]);
 
 export function isEditableTarget(target: unknown): boolean {

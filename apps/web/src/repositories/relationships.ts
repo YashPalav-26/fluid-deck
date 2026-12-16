@@ -1,10 +1,4 @@
-/**
- * DB-002 — resource↔collection and resource↔tag membership (Phase 2.2 §2.1, §4).
- *
- * Compound primary keys make duplicate membership impossible. Every mutation runs
- * in one Dexie transaction covering the join row, both parents and the resource's
- * `updatedAt` (and the tag's `usageCount`), so a failure leaves nothing partial.
- */
+/** Compound primary keys make duplicate membership impossible; every mutation runs in one transaction. */
 import {
   resourceCollectionSchema,
   resourceTagSchema,

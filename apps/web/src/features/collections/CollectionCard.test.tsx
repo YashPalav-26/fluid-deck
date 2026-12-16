@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The 2×2 mosaic renders through the shared `Thumbnail`, so a captured
- * screenshot wins, a dead remote URL leaves no broken `<img>` behind, and the
- * empty tiles keep the collection gradient.
- */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it } from "vitest";
@@ -63,7 +58,6 @@ describe("CollectionCard mosaic", () => {
 
     expect(screen.queryAllByTestId("resource-thumbnail-image")).toHaveLength(0);
     expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
-    // No tile is left holding an <img>, broken or otherwise.
     expect(document.querySelectorAll("img")).toHaveLength(0);
   });
 
@@ -72,7 +66,6 @@ describe("CollectionCard mosaic", () => {
 
     expect(screen.queryAllByTestId("resource-thumbnail-image")).toHaveLength(0);
     expect(screen.getByText("R")).toBeInTheDocument();
-    // Four tiles, all painted with the deterministic gradient.
     expect(container.querySelectorAll(".aspect-\\[4\\/3\\] > div")).toHaveLength(4);
   });
 

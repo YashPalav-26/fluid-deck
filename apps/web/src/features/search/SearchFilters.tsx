@@ -1,17 +1,4 @@
-/**
- * UI-004 - facet + sort controls.
- *
- * The controls still write ViewState through `onChange`, so the URL stays the
- * single source of truth and the services do all filtering. What changed in
- * Phase 1 is the surface: one `Filters` trigger opens a grouped panel instead of
- * six selects stretched across the content, and whatever is applied is echoed
- * back as removable chips underneath.
- *
- * The panel is a small controlled disclosure rather than a positioned popover:
- * it renders inside the "Search filters" region (so it stays inside that
- * landmark), and it needs exactly three behaviours — click to toggle, Escape to
- * close, click-away to close — none of which require a positioning library.
- */
+/** Facet and sort controls that write ViewState; the panel is a controlled disclosure inside the Search filters region, not a positioned popover. */
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Collection, Tag, ViewState } from "@fluid-deck/core";
@@ -26,10 +13,7 @@ import { Chip } from "../../components/ui/Chip.tsx";
 import { AnimatedSelect } from "../../components/ui/Select.tsx";
 import { SPRING_CONTROL } from "../../motion/presets.ts";
 
-/**
- * Chips are keyed by facet, so applying one pops it in while the rest reflow;
- * removing one leaves the row in place (`popLayout`) instead of snapping.
- */
+/** Chips keyed by facet; popLayout keeps the row in place when one is removed. */
 const CHIP_MOTION = {
   layout: true,
   initial: { opacity: 0, scale: 0.8 },
@@ -56,7 +40,6 @@ interface SearchFiltersProps {
   tags: Tag[];
   domains: string[];
   counts?: FacetCounts;
-  /** Rendered at the end of the toolbar row (the grid/list switch). */
   trailing?: ReactNode;
 }
 

@@ -1,18 +1,4 @@
-/**
- * M9 durability — quarantine inspector actions.
- *
- * Quarantined rows are excluded from reads but still in Dexie. Two actions are
- * offered in Settings, and both are explicit:
- *
- * - **Repair & restore** (resources only): rebuild a valid resource from whatever
- *   the corrupt row kept — a usable URL is the one requirement — and write it back
- *   over the same id. The row then reads normally and appears in the capture inbox
- *   like any other item. Writing in place is deliberate: the corrupt row already
- *   holds its canonical URL, so creating a second resource would collide with it.
- * - **Delete permanently**: remove the row from its store.
- *
- * Nothing here runs without a click.
- */
+/** Quarantine inspector actions: repair and restore a resource in place, or delete permanently. Both run only on a click. */
 import {
   canonicalizeUrl,
   EXTRACTION_STATUSES,
@@ -27,7 +13,6 @@ import { removeQuarantined, type QuarantinedRecord } from "../persistence/quaran
 
 export interface RepairResult {
   repaired: boolean;
-  /** Why the row could not be repaired; shown to the user as-is. */
   reason?: string;
   resourceId?: string;
 }
@@ -73,11 +58,7 @@ export async function readQuarantinedRow(
   }
 }
 
-/**
- * Rebuilds one resource row from the fields that survived, then writes it over the
- * corrupt row. Returns `repaired: false` with a reason when the URL is missing or
- * not an http(s) URL, so the user can delete that row instead.
- */
+/** Rebuilds a resource in place; missing or non-http(s) URL returns repaired: false with a reason. */
 export async function repairQuarantinedResource(
   database: FluidDeckDatabase,
   record: QuarantinedRecord,
@@ -140,7 +121,6 @@ export async function repairQuarantinedResource(
   return { repaired: true, resourceId: record.id };
 }
 
-/** Removes the row from its store and drops it from the quarantine list. */
 export async function deleteQuarantinedRow(
   database: FluidDeckDatabase,
   record: QuarantinedRecord,

@@ -1,7 +1,4 @@
-/**
- * Badge — small metadata label. Monochrome by default: the badge never
- * competes with the accent for the eye.
- */
+/** Small monochrome metadata label; never competes with the accent. */
 import type { ReactNode } from "react";
 import { cn } from "@fluid-deck/ui";
 

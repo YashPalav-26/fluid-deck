@@ -1,13 +1,4 @@
-/**
- * DB-001 — the one canonical Dexie instance (Phase 2.2 §3.1).
- *
- * Store/index definitions are verbatim from DATABASE_SCHEMA_AND_MIGRATIONS §3.1.
- * Only `canonicalUrl` and `normalizedName` are database-enforced uniques; join
- * tables use compound primary keys. Everything else is enforced by repositories.
- *
- * DB-006 — multi-tab upgrade lifecycle: `versionchange` closes this connection so
- * another tab can upgrade, and `blocked` is surfaced to the UI instead of hanging.
- */
+/** Canonical Dexie instance; only canonicalUrl and normalizedName are unique indexes, and versionchange closes this connection so another tab can upgrade. */
 import Dexie, { type EntityTable, type Table } from "dexie";
 import type {
   Collection,
@@ -22,9 +13,7 @@ import type {
 import { DB_NAME, SCHEMA_VERSION } from "@fluid-deck/core";
 
 export const SCHEMA_V1 = {
-  // Two syntax corrections to Phase 2.2 §3.1 (same intent, Dexie-valid):
-  // - uniqueness is `&` (`canonicalUrl!` would become part of the index name);
-  // - compound indexes need brackets (`[type+createdAt]`, not `type+createdAt`).
+  // Dexie syntax: uniqueness uses `&`, and compound indexes use brackets.
   resources:
     "id, &canonicalUrl, type, source, domain, [deletedAt+createdAt], createdAt, updatedAt, lastOpenedAt, [type+createdAt], [source+createdAt]",
   collections: "id, parentId, [parentId+orderIndex], name",
@@ -65,7 +54,7 @@ export function getDbLifecycle(): DbLifecycle {
   return lifecycle;
 }
 
-/** DB-006 seam: the UI subscribes and shows "close other tabs" / "reload". */
+/** UI seam: the UI subscribes and shows "close other tabs" / "reload". */
 export function subscribeDbLifecycle(listener: (state: DbLifecycle) => void): () => void {
   lifecycleListeners.add(listener);
   return () => lifecycleListeners.delete(listener);
@@ -88,19 +77,14 @@ export class FluidDeckDatabase extends Dexie {
 
   constructor(name: string = DB_NAME) {
     super(name);
-    // v1 is the released shape; v2 (DB-007) adds no store and no index.
-    // `resources.thumbnail` is an optional property, which IndexedDB stores
-    // without a schema change, so the v2 upgrade deliberately backfills nothing.
+    // v1 is the released shape; v2 adds no store or index and needs no backfill.
     this.version(1).stores(SCHEMA_V1);
-    // v2 adds only the optional `resources.thumbnail` property (no schema change).
     this.version(2).stores(SCHEMA_V1);
     // v3 adds `resourceArticles`; existing rows need no backfill.
     this.version(3)
       .stores(SCHEMA_V3)
       .upgrade(() => undefined);
-    // v5 drops the retired `resourceArchives` store. `null` tells Dexie to
-    // delete the table; every other store and row is left untouched. The bump
-    // is forward-only so a database already opened at v4 upgrades cleanly.
+    // v5 drops the retired `resourceArchives` store; null deletes the table, and the bump is forward-only.
     this.version(SCHEMA_VERSION).stores({ ...SCHEMA_V3, resourceArchives: null });
 
     this.on("ready", () => setLifecycle({ status: "open" }));
@@ -121,10 +105,8 @@ export class FluidDeckDatabase extends Dexie {
   }
 }
 
-/** Canonical instance. Repositories receive a database argument for testability. */
 export const db = new FluidDeckDatabase();
 
-/** Opens the database once, converting failures into a named initialization error. */
 export async function openDatabase(database: FluidDeckDatabase = db): Promise<FluidDeckDatabase> {
   try {
     await database.open();
@@ -141,10 +123,7 @@ export async function openDatabase(database: FluidDeckDatabase = db): Promise<Fl
 
 const DELETE_CONFIRMATION = "delete-all-data";
 
-/**
- * DB-005 — the only place allowed to call `db.delete()` (Phase 2.2 §3.4).
- * Requires an explicit typed confirmation; never called by repositories.
- */
+/** Only place allowed to call db.delete(); requires an explicit typed confirmation. */
 export async function resetDatabase(
   database: FluidDeckDatabase = db,
   options: { confirmation: string },

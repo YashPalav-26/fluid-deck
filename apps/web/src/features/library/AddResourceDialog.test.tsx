@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-006 - every field in the manual Add resource dialog is programmatically
- * associated with its visible label, so a screen reader announces it.
- *
- * The Collection field is `<AnimatedSelect>` with a hidden native select kept
- * in sync, so both paths are pinned: picking in the list, and `selectOption` on
- * the select that the e2e contract drives.
- *
- * The second behaviour is the modal one: the Type list opens inside the dialog,
- * lights the row under the pointer, picks on a click, and Escape closes the
- * list without closing the dialog.
- */
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -62,7 +50,6 @@ describe("AddResourceDialog", () => {
     fireEvent.click(option);
     expect(screen.getByLabelText("Type")).toHaveValue("video");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-    // The pick is a pick, not a dismissal.
     expect(screen.getByRole("dialog", { name: "Add resource" })).toBeInTheDocument();
 
     // Escape while the list is open closes the list only.
@@ -81,11 +68,9 @@ describe("AddResourceDialog", () => {
     await screen.findByRole("dialog", { name: "Add resource" });
     const field = screen.getByRole("button", { name: /^Collection:/ });
 
-    // The list is the select's own: opening it shows the collection.
     fireEvent.click(field);
     expect(await screen.findByRole("option", { name: "Parity Tools" })).toBeInTheDocument();
 
-    // Picking in the list writes the native select.
     fireEvent.click(screen.getByRole("option", { name: "Parity Tools" }));
     const select = screen.getByLabelText("Collection") as HTMLSelectElement;
     expect(select.value).toBe(collection.id);

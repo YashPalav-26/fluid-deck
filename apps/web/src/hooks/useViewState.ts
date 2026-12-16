@@ -1,13 +1,4 @@
-/**
- * UI-001 - hand-rolled URL-param routing (Phase 2.5 §1): ONE route.
- * ViewState lives in the URL (FR-SRH-003); back/forward works because
- * every change is a history push and `popstate` re-reads the URL.
- * No router library for a single-view SPA.
- *
- * `view=trash|inbox|settings|collections` are params outside the core
- * ViewState schema: they select a surface, not a result set. Everything else
- * round-trips through core.
- */
+/** Hand-rolled URL-param routing for one route; view params select a surface outside core ViewState. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { decodeViewState, encodeViewState, EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import type { ViewState } from "@fluid-deck/core";

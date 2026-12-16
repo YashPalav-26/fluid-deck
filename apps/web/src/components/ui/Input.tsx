@@ -1,4 +1,3 @@
-/** Input — the single text/select-free field style used by forms and filters. */
 import type { InputHTMLAttributes } from "react";
 import { cn } from "@fluid-deck/ui";
 

@@ -1,32 +1,4 @@
-/**
- * The collection picker — the one surface that files resources into collections.
- *
- * It is used by the inbox rows, the library card/row menus and the selection
- * bar, so all three write through `useAssignCollection` (which wraps the
- * transactional `assignResources`) and all three can quick-create a collection
- * inline. Ticking adds a membership, unticking removes it: membership is a set,
- * and removing one never touches the resource itself.
- *
- * Each click commits immediately and reports what happened. There is no
- * "Apply" step because a pending batch that the user forgets to apply is how a
- * resource silently ends up unfiled.
- *
- * The search field and the list motion are Animate UI's combobox, from
- * `components/ui/animate/combobox.tsx` (`@animate-ui/react/primitives/base-ui/combobox`, https://animate-ui.com/docs/primitives/base-ui/combobox):
- * opening rows come in one after another, `33ms × √(10 / rows)` apart, each
- * sliding 8px from the right while it clears a 4px blur and fades in, over
- * 0.3s on `cubic-bezier(0.215, 0.61, 0.355, 1)`; typing filters on the next
- * frame with no per-row animation; one highlight surface glides between rows on
- * the combobox spring ({stiffness: 500, damping: 40}).
- *
- * The rows stay a checkbox set, not a listbox: this picker adds and removes
- * memberships, which is a multiple selection, so the group semantics are the
- * honest ones and the e2e contract (`getByRole("checkbox", …)`) keeps working.
- * The keyboard contract is kept: ArrowDown/ArrowUp move between rows, Escape
- * clears the filter.
- *
- * Reduced motion: rows appear at rest, no slide and no blur.
- */
+/** Shared collection picker: each click commits immediately (no Apply step), and rows stay a checkbox set. */
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useReducedMotion } from "motion/react";
@@ -51,7 +23,6 @@ import { pickerRows, planQuickCreate, planToggle } from "./collection-picker.ts"
 
 interface CollectionPickerProps {
   resourceIds: readonly string[];
-  /** Called after a successful change, so a popover can close itself. */
   onDone?: () => void;
 }
 

@@ -1,16 +1,4 @@
-/**
- * Animate UI's particles, anchored on the item a create just produced.
- *
- * The burst is the same one as the primitive in `../particles.tsx` — six
- * Verdigris dots, spread round `spread` degrees at `radius` 30px, each growing
- * then shrinking while it fades, 0.8s on `easeOut`, 0.05s apart — but it is
- * positioned on the new card or row itself instead of on a toast or the middle
- * of the screen. Decorations only: the wrapper takes no pointer events and is
- * hidden from assistive tech.
- *
- * Nothing mounts unless this exact item is the one being celebrated, and
- * nothing at all under reduced motion.
- */
+/** Decoration-only burst anchored on the newly created item; nothing mounts under reduced motion. */
 import { useReducedMotion } from "motion/react";
 import { cn } from "@fluid-deck/ui";
 import { useRecentCreation, type CreationKind } from "../../../motion/creation-celebration.ts";
@@ -19,7 +7,6 @@ import { Particles, ParticlesEffect } from "../particles.tsx";
 interface CreationParticlesProps {
   id: string;
   kind: CreationKind;
-  /** Which edge of the item the dots start from. */
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   sideOffset?: number;

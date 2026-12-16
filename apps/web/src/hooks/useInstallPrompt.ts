@@ -1,33 +1,16 @@
-/**
- * Stage 1 — install + offline state for the PWA.
- *
- * `beforeinstallprompt` is the browser's permission to show our own install
- * button; it only fires once the manifest, icons and a service worker are all
- * valid, so the button appearing is itself the signal that the app is
- * installable. `appinstalled` and `display-mode: standalone` both mean "already
- * installed", so the UI shows a badge instead of a button.
- *
- * The service worker registration is read from `virtual:pwa-register` only when
- * the plugin is active; in tests and dev-without-PWA the hook degrades to
- * "not installable, not offline, no update" without throwing.
- */
+/** PWA install and offline state; installability comes from beforeinstallprompt, and the hook degrades cleanly without the PWA plugin. */
 import { useCallback, useEffect, useState } from "react";
 
 export interface InstallPromptState {
-  /** The browser offered an install prompt and we have not used it yet. */
   canInstall: boolean;
-  /** Running as an installed app (standalone display mode or appinstalled). */
   installed: boolean;
-  /** `navigator.onLine` — false while the browser reports no network. */
   online: boolean;
   /** A new service worker is waiting; `applyUpdate` reloads into it. */
   updateReady: boolean;
 }
 
 export interface InstallPromptApi extends InstallPromptState {
-  /** Show the browser's install prompt. Resolves true when accepted. */
   promptInstall: () => Promise<boolean>;
-  /** Reload into the waiting service worker. */
   applyUpdate: () => void;
 }
 

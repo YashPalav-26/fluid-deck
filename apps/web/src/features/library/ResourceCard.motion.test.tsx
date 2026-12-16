@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-016 - the pointer tilt is decorative motion, so it must be bypassed when
- * the user asks for reduced motion. With the preference on, the pointer handler
- * returns before it ever measures the card.
- */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";

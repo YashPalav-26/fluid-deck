@@ -1,8 +1,4 @@
-/**
- * UI-009 — small name/label form dialog (new collection, rename collection,
- * new tag, rename/merge tag). Validates with the repo layer; the dialog
- * surfaces Zod errors textually, never silently.
- */
+/** Small name/label form dialog; surfaces repository Zod errors textually. */
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { DialogShell } from "./DialogShell.tsx";

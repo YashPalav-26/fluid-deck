@@ -1,11 +1,4 @@
-/**
- * UI-007 — sidebar tags: create/rename/merge/delete using the Sprint 2
- * repository ops. U6 free-form names (trim, 1–200 chars) are the repository's
- * authority (`normalizeTagName`); this UI only surfaces errors textually.
- *
- * A tag is a pill, not a nav row: tags are many, dense, and often short. The
- * selected state is the accent tint; the dot is the only other mark.
- */
+/** Sidebar tags; name normalization is the repository's authority and this UI only surfaces errors. */
 import { useState } from "react";
 import type { Tag } from "@fluid-deck/core";
 import { Plus } from "lucide-react";

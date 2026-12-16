@@ -1,30 +1,4 @@
-/**
- * Animate UI's combobox, as one headless primitive.
- *
- * Source: `@animate-ui/react/primitives/base-ui/combobox` and
- * https://animate-ui.com/docs/primitives/base-ui/combobox.
- *
- * Kept, from the docs' "Animation" section:
- * - the popup fades and scales in from 0.9 in 220ms on
- *   `cubic-bezier(0.215, 0.61, 0.355, 1)`, and closes the same way;
- * - opening from closed, the rows come in one after another, `33ms × √(10 /
- *   rows)` apart, each sliding 8px in from the right while it clears a 4px blur
- *   and fades in, over 0.3s on the same soft ease-out; filtering while typing
- *   does not stagger again;
- * - one highlight surface glides behind the highlighted row on a spring
- *   (stiffness 500, damping 40), following the pointer and the arrow keys
- *   alike, and only fades in (200ms, CSS's `ease`) when it appears from nothing;
- * - the chosen row's check draws itself in 0.3s on `easeOut`.
- *
- * Reduced motion: the popup only fades, rows appear at rest, the highlight
- * jumps, the check only fades.
- *
- * Not ported: Base UI's floating layer (it needs `@base-ui/react`, whose
- * `motion` peer range does not include the installed 15.x) and the multiple-
- * selection chips. The popup is placed from the field's own rect instead of by
- * a floating-position library, and it can render into a host inside a Radix
- * dialog (see `DialogPopupContainerContext`).
- */
+/** Animate UI combobox primitive: no Base UI floating layer, placed from the field rect, and can portal into a dialog host. */
 import {
   createContext,
   useCallback,
@@ -43,22 +17,17 @@ import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
 import { Input } from "../Input.tsx";
 
-/** The popup's tween: 220ms on the soft ease-out. */
 export const COMBOBOX_POPUP_TRANSITION = {
   duration: 0.22,
   ease: [0.215, 0.61, 0.355, 1],
 } as const;
 
-/** Each row's entrance. */
 export const COMBOBOX_ROW_TRANSITION = { duration: 0.3, ease: [0.215, 0.61, 0.355, 1] } as const;
 
-/** The highlight's spring. */
 export const COMBOBOX_HIGHLIGHT_SPRING = { type: "spring", stiffness: 500, damping: 40 } as const;
 
-/** ...and the fade it gets when it appears from nothing. */
 export const COMBOBOX_HIGHLIGHT_FADE_MS = 200;
 
-/** The check drawing itself. */
 export const COMBOBOX_CHECK_TRANSITION = { duration: 0.3, ease: "easeOut" } as const;
 
 /** Past this many rows the stagger stops growing, so a long list never waits. */
@@ -94,22 +63,12 @@ interface ComboboxContextValue {
   registerItem: (item: RegisteredItem) => void;
   unregisterItem: (id: string) => void;
   reduced: boolean;
-  /** The current choice's label, for the field when the list is closed. */
   selectedLabel: string;
 }
 
 const ComboboxContext = createContext<ComboboxContextValue | null>(null);
 
-/**
- * Where a modal dialog wants its dropdowns rendered.
- *
- * A Radix `Dialog` in modal mode locks the page to `pointer-events: none`,
- * traps focus, and treats any press beside its content as an outside press. A
- * popup portalled to `document.body` is on the wrong side of all three: it
- * cannot be hovered or clicked, its search box loses focus at once, and using
- * it closes the dialog. `DialogShell` provides a host element inside its own
- * content, and the popup portals there instead.
- */
+/** Dialog popup host: a body portal would fall outside Radix's modal pointer-events, focus and outside-press guards. */
 export const DialogPopupContainerContext = createContext<RefObject<HTMLElement | null> | null>(
   null,
 );
@@ -123,11 +82,7 @@ export function useCombobox(): ComboboxContextValue {
 interface ComboboxProps {
   /** The chosen value; `""` means none. */
   value?: string;
-  /**
-   * The label of `value`, when the value can change from outside the list (a
-   * mirrored native select, a restore). The list is unmounted while closed, so
-   * it cannot always answer for the current choice itself.
-   */
+  /** Label for `value` when it changes from outside the list while the list is unmounted. */
   selectedLabel?: string;
   onSelect?: (value: string) => void;
   defaultOpen?: boolean;
@@ -253,14 +208,12 @@ export function Combobox({
 }
 
 interface ComboboxInputProps {
-  /** Accessible name of the field. */
   label: string;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
 }
 
-/** The typed field: a WAI-ARIA 1.2 combobox over the list below it. */
 export function ComboboxInput({ label, placeholder, className, disabled }: ComboboxInputProps) {
   const {
     open,
@@ -353,17 +306,7 @@ interface PopupBox {
   maxHeight?: number;
 }
 
-/**
- * The floating list box: fades and scales in from 0.9, and closes the same way.
- *
- * With `anchorRef` it renders in a portal on `--z-popover`, placed under the
- * control, so a scroll container cannot clip it. Inside a dialog it portals
- * into `DialogPopupContainerContext` — the host the dialog provides inside its
- * own content — so the list inherits the dialog's pointer events, stays inside
- * its focus trap, and a press on it is not an outside press. Its coordinates
- * are then measured against that host, which scrolls with the content, and the
- * list is capped to the room left below (or above) it.
- */
+/** Floating list box; inside a dialog it portals into DialogPopupContainerContext to stay inside the focus trap and pointer events. */
 export function ComboboxPopup({
   children,
   className,
@@ -466,7 +409,6 @@ export function ComboboxList({ children, className }: { children: ReactNode; cla
   );
 }
 
-/** Shown only when a query has filtered every real row away. */
 export function ComboboxEmpty({ children }: { children: ReactNode }) {
   const { query, items } = useCombobox();
   const anyMatch = items.some((item) => !item.alwaysVisible);
@@ -478,11 +420,9 @@ interface ComboboxItemProps {
   value: string;
   label?: string;
   disabled?: boolean;
-  /** Indent, for a collection tree flattened into one list. */
   depth?: number;
   /** A row that survives any query ("None", "New collection…"). */
   alwaysVisible?: boolean;
-  /** Position in the rendered list, for the stagger. */
   index?: number;
   rowCount?: number;
   children?: ReactNode;
@@ -572,7 +512,6 @@ export function ComboboxItem({
           animate={{ opacity: 1 }}
           transition={{
             layout: COMBOBOX_HIGHLIGHT_SPRING,
-            // CSS's `ease`, as the docs specify for the highlight's own fade.
             opacity: {
               duration: COMBOBOX_HIGHLIGHT_FADE_MS / 1000,
               ease: [0.25, 0.1, 0.25, 1],
@@ -597,7 +536,6 @@ export function ComboboxItem({
   );
 }
 
-/** The chosen row's check: it draws its stroke rather than appearing. */
 export function ComboboxItemIndicator() {
   const { reduced } = useCombobox();
   return (

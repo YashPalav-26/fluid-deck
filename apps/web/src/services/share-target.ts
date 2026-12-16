@@ -1,14 +1,4 @@
-/**
- * Stage 1 — Web Share Target intake (`GET /share`).
- *
- * Android's share sheet hands a page either a dedicated `url` param or, just as
- * often, a blob of text with the link inside it. `parseSharedPayload` normalises
- * both shapes into one payload: a canonical URL plus an optional title and note.
- *
- * Saving reuses the same repository path the extension bridge uses, so a shared
- * link lands in the Capture Inbox with the same canonical-URL deduplication: a
- * page already in the library is reported as a duplicate, never inserted twice.
- */
+/** Share Target intake: normalizes share-sheet params into a canonical URL and saves through the same repository path as the extension bridge. */
 import {
   canonicalizeUrl,
   detectResourceType,
@@ -19,11 +9,8 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { createResourceWithMembers, restoreResource } from "../repositories/resources.ts";
 
 export interface SharedPayload {
-  /** Canonical identity of the shared link. */
   url: string;
-  /** Shared title, or the URL's host when the sheet sent none. */
   title: string;
-  /** Whatever text came along that is not the URL itself. */
   description: string;
 }
 
@@ -46,11 +33,7 @@ function validHttpUrl(candidate: string): string | null {
   return httpUrlSchema.safeParse(trimmed).success ? trimmed : null;
 }
 
-/**
- * Normalises the three share-sheet params into a payload, or `null` when no
- * usable http(s) URL is present. Never throws: a malformed URL is simply "no
- * share".
- */
+/** Never throws; returns null when no usable http(s) URL is present. */
 export function parseSharedPayload(params: RawShareParams): SharedPayload | null {
   const rawUrl = clean(params.url);
   const text = clean(params.text);
@@ -94,11 +77,7 @@ export interface ShareSaveResult {
   resource: Resource;
 }
 
-/**
- * Writes a shared link into the Capture Inbox. A canonical URL that already
- * exists is a duplicate, not an error; a trashed row is restored because saving
- * a page means it is in the library again.
- */
+/** Existing canonical URL is a duplicate, not an error; a trashed row is restored. */
 export async function saveSharedResource(
   database: FluidDeckDatabase,
   payload: SharedPayload,
@@ -128,11 +107,7 @@ export async function saveSharedResource(
   return { outcome: "created", resource: result.resource };
 }
 
-/**
- * True when the current URL is a share-target landing: `/share` (the manifest
- * action) or any URL carrying `share=1` (a manual fallback for browsers that
- * cannot register a share target).
- */
+/** True for /share or any URL with share=1 (manual fallback). */
 export function isShareLanding(pathname: string, search: string): boolean {
   if (pathname === "/share" || pathname.endsWith("/share")) return true;
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);

@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The Blur primitive is the app's single reveal: content must arrive readable,
- * a list must stay a list, the in-view gate must be the one Motion is asked
- * for, and a user who asked for reduced motion must get no blur at all.
- */
 import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { Children, isValidElement } from "react";

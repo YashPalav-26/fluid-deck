@@ -52,13 +52,11 @@ describe("quarantine inspector", () => {
     const result = await repairQuarantinedResource(db, record!);
 
     expect(result.repaired).toBe(true);
-    // The row is rebuilt in place: one row, same id, now readable.
     const restored = await db.resources.get(id);
     expect(restored?.title).toBe("Fixed");
     expect(restored?.canonicalUrl).toBe("https://example.com/fixed");
     expect(restored?.source).toBe("other");
     expect(listQuarantined()).toEqual([]);
-    // A normal read path finds it again, so it shows in the capture inbox.
     expect((await listResources(db)).map((row) => row.id)).toEqual([id]);
   });
 

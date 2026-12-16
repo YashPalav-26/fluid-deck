@@ -15,7 +15,6 @@ export class RepositoryError extends Error {
   }
 }
 
-/** Validates untrusted input. Throws on the first failure with every issue listed. */
 export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   const result = schema.safeParse(value);
   if (!result.success) {
@@ -27,10 +26,7 @@ export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, label: str
   return result.data;
 }
 
-/**
- * Validates a row already stored in IndexedDB. A failure means corruption or a
- * downgrade, so the row is quarantined (excluded, never deleted) and `null` returned.
- */
+/** Stored rows that fail validation are quarantined and return null, never deleted. */
 export function parsePersisted<T>(
   schema: z.ZodType<T>,
   value: unknown,

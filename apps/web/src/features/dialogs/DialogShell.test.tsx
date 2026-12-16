@@ -1,7 +1,3 @@
-/**
- * UI-009 acceptance: focus trap + focus restore (WCAG 2.2 AA).
- * DOM test via Testing Library + jsdom — proves rendered dialog behavior.
- */
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";

@@ -1,24 +1,4 @@
-/**
- * IMPORT-004 — batch persistence (500 rows per transaction) + checkpoint resume.
- *
- * Boundary: consumes a `ValidatedImport` (IMPORT-003) and writes it. Only
- * `resources[].input` is handed to the resource repository; `resources[].meta`
- * (timestamp, tag names, collection memberships) is applied separately and never
- * spread into a resource row.
- *
- * Failure model (DATABASE_SCHEMA_AND_MIGRATIONS §5.3): one Dexie transaction per
- * batch of 500 resources. A failing batch rolls back entirely, earlier batches
- * stand, and the checkpoint keeps the index of the batch that failed. Re-running is
- * idempotent — canonical-URL dedup means a replayed batch adds no rows and bumps no
- * counts. There is no tracking table (Phase 2.2 D2), so the checkpoint lives in
- * localStorage and is only an optimization on top of that dedup.
- *
- * IMPORT-005: a duplicate is a conflict, resolved inside the batch transaction with
- * the caller's per-canonical-URL decision (skip / update / add-to-collections).
- * `duplicates` counts every conflict; `updated` and `addedToCollections` break the
- * resolved subset out. The preview never decides anything — the row the unique index
- * returns does, so a stale preview cannot apply the wrong resolution.
- */
+/** Import batch persistence (500 rows per transaction) with localStorage checkpoints; failed batches roll back and re-runs are idempotent via canonical-URL dedup. */
 import {
   canonicalizeUrl,
   collectionInputSchema,
@@ -48,7 +28,6 @@ import { syncResourcesBatch } from "../services/search.ts";
 import type { ImportConflictResolution, ImportResolutionMap } from "./preview.ts";
 import type { ValidatedImport, ValidatedImportCollection } from "./validate.ts";
 
-/** Approved batch size (SPRINT_7_IMPLEMENTATION_PLAN §IMPORT-004). */
 export const IMPORT_BATCH_SIZE = 500;
 
 const CHECKPOINT_KEY = "fluid-deck:import-checkpoint";
@@ -60,7 +39,6 @@ export type ImportCommitErrorCode =
 
 export class ImportCommitError extends Error {
   readonly code: ImportCommitErrorCode;
-  /** Resources committed before the failure (batch_failed only). */
   readonly committed: number;
   readonly fingerprint: string;
 
@@ -82,11 +60,10 @@ export interface ImportCheckpoint {
   fingerprint: string;
   format: ValidatedImport["format"];
   totalResources: number;
-  /** Index of the first resource not yet committed. */
   nextIndex: number;
   created: number;
   duplicates: number;
-  /** Conflicts resolved with "update"; absent on IMPORT-004 checkpoints. */
+  /** Conflicts resolved with "update"; absent on older checkpoints. */
   updated?: number;
   /** Conflicts resolved with "add-to-collections"; absent on older checkpoints. */
   addedToCollections?: number;
@@ -114,14 +91,10 @@ export interface ImportCommitProgress {
 
 export interface ImportCommitResult {
   fingerprint: string;
-  /** Index this run started at (0 for a fresh import). */
   resumedFrom: number;
   created: number;
-  /** Conflicts encountered (every duplicate, whatever its resolution). */
   duplicates: number;
-  /** Conflicts resolved with "update". */
   updated: number;
-  /** Conflicts resolved with "add-to-collections". */
   addedToCollections: number;
   batches: number;
   collectionsCreated: number;
@@ -132,20 +105,16 @@ export interface ImportCommitResult {
 export interface ImportCommitOptions {
   checkpointStore?: CheckpointStore;
   onProgress?: (progress: ImportCommitProgress) => void;
-  /** Per-conflict decisions keyed by canonical URL (IMPORT-005 preview). */
+  /** Per-conflict decisions keyed by canonical URL. */
   resolutions?: ImportResolutionMap;
   /** Resolution for conflicts without an entry in `resolutions`. Default "skip". */
   defaultResolution?: ImportConflictResolution;
-  /** Cancels cleanly between batches while keeping prior batches and checkpoint. */
   signal?: AbortSignal;
   /** Test seam: force Dexie lease-lock fallback even when Web Locks exist. */
   lockMode?: "auto" | "fallback";
 }
 
-/**
- * localStorage wrapper. Storage failures (private mode, quota) degrade to a
- * no-op: the checkpoint is an optimization, never a correctness requirement.
- */
+/** localStorage checkpoint wrapper; storage failures degrade to a no-op because the checkpoint is only an optimization. */
 export function localStorageCheckpointStore(
   storage: Storage = globalThis.localStorage,
 ): CheckpointStore {
@@ -212,10 +181,7 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-/**
- * Checkpoint rows are untrusted input from storage: a malformed, foreign or
- * out-of-range record is ignored and the import starts from zero.
- */
+/** Checkpoints are untrusted input; malformed records restart the import from zero. */
 function readCheckpoint(
   store: CheckpointStore,
   fingerprint: string,
@@ -246,7 +212,7 @@ function readCheckpoint(
   if (checkpoint.fingerprint !== fingerprint) return null;
   if (checkpoint.totalResources !== totalResources) return null;
   if (checkpoint.nextIndex > totalResources) return null;
-  // IMPORT-004 checkpoints predate the resolution counters.
+  // Older checkpoints predate the resolution counters.
   return {
     ...checkpoint,
     updated: checkpoint.updated ?? 0,
@@ -287,11 +253,7 @@ function toHex(bytes: Uint8Array): string {
   return out;
 }
 
-/**
- * Stable SHA-256 identity of an import run: format + collection tree + every
- * resource's validated fields and metadata, hashed in 500-item chunks so memory
- * stays bounded even for 100k-record files.
- */
+/** Stable SHA-256 identity of an import run, hashed in chunks to keep memory bounded. */
 export async function computeImportFingerprint(validated: ValidatedImport): Promise<string> {
   const encoder = new TextEncoder();
   const chunkDigests: Uint8Array[] = [];
@@ -338,10 +300,7 @@ export async function computeImportFingerprint(validated: ValidatedImport): Prom
   return `${validated.format}:${validated.resources.length}:${finalHash}`;
 }
 
-/**
- * Read-only inspection for preview UX: returns an incomplete checkpoint matching
- * `validated`, or null when the import would start from index 0.
- */
+/** Returns an incomplete checkpoint matching the validated import, or null. */
 export async function peekImportCheckpoint(
   validated: ValidatedImport,
   store: CheckpointStore = defaultStore(),
@@ -471,10 +430,7 @@ async function withImportLock<T>(
   }
 }
 
-/**
- * Cheap structural gate. Per-row schema enforcement stays in `createResource`
- * inside the batch transaction, so an unvalidated row can never be persisted.
- */
+/** Structural gate; per-row schema enforcement happens inside the batch transaction. */
 function assertValidatedImport(value: ValidatedImport): void {
   const valid =
     Boolean(value) &&
@@ -501,18 +457,13 @@ function assertValidatedImport(value: ValidatedImport): void {
 }
 
 interface PersistedCollections {
-  /** source collection id -> database collection id */
   ids: Map<string, string>;
   created: number;
   reused: number;
   warnings: string[];
 }
 
-/**
- * Creates the collection tree once, before batching, inside a single transaction.
- * A sibling with the same normalized name is reused, so a resumed run never
- * duplicates folders and never throws the repository's sibling-name CONSTRAINT.
- */
+/** Creates the collection tree once in one transaction; existing siblings are reused so resumed runs never throw. */
 async function persistCollections(
   database: FluidDeckDatabase,
   collections: readonly ValidatedImportCollection[],
@@ -650,11 +601,7 @@ function usableTimestamp(value: number | undefined): value is number {
 
 type ResolutionResolver = (canonicalUrl: string) => ImportConflictResolution;
 
-/**
- * Resolution lookup with the approved fallback. An absent entry (or a value from an
- * untyped caller) degrades to "skip": the conservative choice that never rewrites a
- * row the user did not explicitly ask to change.
- */
+/** Unknown conflict resolutions fall back to skip, the conservative choice. */
 function makeResolver(options: ImportCommitOptions): ResolutionResolver {
   const fallback = options.defaultResolution ?? "skip";
   const resolutions = options.resolutions;
@@ -664,14 +611,7 @@ function makeResolver(options: ImportCommitOptions): ResolutionResolver {
   };
 }
 
-/**
- * IMPORT-005 "Update Metadata": the patch carries only values the source actually
- * supplied. Empty strings are schema defaults, not user data, and never wipe an
- * existing column. `type` is exempt from the non-empty test because the enum has no
- * empty member - "other" is the fallback both parsers emit when the source does not
- * say, so it must not overwrite a known type. The HTML parser's "Untitled"
- * placeholder is treated as missing for the same reason.
- */
+/** Update Metadata only writes values the source supplied; "other" type and the "Untitled" placeholder never overwrite known data. */
 function metadataPatch(input: ResourceInput): ResourcePatch {
   const patch: ResourcePatch = {};
   const title = input.title?.trim();
@@ -688,15 +628,7 @@ function metadataPatch(input: ResourceInput): ResourcePatch {
   return patch;
 }
 
-/**
- * One Dexie transaction for the whole batch: resource + join rows + tag usage
- * counts + imported timestamps. Any throw aborts the transaction; prior batches
- * are untouched because they committed in earlier transactions.
- *
- * Duplicates are resolved here, inside the transaction. The preview the user saw may
- * be stale by the time the batch runs, so the conflict is decided against the row
- * the unique index actually returned - never against the preview snapshot.
- */
+/** One transaction per batch; conflicts are resolved against the row the unique index actually returned, never the preview. */
 async function commitBatch(
   database: FluidDeckDatabase,
   batch: ValidatedImport["resources"],
@@ -961,11 +893,7 @@ async function commitBatch(
   );
 }
 
-/**
- * Commits a validated import in 500-resource batches, resuming from a matching
- * checkpoint. Throws `ImportCommitError`; never reports a batch before its
- * transaction resolves.
- */
+/** Commits in 500-resource batches, resuming from a matching checkpoint; never reports a batch before its transaction resolves. */
 export async function commitImport(
   database: FluidDeckDatabase,
   validated: ValidatedImport,
@@ -1032,7 +960,6 @@ export async function commitImport(
         duplicates: number;
         updated: number;
         addedToCollections: number;
-        /** Rows this batch changed; the search index is synced from exactly these. */
         touched: string[];
       };
       try {

@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * There is exactly one theme toggle, and it is in the header. The wipe in
- * `ThemeToggle` replaced the button; it did not add a second one.
- *
- * The bar also reveals through the Blur primitive, in three clusters, and a
- * user who asked for reduced motion gets none of that blur.
- */
 import "fake-indexeddb/auto";
 import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -60,7 +53,6 @@ function renderHeader() {
   );
 }
 
-/** The reveal wrappers, in document order. */
 function revealWrappers(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-blur-motion]"));
 }

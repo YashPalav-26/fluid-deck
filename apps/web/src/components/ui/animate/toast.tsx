@@ -1,28 +1,4 @@
-/**
- * Animate UI's toast, as presentational parts plus the stack's motion.
- *
- * Source: `@animate-ui/react/primitives/base-ui/toast` and
- * https://animate-ui.com/docs/primitives/base-ui/toast.
- *
- * Kept, from the docs' "Animation" section:
- * - a toast rises from its edge, a full toast height away, from 0.96 and out of
- *   a 4px blur, fading in, on a spring (stiffness 280, damping 24);
- * - dismissed, it leaves the way it came, quicker: back through its edge, to
- *   0.96 and into the blur, fading out in 0.2s on
- *   `cubic-bezier(0.33, 0.17, 0.67, 0.5)`;
- * - the stack: each toast behind the front one scales down by 0.05 per step
- *   (never below 0.9) and peeks out by 0.75rem; its content fades out in 200ms
- *   `ease-out`; hovering or focusing the viewport unfolds the stack with a
- *   0.75rem gap, front to back, and folds it back the same way;
- * - a swipe follows the finger and past the threshold throws the toast the way
- *   it was swiped; short of it, it springs back;
- * - the remaining-time bar shrinks linearly and pauses with the timer.
- *
- * Not ported: Base UI's manager (the app's `ToastProvider` already owns the
- * queue), `toast.promise`/`toast.update`, type icons and anchored toasts.
- * Reduced motion: toasts fade in place out of their blur, the stack changes at
- * once, and a swipe still follows the finger.
- */
+/** Animate UI toast parts and stack motion; reduced motion fades in place. The app's ToastProvider owns the queue and timers. */
 import { useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
@@ -37,24 +13,18 @@ export interface ToastAction {
 export interface ToastItem {
   id: string;
   message: string;
-  /** Optional single action, e.g. "Reload" on an update-ready toast. */
   action?: ToastAction;
 }
 
-/** The entrance, and the stack's own movement. */
 export const TOAST_ENTER_SPRING = { type: "spring", stiffness: 280, damping: 24 } as const;
 
-/** The dismissal curve of dialogs and sheets. */
 export const TOAST_EXIT_TRANSITION = { duration: 0.2, ease: [0.33, 0.17, 0.67, 0.5] } as const;
 
-/** Each step back in the stack. */
 export const TOAST_STACK_SCALE_STEP = 0.05;
 export const TOAST_STACK_MIN_SCALE = 0.9;
-/** 0.75rem, as the docs put it. */
 export const TOAST_STACK_PEEK = 12;
 export const TOAST_STACK_GAP = 12;
 export const TOAST_HEIGHT = 44;
-/** How long a toast lives, and how far it must be swiped to leave. */
 export const TOAST_DURATION_MS = 4000;
 export const TOAST_SWIPE_THRESHOLD = 80;
 
@@ -64,11 +34,7 @@ interface ToastViewportProps {
   onPausedChange?: (paused: boolean) => void;
 }
 
-/**
- * Bottom-right stack. The live region is the viewport itself, so a toast is
- * announced when it is added and never when the stack re-orders. A phone gets
- * the full width, because a 24rem corner box would be the screen.
- */
+/** Bottom-right stack; the viewport is the live region so re-ordering never re-announces. */
 export function ToastViewport({ toasts, onDismiss, onPausedChange }: ToastViewportProps) {
   const [paused, setPaused] = useState(false);
 

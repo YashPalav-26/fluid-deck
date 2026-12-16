@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-004 - facet/sort controls are dumb: each control reports a ViewState
- * patch, so the URL stays authoritative. Covers type/sort/tags/collection
- * and the "clear filters" affordance.
- */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -96,7 +91,6 @@ describe("SearchFilters", () => {
     const { onChange } = renderFilters();
     openFilters();
     const select = screen.getByLabelText("Collection");
-    // The mirror is aria-hidden, so its options are only reachable as hidden.
     const options = within(select).getAllByRole("option", { hidden: true });
     expect(options.map((option) => option.textContent)).toEqual([
       "Any collection",

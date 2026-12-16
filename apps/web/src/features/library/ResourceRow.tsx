@@ -1,14 +1,4 @@
-/**
- * List row — the same resource as `ResourceCard`, 52px tall. Columns line up
- * across rows (thumb, title, domain, type, actions) so the list scans vertically
- * instead of reading as stacked cards.
- *
- * Phase 2: rows join the same cascade as the grid (one variant, one delay rule)
- * and carry `layout="position"` so filtering slides the survivors instead of
- * redrawing the list from the top. The row's contents also reveal through
- * Animate UI's `Blur`; the `li` itself stays the motion element, so a row never
- * becomes a `li` inside a `li`.
- */
+/** 52px list row matching the card; its li is the motion element so a row never becomes a li inside a li. */
 import { memo } from "react";
 import { BookOpen, Trash2, Undo2 } from "lucide-react";
 import * as m from "motion/react-m";
@@ -25,9 +15,7 @@ import { CreationParticles } from "../../components/ui/animate/creation-particle
 
 interface ResourceRowProps {
   resource: Resource;
-  /** Position in the window; feeds the cascade and the blur delay. */
   index?: number;
-  /** Off for a live search result set, which remounts on every keystroke. */
   reveal?: boolean;
   trashed?: boolean;
   selected?: boolean;

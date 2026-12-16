@@ -1,8 +1,3 @@
-/**
- * The sample library is the first thing a new visitor clicks, so its contract is
- * two things: it really seeds collections, tags and resources, and running it a
- * second time changes nothing.
- */
 import { describe, expect, it } from "vitest";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { listResources } from "../repositories/resources.ts";

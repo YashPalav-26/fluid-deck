@@ -1,16 +1,4 @@
-/**
- * Bulk collection assignment — one Dexie transaction for the whole batch.
- *
- * `addResourceToCollection` / `removeResourceFromCollection` already own the
- * membership row, its duplicate check and the resource `updatedAt` bump. Calling
- * them inside an outer transaction keeps those rules but makes the batch
- * all-or-nothing: if any id cannot be assigned the whole call throws and no
- * membership is written, so a failed bulk move leaves every resource exactly
- * where it was.
- *
- * The per-resource outcome is returned rather than a count because the UI has to
- * say what happened to each item ("already there" is not a success).
- */
+/** Bulk assignment in one Dexie transaction; any failure leaves every membership unchanged and per-resource outcomes are returned for the UI. */
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
   addResourceToCollection,
@@ -58,11 +46,7 @@ export async function assignResources(
   );
 }
 
-/**
- * Toast text for an assignment result. Single-item calls read like a sentence
- * ("Added to "AI Tools""); batches list every outcome that actually happened, so
- * a batch of five where two were already filed never reports five additions.
- */
+/** Assignment toast text; batches report only outcomes that actually happened. */
 export function summarizeAssignment(
   results: readonly AssignmentResult[],
   collectionName: string,

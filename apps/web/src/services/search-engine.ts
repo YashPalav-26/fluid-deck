@@ -1,8 +1,4 @@
-/**
- * Shared MiniSearch engine (SEARCH-002/008). Kept free of Dexie and browser
- * APIs so the same implementation runs on the main thread and in a module
- * worker. MiniSearch's concrete API does not leak past this module.
- */
+/** Shared MiniSearch engine; no Dexie or browser APIs so it runs on main thread and in the worker, and MiniSearch's API stays internal. */
 import MiniSearch from "minisearch";
 import { tokenize, SEARCH_FIELD_WEIGHTS } from "@fluid-deck/core";
 import type { Resource } from "@fluid-deck/core";
@@ -92,10 +88,7 @@ export interface RankedSearchHit {
 const SNIPPET_BEFORE = 80;
 const SNIPPET_AFTER = 120;
 
-/**
- * Short body excerpt around the first query token found in the article text.
- * Returns undefined when the query does not occur inside the body.
- */
+/** Short article excerpt around the first query token, or undefined when absent. */
 export function extractMatchedSnippet(
   articleText: string | undefined,
   query: string,
@@ -126,11 +119,7 @@ export interface RankedSearchResult {
   total: number;
 }
 
-/**
- * MiniSearch query + approved ranking rules. The caller owns the metadata
- * lookup so the main thread can use Resource objects and the worker its
- * compact document metadata without cloning Resources.
- */
+/** Query and ranking rules; the caller owns metadata lookup. */
 export function queryMiniSearch(
   mini: MiniSearch<SearchDocument>,
   query: string,

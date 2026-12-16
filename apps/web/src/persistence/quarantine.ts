@@ -1,14 +1,4 @@
-/**
- * DB-005 — quarantine is a read-time exclusion, not a write.
- *
- * Rows that fail schema validation are never deleted or rewritten: they are
- * recorded here (session memory) and skipped by reads, so the user can still
- * export the database and decide what to do. Nothing in this module mutates data.
- *
- * The raw row is kept in memory too, so the Settings inspector can show what the
- * row actually contained and offer a repair. Memory only: a reload drops the
- * list, and the next integrity check fills it again.
- */
+/** Read-time quarantine in session memory; invalid rows are skipped, never deleted or rewritten. */
 export interface QuarantinedRecord {
   store: string;
   id: string;

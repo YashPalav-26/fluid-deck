@@ -1,19 +1,4 @@
-/**
- * Particles — Animate UI's burst primitive.
- *
- * Source: `@animate-ui/react/primitives/effects/particles`
- * (`packages/react/src/primitives/effects/particles/index.tsx`) as documented
- * at https://animate-ui.com/docs/primitives/animate-ui/particles. Kept: six
- * dots by default, spread evenly round `spread` degrees at `radius` 30px, each
- * growing then shrinking (`scale: [0, 1, 0]`) while it fades in and out
- * (`opacity: [0, 1, 0]`), 0.8s on `easeOut`, started `holdDelay` 0.05s after
- * the previous one; absolutely positioned, so the layout never moves.
- *
- * Reduced motion: `ParticlesEffect` renders nothing. The burst is decorative.
- *
- * The source's `asChild` is left out because nothing here needs it; the
- * container renders a plain `m.div`.
- */
+/** Animate UI burst primitive; decorative and renders nothing under reduced motion. */
 import { createContext, useContext, useRef } from "react";
 import type { ReactNode } from "react";
 import { AnimatePresence, useInView, useReducedMotion } from "motion/react";

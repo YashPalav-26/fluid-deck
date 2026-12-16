@@ -1,20 +1,5 @@
-/**
- * IMPORT-001: HTML Bookmark Parser
- * Parses browser HTML bookmarks (Netscape format) into Fluid Deck Resource entities.
- *
- * Supported format: Netscape Communications Bookmark File Format (HTML)
- * Browsers: Chrome, Firefox, Edge, Safari (all export in this format)
- *
- * No dependencies: a small token scan over the well-defined Netscape structure.
- * Folder blocks are tracked as a stack so every bookmark carries the id of the
- * folder it was exported in, including nested folders (IMPORT-005 carry-forward:
- * IMPORT-004 created folders but filed nothing into them).
- *
- * Resource entity shape (matches Dexie `resources` store) plus `folderId`, which
- * is import-only and consumed by `validateHtmlImport`; it never reaches Dexie.
- */
+/** Netscape bookmark HTML parser; folders are tracked as a stack and folderId stays import-only. */
 
-// ---- Netscape token scan ----
 // Order matters: <dl> and <dt> are matched before the generic text patterns.
 // <DD> ends at the next structural tag (browsers auto-close it there).
 const TOKEN_RE =
@@ -24,11 +9,7 @@ const HREF_RE = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'][^\s>]*))/i;
 const REL_RE = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'][^\s>]*))/i;
 const TAGS_RE = /\btags\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'][^\s>]*))/i;
 
-/**
- * One pass, no recursion: `&amp;amp;` decodes to `&amp;`, never to `&`.
- * Mirrors what the browser already did to the document, so the parser sees the
- * text the exporter meant instead of DOMPurify's re-escaped serialization.
- */
+/** Single-pass entity decoding; mirrors the browser's own decode so &amp;amp; stays &amp;. */
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -59,7 +40,6 @@ function textOf(html: string): string {
 }
 
 export interface ParsedHtmlFolder {
-  /** Source id, referenced by the bookmark's import-only metadata. */
   id: string;
   name: string;
   parentId: string | null;
@@ -67,16 +47,12 @@ export interface ParsedHtmlFolder {
 }
 
 export interface ParsedHtmlBookmark extends ResourceEntity {
-  /** Source folder id; null only for a bookmark outside every folder. */
   folderId: string | null;
-  /** `TAGS="a,b"` attribute, decoded and de-duplicated. */
   tags: string[];
 }
 
-// ---- Parse all bookmarks from an HTML string ----
 export function parseHtmlBookmarks(html: string): {
   resources: ParsedHtmlBookmark[];
-  /** Flattened folder names in creation order (kept for IMPORT-001 callers). */
   collections: string[];
   folders: ParsedHtmlFolder[];
   tags: string[];
@@ -216,7 +192,7 @@ export function parseHtmlBookmarks(html: string): {
     }
   }
 
-  // Empty export or a file with no folders: preserve the IMPORT-001 contract.
+  // Empty export or a file with no folders: preserve the empty-result contract.
   if (folders.length === 0) rootFolder();
 
   return {
@@ -263,7 +239,6 @@ function addBookmark(
   });
 }
 
-// ---- Normalize URL (strip tracking params, fragment, default ports) ---
 function normalizeUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -291,7 +266,6 @@ function normalizeUrl(url: string): string {
   }
 }
 
-// ---- Resource entity type (matches Dexie `resources` store schema) ---
 interface ResourceEntity {
   id: string;
   url: string;

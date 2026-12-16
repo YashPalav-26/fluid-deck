@@ -1,49 +1,4 @@
-/**
- * Animate UI's Radix dialog primitive, ported for Fluid Deck.
- *
- * Source: `@animate-ui/react/primitives/radix-ui/dialog` —
- * `dialog.tsx`, `create-radix-modal.tsx` and `internal/modal-motion.ts` — and
- * https://animate-ui.com/docs/primitives/radix-ui/dialog.
- *
- * Kept from the source:
- * - the overlay fades its background from nothing to what its classes set while
- *   its backdrop filter grows from `blur(0px)` to `blur(1px)`, so the page
- *   behind blurs progressively instead of cross-fading; 400ms on
- *   `cubic-bezier(0.215, 0.61, 0.355, 1)` both ways;
- * - the content tips forward around its centre from
- *   `perspective(500px) rotateX(-20deg) scale(0.8)`, transparent and blurred by
- *   4px, and comes upright and sharp on a spring `{stiffness: 150, damping: 25}`
- *   while its fade finishes on the same 400ms curve;
- * - dismissed, it goes back the way it came, at once, on the quicker 0.2s
- *   `cubic-bezier(0.33, 0.17, 0.67, 0.5)`;
- * - `from` picks the edge it tips from: `top` (default, `rotateX(-20deg)`),
- *   `bottom` (`rotateX(20deg)`), `left` (`rotateY(20deg)`) or `right`
- *   (`rotateY(-20deg)`);
- * - below 768px the dialog is this app's bottom sheet, so it slides in from the
- *   bottom edge instead, as Animate UI does for a sheet. A tipped box projected
- *   through 500px is a few pixels wider than its layout box, and a sheet that
- *   is the full phone width must not push the page sideways;
- * - Radix keeps the Overlay and the Content mounted while they exit: the whole
- *   portal stays in the tree through the presence gate and leaves when the
- *   animation reports it is done. Clicks go through as soon as the dialog
- *   closes, and focus returns to the opener once the exit is over;
- * - under reduced motion the content fades and un-blurs in place: no tilt, no
- *   scale, no slide.
- *
- * Added for this app, because a closing dialog must not hold the page:
- * - the moment `open` turns false the exiting tree takes `inert` and
- *   `aria-hidden`, so the keyboard, the pointer and a screen reader can no
- *   longer reach a dialog that is on its way out;
- * - Radix's scroll lock is released at that same moment instead of when the
- *   exit finishes, so the page scrolls again as soon as the dialog is closed.
- *   RemoveScroll restores its own snapshot when it unmounts, so releasing early
- *   only clears the lock that is already ours.
- *
- * Radix still owns the hard parts — focus trap, Escape, `aria-modal`, focus
- * restore, scroll lock — and every part takes exactly the Radix props.
- * `.deck-dialog` stays on the content so the stylesheet and the e2e suite keep
- * their hook, but the entrance and the exit are Motion's now, not keyframes.
- */
+/** Animate UI Radix dialog adapted for Fluid Deck: inert closing tree, bottom sheet below 768px, reduced motion fades only. */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
@@ -51,26 +6,18 @@ import type { Transition } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
 
-/** The overlay fade, and the content's own fade: one soft ease-out. */
 export const DIALOG_FADE = { duration: 0.4, ease: [0.215, 0.61, 0.355, 1] } as const;
 
-/** The content's settle: a spring, not a curve. */
 export const DIALOG_SPRING = { type: "spring", stiffness: 150, damping: 25 } as const;
 
-/** The dismissal: quicker, and speeding away. */
 export const DIALOG_EXIT = { duration: 0.2, ease: [0.33, 0.17, 0.67, 0.5] } as const;
 
-/** `perspective(500px)`, `rotateX(-20deg)`, `scale(0.8)`, `blur(4px)`. */
 export const DIALOG_PERSPECTIVE = 500;
 export const DIALOG_TILT = 20;
 export const DIALOG_SCALE = 0.8;
 export const DIALOG_BLUR = "blur(4px)";
 
-/**
- * The one place the phone breakpoint is written. `DialogShell`,
- * `AlertDialogShell` and the primitive all read it, so the sheet layout and the
- * sheet motion cannot disagree. It matches Tailwind's `md` (768px).
- */
+/** Single phone breakpoint shared with DialogShell and AlertDialogShell; matches Tailwind md (768px). */
 export const MOBILE_SHEET_QUERY = "(max-width: 767px)";
 
 function useMatches(query: string): boolean {
@@ -92,19 +39,10 @@ function useMatches(query: string): boolean {
   return matches;
 }
 
-/**
- * The longest exit is the overlay's 400ms. If nothing reports completion —
- * reduced data, a background tab, an interrupted exit — the portal is removed
- * anyway so a closed dialog never keeps the page locked or hidden.
- */
+/** Force-removes the portal after the longest exit (400ms) even if motion completion never reports. */
 export const DIALOG_EXIT_FALLBACK_MS = 400;
 
-/**
- * Radix's `RemoveScroll` holds `<body>` while the content is mounted, and the
- * content now stays mounted through the exit. Clear the lock as soon as the
- * dialog closes: RemoveScroll still holds its own snapshot and restores it on
- * unmount, so nothing is left behind.
- */
+/** Clear Radix's RemoveScroll lock as soon as the dialog closes; it stays mounted through the exit. */
 function releaseBodyScrollLock(): void {
   if (typeof document === "undefined") return;
   const body = document.body;
@@ -115,11 +53,7 @@ function releaseBodyScrollLock(): void {
 
 export type DialogFlipDirection = "top" | "bottom" | "left" | "right";
 
-/**
- * `dialog` tips in (or slides, on a phone); `pop` keeps a top-anchored panel
- * where it is and only scales and blurs it — the command palette is anchored to
- * the top of the screen, so a slide from the bottom edge would be wrong.
- */
+/** `dialog` tips in or slides on phones; `pop` only scales and blurs for top-anchored surfaces like the command palette. */
 export type DialogSurface = "dialog" | "pop";
 
 const TILT: Record<DialogFlipDirection, { rotateX: number } | { rotateY: number }> = {
@@ -150,7 +84,6 @@ interface DialogRootProps {
   children: ReactNode;
 }
 
-/** `Dialog.Root` plus the open state the animated parts read. */
 export function DialogRoot({ open, onOpenChange, children }: DialogRootProps) {
   const openRef = useRef(open);
   openRef.current = open;
@@ -176,11 +109,7 @@ export function DialogRoot({ open, onOpenChange, children }: DialogRootProps) {
   );
 }
 
-/**
- * The portal stays mounted through the exit. Its direct child is the presence
- * gate, so AnimatePresence can hold the tree until the parts report they are
- * gone; the parts get their `safeToRemove` from the presence context.
- */
+/** Portal stays mounted through the exit; the presence gate holds the tree until parts are safe to remove. */
 export function DialogPortal({ children }: { children: ReactNode }) {
   const open = useDialogOpen();
   return (

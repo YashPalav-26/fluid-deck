@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The burst belongs to the item that was just created, and to nothing else:
- * not to an existing row, not to another id, and not at all under reduced
- * motion — there no particle element is ever created.
- */
 import { act, cleanup, render } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -69,7 +64,6 @@ describe("creation particles", () => {
 
     act(() => celebrateCreation("col-new", "collection"));
 
-    // One target at a time: the collection burst, not the resource one.
     expect(container.querySelectorAll("[data-creation-particles='collection']")).toHaveLength(1);
     expect(container.querySelectorAll("[data-creation-particles='resource']")).toHaveLength(0);
     expect(container.querySelectorAll("[data-particle]")).toHaveLength(6);

@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-005 acceptance: the preview dialog reads real validated data, resolves a
- * conflict through the commit path, and writes nothing when dismissed.
- */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -106,7 +102,6 @@ describe("ImportDialog", () => {
     renderDialog(database);
 
     upload(IMPORT_JSON);
-    // Nothing exists yet, so both items in the file are new.
     await waitFor(() => expect(count("New resources")).toBe("2"));
     fireEvent.click(screen.getByRole("button", { name: "Import now" }));
 
@@ -189,7 +184,6 @@ describe("ImportDialog", () => {
     expect(alert).toHaveTextContent("File corrupted. Re-export from source.");
     expect(screen.queryByLabelText("Bookmark file")).not.toBeInTheDocument();
 
-    // Re-run returns to the picker without closing the dialog or writing anything.
     fireEvent.click(screen.getByRole("button", { name: "Re-run" }));
     expect(screen.getByLabelText("Bookmark file")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();

@@ -1,9 +1,4 @@
-/**
- * UI-003 - TanStack Query over Dexie (Phase 2.5 §4.1): Dexie is canonical,
- * Query is the async cache, URL is transient view state. Query keys are
- * semantic (`["resources", view, trash]`); every mutation invalidates the
- * affected keys after its Dexie commit — never before.
- */
+/** Dexie is canonical, TanStack Query is the async cache, URL is view state; mutations invalidate after commit. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ViewState } from "@fluid-deck/core";
 import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
@@ -51,11 +46,7 @@ export const queryKeys = {
   collectionSummaries: ["collection-summaries"] as const,
   tags: ["tags"] as const,
   inboxCount: ["inbox-count"] as const,
-  /**
-   * Trash counts. The retention window is part of the key because the expired
-   * count depends on it; the total does not. Invalidation matches on the
-   * prefix, so every window refreshes together.
-   */
+  /** Trash counts keyed by retention window; invalidation matches the prefix so every window refreshes together. */
   trashCounts: ["trash-counts"] as const,
   /** Sorted into the key so the same selection always hits the same cache entry. */
   resourceCollections: (ids: readonly string[]) =>
@@ -70,11 +61,7 @@ export function useResources(view: ViewState, trash: boolean, options: { enabled
   });
 }
 
-/**
- * UI-004 keyword path. The query key carries the whole ViewState, so a
- * superseded query can never overwrite a newer result; `signal` is a second
- * guard for work that finishes after unmount.
- */
+/** Query key includes the whole ViewState, plus the signal, so stale results cannot overwrite newer ones. */
 export function useSearchResults(view: ViewState, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.search(view),
@@ -122,11 +109,7 @@ export function useInboxCount() {
   return useQuery({ queryKey: queryKeys.inboxCount, queryFn: () => getInboxCount(db) });
 }
 
-/**
- * Invalidation helper shared by every resource mutation: after the Dexie
- * commit resolves, all resource lists refetch. Exported separately so the
- * invalidation contract is unit-testable without rendering hooks.
- */
+/** Shared resource invalidation helper, exported for unit testing. */
 export async function invalidateResourceQueries(
   queryClient: ReturnType<typeof useQueryClient>,
 ): Promise<void> {
@@ -152,30 +135,19 @@ export function useTrashResource() {
   });
 }
 
-/**
- * The saved retention window. Mirrors the settings field's own fallback rule
- * (`Number(value) || DEFAULT`), so a blank or unreadable preference means
- * "use the default", never "expire everything".
- */
+/** Saved retention window mirrors the settings fallback: blank means the default, never expire everything. */
 async function readSavedRetentionDays(): Promise<number> {
   const raw = await getPreference(db, "purgeRetentionDays").catch(() => undefined);
   return Number(raw) || DEFAULT_PURGE_RETENTION_DAYS;
 }
 
-/**
- * Reads the trash once and derives both counts with the shared boundary rule.
- * With no argument the saved retention window is used.
- */
+/** Reads trash once and derives both counts with the shared boundary rule. */
 export async function readTrashCounts(retentionDays?: number): Promise<TrashCounts> {
   const days = retentionDays ?? (await readSavedRetentionDays());
   return countTrash(await listTrashedResources(db), days);
 }
 
-/**
- * Counts for the Danger zone, the Trash view and the sidebar badge. Without
- * `retentionDays` the saved window is used; with it, the same window the
- * delete path is given.
- */
+/** Counts for the danger zone, trash view and sidebar badge. */
 export function useTrashCounts(retentionDays?: number) {
   return useQuery({
     queryKey: [...queryKeys.trashCounts, retentionDays ?? "saved"],
@@ -194,10 +166,7 @@ export function useRestoreResource() {
   });
 }
 
-/**
- * After a trash mutation: the counts, the Trash view, the sidebar badge and
- * the search results all read the same rows, so they refresh together.
- */
+/** Trash mutations refresh counts, trash view, badge and search results together. */
 export async function invalidateTrashQueries(
   queryClient: ReturnType<typeof useQueryClient>,
 ): Promise<void> {
@@ -205,10 +174,7 @@ export async function invalidateTrashQueries(
   await invalidateResourceQueries(queryClient);
 }
 
-/**
- * The search index is not a Dexie store, so the entries of deleted resources
- * are removed once the transaction has committed.
- */
+/** Deleted resources are removed from the search index after the Dexie commit. */
 export async function removeFromSearchIndex(
   ids: readonly string[],
   database: FluidDeckDatabase = db,
@@ -216,7 +182,6 @@ export async function removeFromSearchIndex(
   for (const id of ids) await onResourcePurged(database, id);
 }
 
-/** Deletes only the trashed items past the retention window. */
 export function usePurgeExpiredTrash() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -229,7 +194,6 @@ export function usePurgeExpiredTrash() {
   });
 }
 
-/** Deletes every trashed item, whatever its age. */
 export function useEmptyTrash() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -252,10 +216,7 @@ export function useMarkOpened() {
   });
 }
 
-/**
- * Which collections one resource (or a whole selection) is filed in. Read on
- * demand from the join store; the picker needs it to draw its ticks.
- */
+/** Collection memberships of one resource or a selection, read on demand for the picker ticks. */
 export function useResourceCollectionIds(ids: readonly string[]) {
   return useQuery({
     queryKey: queryKeys.resourceCollections(ids),
@@ -270,13 +231,7 @@ export function useResourceCollectionIds(ids: readonly string[]) {
   });
 }
 
-/**
- * One bulk path for both the selection bar and the per-resource picker.
- * `assignResources` runs the whole batch in a single Dexie transaction, so a
- * failure leaves every resource where it was; the per-id outcomes come back so
- * the caller can say what happened to each item, and the search index is told
- * about every changed membership so the collection facet cannot go stale.
- */
+/** One bulk path for the selection bar and picker; assignResources runs in a single transaction and syncs the search index memberships. */
 export function useAssignCollection() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -293,7 +248,6 @@ export function useAssignCollection() {
   });
 }
 
-/** Creates a collection and files resources into it in one transaction. */
 export function useCreateCollectionAndAssign() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -334,11 +288,7 @@ export function useCreateCollection() {
   });
 }
 
-/**
- * Manual add: the resource, its collection membership and its tags land in the
- * one `createResourceWithMembers` transaction; the index is synced after it
- * commits, like every other write path.
- */
+/** Manual add transaction; the search index syncs after commit. */
 export function useCreateResource() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -365,11 +315,7 @@ export function useCreateResource() {
   });
 }
 
-/**
- * Stage 0 onboarding: one-click sample library. The service is idempotent, so
- * the mutation only has to refresh the caches the seeded rows touch and hand
- * every new resource to the search index.
- */
+/** One-click sample library; the service is idempotent and the mutation refreshes the touched caches. */
 export function useLoadSampleLibrary() {
   const queryClient = useQueryClient();
   return useMutation({

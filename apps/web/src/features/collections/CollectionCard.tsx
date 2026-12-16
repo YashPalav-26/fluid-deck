@@ -1,13 +1,4 @@
-/**
- * Collection card — a 4:3 mosaic of the newest member thumbnails, over the
- * deterministic gradient tiles used by resource covers. The mosaic is derived
- * at render time from the join table; collections store no cover of their own.
- *
- * Tiles go through the shared `Thumbnail`, so a captured screenshot, a live
- * `og:image` and a dead remote URL behave exactly as they do in the library,
- * including the failed-source cache that keeps a broken URL from being asked
- * for again.
- */
+/** 4:3 mosaic of the newest member thumbnails; tiles use the shared Thumbnail fallbacks and failed-source cache. */
 import { MoreHorizontal } from "lucide-react";
 import type { CollectionSummary } from "../../services/library.ts";
 import { coverStyle, monogramFor } from "../library/cover.ts";

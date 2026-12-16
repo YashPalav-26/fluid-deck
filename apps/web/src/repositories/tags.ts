@@ -1,16 +1,9 @@
-/**
- * DB-002 / DB-003 / U6 — tags. Display names are free-form; identity is the
- * normalized name, enforced by the unique IndexedDB index.
- */
+/** Tags: display names are free-form; identity is the unique normalized name. */
 import { tagSchema, type Tag } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { parseOrThrow, RepositoryError } from "./errors.ts";
 
-/**
- * U6 normalization: NFC, trim, collapse internal whitespace, lowercase.
- * The display name keeps the user's casing and spacing (trimmed) — only identity
- * is normalized.
- */
+/** Normalization (NFC, trim, collapse whitespace, lowercase) applies to identity only, not the display name. */
 export function normalizeTagName(name: string): string {
   return name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 }
@@ -26,10 +19,7 @@ export async function findTagByName(
   return database.tags.where("normalizedName").equals(normalizeTagName(name)).first();
 }
 
-/**
- * Deterministic duplicate handling: an existing tag with the same normalized name
- * is returned with `created: false` instead of failing.
- */
+/** Existing tags are returned with created: false instead of failing. */
 export async function createTag(
   database: FluidDeckDatabase,
   name: string,
@@ -151,7 +141,6 @@ export async function mergeTags(
   );
 }
 
-/** Deletes the tag and its join rows. Resources themselves are untouched. */
 export async function deleteTag(database: FluidDeckDatabase, id: string): Promise<number> {
   return database.transaction("rw", [database.tags, database.resourceTags], async () => {
     const tag = await database.tags.get(id);

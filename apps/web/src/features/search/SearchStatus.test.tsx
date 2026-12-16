@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-004 - status line: loading, indexing, error, partial and the
- * count/truncation wording. Capped results must never read as complete.
- */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

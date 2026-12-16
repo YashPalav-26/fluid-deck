@@ -1,8 +1,3 @@
-/**
- * Picker logic: the hierarchy the popover renders, what a click means, and the
- * quick-create naming rule that keeps a typed name from colliding with an
- * existing root collection.
- */
 import { describe, expect, it } from "vitest";
 import type { Collection } from "@fluid-deck/core";
 import { pickerRows, planQuickCreate, planToggle } from "./collection-picker.ts";

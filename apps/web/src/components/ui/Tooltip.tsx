@@ -1,8 +1,4 @@
-/**
- * Tooltip — for the collapsed rail, where an icon has no room for a label.
- * Radix owns hover/focus intent and the escape handling; this file owns only
- * the surface, which is the same popover surface used everywhere else.
- */
+/** Shared popover surface for Radix tooltips. */
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import type { ReactNode } from "react";
 

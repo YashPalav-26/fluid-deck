@@ -1,8 +1,4 @@
-/**
- * Collection tree helpers, kept out of the sidebar component: the filter panel
- * needs the same ordering and indentation, and importing a component module for
- * a pure function would drag the tree's dnd/dialog dependencies into search.
- */
+/** Pure collection tree helpers, kept out of component modules so search does not pull in dnd/dialog dependencies. */
 import type { Collection } from "@fluid-deck/core";
 
 export interface TreeNode {
@@ -11,7 +7,6 @@ export interface TreeNode {
   depth: number;
 }
 
-/** Siblings in `orderIndex` order, children nested under their parent. */
 export function buildTree(collections: Collection[]): TreeNode[] {
   const childrenByParent = new Map<string | null, Collection[]>();
   for (const collection of collections) {
@@ -32,7 +27,6 @@ export function buildTree(collections: Collection[]): TreeNode[] {
   return make(null, 1);
 }
 
-/** Depth-first flatten for a `<select>`: children are indented under parents. */
 export function collectionOptions(collections: Collection[]): { id: string; label: string }[] {
   const options: { id: string; label: string }[] = [];
   const walk = (nodes: TreeNode[]) => {

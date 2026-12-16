@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-008 - deterministic import -> persist -> export -> re-import fidelity.
- *
- * The semantic snapshot ignores ids, join-table rows and generated timestamps;
- * it compares what the user actually sees: URLs, text, memberships, tags and the
- * collection tree. HTML cannot carry notes/metadata (documented in the report),
- * so its assertions compare only the fields the format can represent.
- */
 import { afterEach, describe, expect, it } from "vitest";
 import { resourceSchema, type Resource } from "@fluid-deck/core";
 // fake-indexeddb must load before Dexie (db.ts) is evaluated.
@@ -57,7 +49,6 @@ afterEach(async () => {
   }
 });
 
-/** Reads the persisted rows and normalizes them into comparable semantics. */
 async function snapshot(database: FluidDeckDatabase): Promise<SemanticSnapshot> {
   const collections = await database.collections.toArray();
   const collectionById = new Map(collections.map((collection) => [collection.id, collection]));
@@ -112,7 +103,6 @@ async function snapshot(database: FluidDeckDatabase): Promise<SemanticSnapshot> 
   };
 }
 
-/** Fields Netscape HTML can represent; everything else is a documented loss. */
 function htmlFields(data: SemanticSnapshot): unknown {
   return {
     resources: data.resources.map((resource) => ({

@@ -1,11 +1,4 @@
-/**
- * `?view=collections` — the collection index. Collection cards need a surface
- * of their own: the sidebar tree is for navigation, not for browsing covers or
- * seeing what is inside a collection before opening it.
- *
- * Create/rename/delete come from `useCollectionDialogs`, the same controller the
- * sidebar uses; nothing here is a second implementation of a collection rule.
- */
+/** Collection index view; dialogs come from the shared useCollectionDialogs controller. */
 import { Plus } from "lucide-react";
 import { useCollectionSummaries } from "../../hooks/queries.ts";
 import { Button } from "../../components/ui/Button.tsx";

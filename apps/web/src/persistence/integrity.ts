@@ -1,10 +1,4 @@
-/**
- * DB-004 / FR-STO-008 — boot-time integrity check (Phase 2.2 §3.3).
- *
- * Reports: per-store counts, rows that fail schema validation (quarantined, never
- * deleted), join rows pointing at missing parents, and drifted `usageCount`s.
- * Reads only. Repairs are separate, explicit calls.
- */
+/** Read-only boot integrity check: counts, quarantined invalid rows, orphan joins and drifted tag counters. Repairs are separate. */
 import {
   collectionSchema,
   resourceArticleSchema,

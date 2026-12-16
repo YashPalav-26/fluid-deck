@@ -1,7 +1,3 @@
-/**
- * The reminder is a promise about time, so the thresholds are pinned: 14 days and
- * 10 resources decide whether the user is nudged at all.
- */
 import { describe, expect, it } from "vitest";
 import {
   BACKUP_MIN_RESOURCES,

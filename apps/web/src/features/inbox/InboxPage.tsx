@@ -1,15 +1,4 @@
-/**
- * UI-008 — capture inbox view: Dated and Linked tabs over the same resource
- * rows as the grid. The capture extension (M6) feeds this view; today it reads
- * existing Dexie data.
- *
- * The inbox is a *view*, not a separate queue: `getDatedResources` is every live
- * resource newest-first and `getLinkedResources` is the subset with at least one
- * collection membership. That is the whole "inbox to library" model — filing a
- * capture into a collection is what takes it out of the unorganized set, so the
- * collection picker is the triage action here. There is no accept flag in the
- * schema and none is invented for this screen.
- */
+/** Capture inbox view (Dated and Linked) over live resources; the inbox is a view, not a separate queue. */
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Plus, Trash2, Upload } from "lucide-react";

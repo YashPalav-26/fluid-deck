@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The toast primitive renders the `.deck-toast` surface the stylesheet styles,
- * announces it politely, and leaves on a swipe.
- */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -69,7 +65,6 @@ describe("Animate UI toast", () => {
 
     const region = screen.getByRole("status");
     expect(region).toHaveClass("fixed", "bottom-4", "right-4", "items-end");
-    // The mobile override keeps the card off the screen edges.
     expect(region).toHaveClass("max-sm:left-4");
   });
 

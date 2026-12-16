@@ -1,10 +1,3 @@
-/**
- * UI-007 acceptance: rename propagates. Runs in jsdom with the REAL
- * Dexie singleton against fake-indexeddb (the fixture's uniquely-named db
- * cannot be used here because the component reads the singleton `db`).
- * The rename write goes through Dexie; the assertion re-reads the
- * repository (propagation check), not the DOM text.
- */
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -51,14 +44,11 @@ describe("TagsPanel rename propagates (UI-007)", () => {
       expect(screen.getByRole("button", { name: "Rename tag react" })).toBeInTheDocument();
     });
 
-    // Rename via the repository (the form flow writes the same op).
     await renameTag(db, tag.id, "react-ui");
 
     const tags = await listTags(db);
     expect(tags.map((t) => t.normalizedName)).toEqual(["react-ui"]);
     const memberships = await listResourceTags(db, created.resource.id);
-    // The join row still points at the same tag id — and the tag now carries the new name,
-    // so the rename has propagated to the resource's memberships.
     expect(memberships.map((j) => j.tagId)).toEqual([tags[0]!.id]);
     expect(tags[0]?.name).toBe("react-ui");
   });

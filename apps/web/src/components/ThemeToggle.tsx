@@ -1,11 +1,4 @@
-/**
- * ThemeToggle — one icon, one accessible name, no menu for two options.
- *
- * The switch itself is Animate UI's theme toggler, in `useAnimatedTheme`:
- * the new theme is revealed by a 700ms clip-path wipe, and reduced motion or
- * a browser without the View Transitions API swaps at once. The Settings
- * Appearance switch calls the same hook, so both controls animate identically.
- */
+/** Theme toggle on Animate UI's clip-path wipe switch; reduced motion or no View Transitions API swaps at once. */
 import { Moon, Sun } from "lucide-react";
 import { useAnimatedTheme } from "../motion/useAnimatedTheme.ts";
 import { IconButton } from "./ui/IconButton.tsx";

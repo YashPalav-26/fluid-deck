@@ -1,17 +1,4 @@
-/**
- * UI-002 - resource grid. Acceptance: 500-item cap + windowing.
- *
- * The service caps results at RESOURCE_GRID_CAP (500); this grid renders a
- * 50-item window that grows on scroll, so DOM size stays bounded without a
- * virtualization library. Skeletons reuse the card's geometry so the page does
- * not jump when data arrives.
- *
- * Phase 2: the window reveals through Animate UI's `Blur` — 20ms between
- * neighbours, capped at 160ms — and every card slides to its new slot when the
- * filter set changes. There is deliberately no `AnimatePresence` here: an exit animation
- * on `resource-card` would keep removed nodes in the DOM and make
- * `toHaveCount` assertions racy.
- */
+/** Resource grid with a 50-item growing window; no AnimatePresence because exiting cards would make toHaveCount assertions racy. */
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
@@ -29,10 +16,7 @@ import { ResourceCard } from "./ResourceCard.tsx";
 import { ResourceRow } from "./ResourceRow.tsx";
 import type { ViewMode } from "../../contexts/shell.tsx";
 
-/**
- * Module level on purpose: a component declared inside the render would get a
- * new identity on every pass and remount every card.
- */
+/** Module-level card wrapper so a re-render does not remount every card. */
 function Entrance({
   enabled,
   index,
@@ -63,35 +47,26 @@ interface ResourceGridProps {
   isError: boolean;
   trashed?: boolean;
   emptyTitle: string;
-  /** UI-004: search has no matches — the "save a page" hint would be wrong. */
+  /** Search has no matches — the "save a page" hint would be wrong. */
   emptyHint?: string;
   /** Empty state gets the "clear filters" escape hatch when filters are on. */
   onClearFilters?: () => void;
-  /** M9-021: ids ticked for export. Omit `onSelectChange` to hide the checkboxes. */
+  /** Ids ticked for export; omit onSelectChange to hide the checkboxes. */
   selectedIds?: ReadonlySet<string>;
   onSelectChange?: (id: string, next: boolean) => void;
   onTrash?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOpen?: (id: string) => void;
-  /** Opens Reader View for a resource. */
   onRead?: (id: string) => void;
-  /** Body-match snippets keyed by resource id (search results only). */
   snippets?: Record<string, string>;
   viewMode?: ViewMode;
   onRetry?: () => void;
-  /** Empty-state actions: the two things a new library needs. */
   onAddResource?: () => void;
   onImport?: () => void;
-  /** Stage 0: seed a demo library so a first-time visitor sees what the app does. */
   onLoadSample?: () => void;
-  /** True while the sample seed is running; the button disables itself. */
   isSampleLoading?: boolean;
-  /** Offered from an empty collection, where the inbox is the other source. */
   onGoInbox?: () => void;
-  /**
-   * The blur entrance. Off for a live search result set: it remounts on every
-   * keystroke, and an entrance there is noise rather than a welcome.
-   */
+  /** Entrance blur is disabled for live search results, which remount on every keystroke. */
   entrance?: boolean;
 }
 
@@ -123,7 +98,6 @@ export function ResourceGrid({
   const [visibleCount, setVisibleCount] = useState(GRID_WINDOW_SIZE);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  // Reset the window whenever the underlying result set changes identity.
   useEffect(() => {
     setVisibleCount(GRID_WINDOW_SIZE);
   }, [resources]);

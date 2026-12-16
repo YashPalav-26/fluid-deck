@@ -1,12 +1,4 @@
-/**
- * Distraction-free Reader View (Stage 1 — Features #2 & #3).
- *
- * Renders sanitized article HTML (DOMPurify) or pasted plain text with
- * Verdigris & Obsidian typography, a reading-time estimate and S/M/L font
- * sizes. Selected text opens a compact Highlight action with an optional note;
- * highlights persist on `resourceArticles.highlights` and render as `<mark>`.
- * Links captured without extension HTML (mobile `/share`) use the paste fallback.
- */
+/** Distraction-free reader for sanitized article HTML or pasted text, with persisted highlights. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Copy, Type, X } from "lucide-react";
 import type { Resource, ResourceArticle } from "@fluid-deck/core";
@@ -114,7 +106,6 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
   const plainText = article?.articleText.trim() ?? "";
   const hasContent = Boolean(article && (sanitizedHtml !== "" || plainText !== ""));
 
-  // Apply persisted highlights after the sanitized content is in the DOM.
   useEffect(() => {
     const el = contentRef.current;
     if (!el || !article) return;

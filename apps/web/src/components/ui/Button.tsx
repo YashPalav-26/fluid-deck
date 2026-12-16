@@ -1,25 +1,4 @@
-/**
- * Button — one component, four intents, two sizes. Intent carries meaning:
- * `primary` is the single accent-filled action on a surface, `secondary`
- * is the default chrome button, `ghost` is chrome-free, `danger` is
- * destructive. Nothing here invents a colour outside the tokens.
- *
- * The press is Animate UI's ripple button. Source:
- * `@animate-ui/react/primitives/buttons/ripple`
- * (`packages/react/src/primitives/buttons/ripple/index.tsx`) and
- * https://animate-ui.com/docs/primitives/buttons/ripple. Kept: each click
- * spawns a 20px dot at the pointer that grows to `scale` 10 while fading from
- * 0.5 to 0 over 600ms on `easeOut`, then is removed; rapid clicks each get
- * their own dot; the press scales to `tapScale` 0.95 on a spring
- * `{stiffness: 550, damping: 30, restSpeed: 10}`.
- *
- * The public props are unchanged (`variant`, `size`, `ref`, every native
- * button prop). The ripple colour is a token: the accent wash on the outlined
- * intents, the canvas tint on the filled ones.
- *
- * Reduced motion: no dot growth and no press scale — the dot fades in place,
- * so the press still answers without moving.
- */
+/** Button intents and sizes with Animate UI's ripple press; reduced motion fades the dot in place without scaling. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, MouseEvent as ReactMouseEvent, Ref } from "react";
 import type { HTMLMotionProps } from "motion/react";
@@ -71,7 +50,6 @@ interface Ripple {
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** Forwarded to the button so callers and Radix triggers can hold it. */
   ref?: Ref<HTMLButtonElement>;
 }
 

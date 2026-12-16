@@ -1,29 +1,4 @@
-/**
- * UI-009 — one accessible dialog shell on Animate UI's Radix dialog motion.
- *
- * The motion is the primitive's (`components/ui/animate/dialog.tsx`): the
- * overlay deepens its background and grows its blur while the content tips
- * forward from `perspective(500px) rotateX(-20deg) scale(0.8)`, blurred by
- * 4px, and comes upright on a spring; the exit is the quicker 0.2s push. Radix
- * still provides the focus trap, focus restore, Esc stack and `aria-modal`.
- *
- * Below 768px the same component becomes a bottom sheet at 92svh: it is the
- * same dialog, not a second implementation. The sheet height is `svh`, not
- * `dvh`, so the opening phone keyboard cannot grow the sheet under the field
- * the user is typing in, and the scroll box contains its own overscroll so a
- * flick at the end of a form does not move the page behind it.
- *
- * `aria-label` stays on the content: it names the dialog for the e2e suite
- * (`e2e/accessibility.spec.ts` asserts the attribute) as well as the title.
- *
- * A modal dialog also owns the dropdowns inside it. It provides
- * `DialogPopupContainerContext` — a host element covering its own content that
- * scrolls with it — so `AnimatedSelect` and `Combobox` lists render inside the
- * dialog instead of beside it. There, a list inherits the dialog's pointer
- * events, stays inside its focus trap, and a press on it is not an outside
- * press. The outside-press guards below are the second half of that: a floating
- * surface that does portal to `<body>` is still the dialog's own control.
- */
+/** Accessible dialog shell: Radix focus and escape handling, bottom sheet at 92svh below 768px, and provides DialogPopupContainerContext so dropdowns stay inside the modal guards. */
 import { useRef } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
@@ -53,10 +28,7 @@ interface DialogShellProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
-  /**
-   * `full` fills the mobile sheet (forms with a lot of content); `auto` hugs
-   * short content such as a confirmation, capped at the sheet height.
-   */
+  /** `full` fills the mobile sheet; `auto` hugs short content. */
   height?: "full" | "auto";
   /** `reader` widens the dialog for long-form reading; forms keep `max-w-lg`. */
   size?: "default" | "reader";

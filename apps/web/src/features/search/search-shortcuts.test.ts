@@ -1,7 +1,3 @@
-/**
- * UI-004 - `/` focuses the shell search only when the user is not already
- * typing, so it must recognise every editable surface.
- */
 import { describe, expect, it } from "vitest";
 import { isEditableTarget } from "./search-shortcuts.ts";
 

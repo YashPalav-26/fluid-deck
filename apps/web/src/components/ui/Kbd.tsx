@@ -1,4 +1,3 @@
-/** Kbd — a keyboard hint. Mono, small, and never mistaken for a button. */
 import type { ReactNode } from "react";
 import { cn } from "@fluid-deck/ui";
 

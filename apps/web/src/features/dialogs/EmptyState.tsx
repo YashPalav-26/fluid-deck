@@ -1,14 +1,4 @@
-/**
- * UI-009 / Phase 1 — the shared empty state, with one piece of product art:
- * a fanned deck drawn in CSS, lit by a single accent glow. No stock images, and
- * the art is `aria-hidden` because the text already says everything.
- *
- * Phase 2: the deck reacts. Moving across the art fans the three cards apart
- * with a soft spring; the cards drift a few pixels at rest so the surface never
- * looks frozen. Pointer tracking stays on motion values (no React state), and
- * `MotionConfig reducedMotion="user"` plus the `motion-safe` float class mean a
- * reduced-motion visitor gets the still composition.
- */
+/** Shared empty state with aria-hidden CSS deck art; pointer motion uses motion values and reduced motion stays still. */
 import { useCallback } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";

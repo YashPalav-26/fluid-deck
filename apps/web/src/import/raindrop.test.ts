@@ -1,8 +1,3 @@
-/**
- * IMPORT-002 — Raindrop.io JSON parser tests.
- *
- * Fixtures: e2e/fixtures/import/raindrop/{small,large,malformed}.json
- */
 import { describe, expect, it } from "vitest";
 import fs from "fs";
 import path from "path";

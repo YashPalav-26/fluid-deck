@@ -1,25 +1,4 @@
-/**
- * IMPORT-002 — Raindrop.io JSON export parser.
- *
- * Parses a Raindrop export (object with `items`/`collections`/`tags`, or a bare
- * item array) into validated Fluid Deck resource inputs plus collection, tag and
- * membership information. No persistence: IMPORT-003/004 validate and commit.
- *
- * Field mapping (approved plan + real export aliases, nothing invented):
- *   link/url            -> url
- *   title               -> title ("" when missing)
- *   description+excerpt -> description (joined, de-duplicated)
- *   note                -> notes
- *   image/cover         -> thumbnailUrl (http(s) only)
- *   ext/type            -> type (exact RESOURCE_TYPES match, else "other")
- *   created_at/created  -> createdAt (epoch ms, extra field for the committer)
- *   collection.$id / collectionId -> collectionSourceIds (membership)
- *   tags[]              -> per-resource tags
- *   collections[]       -> ParsedRaindropCollection (parent kept as source id)
- *   tags[] (top level)  -> ParsedRaindropTag.usageCount (count, else derived)
- *
- * source is always "import"; faviconUrl is empty (not an exported field).
- */
+/** Raindrop.io JSON parser into validated resource inputs plus collection, tag and membership data; invalid records are skipped. */
 import { z } from "zod";
 import {
   canonicalizeUrl,
@@ -28,7 +7,6 @@ import {
   type ResourceType,
 } from "@fluid-deck/core";
 
-/** Stable, user-facing failure for structurally unusable export files. */
 export class RaindropParseError extends Error {
   constructor(message: string) {
     super(message);
@@ -37,7 +15,6 @@ export class RaindropParseError extends Error {
 }
 
 export interface ParsedRaindropCollection {
-  /** Raindrop `_id`, stringified; parents reference this value. */
   sourceId: string;
   name: string;
   parentSourceId: string | null;
@@ -50,7 +27,6 @@ export interface ParsedRaindropTag {
 }
 
 export type ParsedRaindropResource = z.output<typeof resourceInputSchema> & {
-  /** Raindrop `created_at`/`created`, epoch ms. Absent when missing/invalid. */
   createdAt?: number;
   collectionSourceIds: string[];
   tags: string[];
@@ -225,10 +201,6 @@ function parseTopLevelTags(
   return tags;
 }
 
-/**
- * Parses an already-decoded Raindrop export payload (IMPORT-003 guards depth,
- * prototype keys and record counts before calling this).
- */
 export function parseRaindropPayload(payload: unknown): RaindropParseResult {
   const envelope = envelopeSchema.safeParse(payload);
   if (!envelope.success) {
@@ -345,10 +317,7 @@ export function parseRaindropPayload(payload: unknown): RaindropParseResult {
   };
 }
 
-/**
- * Parses a Raindrop export. Invalid individual records are skipped and reported
- * in `skipped`; only a structurally unusable file throws `RaindropParseError`.
- */
+/** Parses a Raindrop export; invalid records are skipped and only a structurally unusable file throws. */
 export function parseRaindropJson(json: string): RaindropParseResult {
   let payload: unknown;
   try {

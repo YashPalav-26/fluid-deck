@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-007 - HTML/Markdown/CSV exports over the shared snapshot.
- * jsdom is needed for Blob and because HTML round-trip validation imports DOMPurify.
- */
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE, resourceSchema, type Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
@@ -23,7 +19,6 @@ beforeEach(() => {
   db = fixture.db;
 });
 
-/** RFC 4180 parser: enough to prove quoting/escaping round-trips. */
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -99,9 +94,7 @@ describe("IMPORT-007: export formats", () => {
     expect(html).toContain('TAGS="reading"');
     expect(html).not.toContain("https://gone.example/");
 
-    // Beta has no collection: top level, before the first folder.
     expect(html.indexOf("https://beta.example/two")).toBeLessThan(html.indexOf(">Dev</H3>"));
-    // Tools is nested inside Dev.
     const devAt = html.indexOf(">Dev</H3>");
     const toolsAt = html.indexOf(">Tools</H3>");
     expect(devAt).toBeLessThan(toolsAt);
@@ -277,7 +270,6 @@ describe("IMPORT-007: export formats", () => {
     ).blob.text();
     expect(html).toContain(">Dev / Tools</H3>");
     expect(html).not.toContain(">Tools</H3>");
-    // Root list + one flat folder; the nested export has root + Dev + Tools.
     expect(html.split("<DL><p>")).toHaveLength(3);
     expect(html.indexOf("https://beta.example/two")).toBeLessThan(html.indexOf("Dev / Tools"));
 

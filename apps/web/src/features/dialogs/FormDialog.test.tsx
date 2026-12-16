@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Create/Rename Collection and Create/Rename Tag all route through this form.
- * It must render inside the upgraded DialogShell as a named, labelled dialog.
- */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";

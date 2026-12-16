@@ -119,7 +119,6 @@ describe("search (SEARCH-002)", () => {
     const r = makeResource(1, "Unrelated", {
       url: "https://github.com/foo/react-hooks",
     } as Partial<Resource>);
-    // rebuild canonicalUrl/domain to match
     const fixed = {
       ...r,
       canonicalUrl: "https://github.com/foo/react-hooks",
@@ -136,9 +135,7 @@ describe("search (SEARCH-002)", () => {
     expect(() => searchIndex(index, "!!!")).not.toThrow();
   });
 
-  // SEARCH-004: Incremental update on write — after a resource's searchable
-  // fields are updated via Dexie commit, the in-memory MiniSearch index is
-  // synchronised through applyUpsert, so a subsequent query reflects the change.
+  // After a Dexie commit updates searchable fields, the in-memory index is synced via applyUpsert.
   it("resource edit becomes searchable after Dexie commit", async () => {
     const database = new FluidDeckDatabase(`fluid-deck-sr-test-${crypto.randomUUID()}`);
     await database.open();
@@ -148,13 +145,11 @@ describe("search (SEARCH-002)", () => {
         makeResource(1, "React Hooks Guide", { description: "Learn React hooks" }),
       );
 
-      // Initial index + query.
       await rebuildSearchIndex(database);
       const state = getSearchIndexState();
       expect(state.status).toBe("ready");
       expect(searchResources(state.index!, "react").map((r) => r.id)).toContain(id);
 
-      // Update the title through a Dexie write (the commit).
       await database.resources.update(id, { title: "React Hooks Complete" });
       const stored = await database.resources.get(id);
       expect(stored?.title).toBe("React Hooks Complete");
@@ -163,7 +158,6 @@ describe("search (SEARCH-002)", () => {
       // index is updated in place through applyUpsert, without a rebuild.
       await syncResource(database, id);
 
-      // The updated resource is findable under its new title.
       const live = getSearchIndexState();
       expect(searchResources(live.index!, "complete").map((r) => r.id)).toContain(id);
       // The document was replaced, not dropped: the old term still matches.

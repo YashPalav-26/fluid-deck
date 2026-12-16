@@ -1,26 +1,9 @@
-/**
- * NavItem — one sidebar row, rendered by Animate UI's `SidebarMenuButton`.
- * Active state is a surface step plus a 2px accent marker at the leading edge;
- * nothing else in the row is coloured. Hovering or focusing a row hands the
- * sidebar's single highlight surface to it, which glides across on the
- * primitive's spring.
- *
- * Collapsed, the row becomes an icon and gains a tooltip: the label is never
- * simply dropped — it stays in the accessible name and fades out through a
- * light blur, as Animate UI's sidebar does with its labels.
- *
- * The marker is a shared element (`layoutId`): navigating slides it from the
- * old row to the new one instead of blinking out and in. Each Sidebar instance
- * is wrapped in its own `LayoutGroup` by `AppShell`, so the docked rail and the
- * mobile drawer never animate into each other. Reduced motion is handled by the
- * app's `MotionConfig reducedMotion="user"`.
- */
+/** Sidebar row on Animate UI's menu button; collapsed rows keep their accessible name and the active marker shares a layoutId. */
 import type { LucideIcon } from "lucide-react";
 import * as m from "motion/react-m";
 import { SidebarMenuButton, SIDEBAR_HIGHLIGHT_SPRING } from "./ui/animate/sidebar.tsx";
 import { Tooltip } from "./ui/Tooltip.tsx";
 
-/** Animate UI's sidebar highlight spring. */
 export const NAV_HIGHLIGHT_SPRING = SIDEBAR_HIGHLIGHT_SPRING;
 
 interface NavItemProps {

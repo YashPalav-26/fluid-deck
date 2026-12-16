@@ -1,7 +1,4 @@
-/**
- * DB-008 — key-value preferences (Phase 2.2 §1). Reads fall back to the approved
- * defaults, so nothing must be written before the first launch.
- */
+/** Key-value preferences; reads fall back to defaults. */
 import { DEFAULT_PREFERENCES, preferenceSchema, type PreferenceKey } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { parseOrThrow } from "./errors.ts";
@@ -24,7 +21,6 @@ export async function setPreference(
   await database.preferences.put(valid);
 }
 
-/** Approved defaults overlaid with stored rows. */
 export async function getAllPreferences(
   database: FluidDeckDatabase,
 ): Promise<Record<string, string>> {

@@ -1,8 +1,3 @@
-/**
- * Share-target intake: the two shapes Android sends, the rejection of anything
- * that is not an http(s) link, and the canonical-URL dedup that makes a repeat
- * share a no-op instead of a second row.
- */
 import { describe, expect, it } from "vitest";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { listResources } from "../repositories/resources.ts";

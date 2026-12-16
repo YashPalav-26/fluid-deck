@@ -1,14 +1,4 @@
-/**
- * IMPORT-005 — preview-first import dialog.
- * IMPORT-009 — file picker, per-batch progress, warnings, error summary + re-run.
- *
- * Flow: pick a file -> validate (IMPORT-003) -> read-only preview (counts +
- * conflicts) -> per-conflict resolution or "apply to all" -> commit (IMPORT-004
- * with IMPORT-005 resolutions) -> summary. Nothing is written before the user
- * confirms, and dismissal leaves the database untouched. Conflicts are
- * re-checked inside the commit transaction, so a stale preview can never act on
- * the wrong row. A failed run keeps its checkpoint, so "Re-run" resumes.
- */
+/** Preview-first import dialog: nothing writes before confirm, conflicts are re-checked inside the commit transaction, and failed runs resume from a checkpoint. */
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { db as defaultDatabase } from "../../persistence/db.ts";
@@ -55,9 +45,7 @@ interface ImportProblem {
 interface ImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Injectable for tests; defaults to the app database. */
   database?: FluidDeckDatabase;
-  /** Injectable for tests; defaults to browser localStorage checkpoint store. */
   checkpointStore?: CheckpointStore;
 }
 

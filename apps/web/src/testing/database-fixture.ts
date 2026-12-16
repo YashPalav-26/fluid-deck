@@ -3,10 +3,7 @@ import { afterEach, beforeEach } from "vitest";
 import { FluidDeckDatabase } from "../persistence/db.ts";
 import { clearQuarantine } from "../persistence/quarantine.ts";
 
-/**
- * One throwaway database per test (`fake-indexeddb`), closed and deleted afterwards.
- * Behaviour is simulated IndexedDB, not a real browser — see the Sprint 2 report.
- */
+/** Throwaway fake-indexeddb database per test, closed and deleted afterwards. */
 export function useTestDatabase(): { readonly db: FluidDeckDatabase } {
   let database: FluidDeckDatabase;
 

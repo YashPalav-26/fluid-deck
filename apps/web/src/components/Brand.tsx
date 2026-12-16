@@ -1,13 +1,4 @@
-/**
- * Brand — the deck mark plus the wordmark.
- *
- * The mark is `FluidDeckLogo`, one SVG geometry shared with the favicon, the
- * extension toolbar icons and the popup header. It keeps the 28px box the old
- * CSS fan occupied, so the rail's header row does not move by a pixel.
- *
- * `compact` keeps the accessible name while showing only the mark — the rail
- * still announces the product name "Fluid Deck" and the heading contract survives collapsing.
- */
+/** Deck mark plus wordmark; shares the mark geometry with the favicon and extension icons. */
 import { cn } from "@fluid-deck/ui";
 import { FluidDeckLogo } from "./BrandLogo.tsx";
 

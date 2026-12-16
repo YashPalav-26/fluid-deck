@@ -1,9 +1,4 @@
-/**
- * DB-002 / DB-003 — collections: nesting, U1 fractional ordering, U2 depth warning.
- *
- * IndexedDB cannot index `null`, so top-level siblings are found with a filter;
- * nested siblings use the `parentId` index. Collection deletes never touch resources.
- */
+/** Collections: top-level siblings are filtered because IndexedDB cannot index null; deletes never touch resources. */
 import {
   collectionInputSchema,
   collectionPatchSchema,
@@ -79,7 +74,6 @@ async function assertSiblingNameFree(
   }
 }
 
-/** True when `candidateParentId` is `id` itself or one of its descendants. */
 async function wouldCreateCycle(
   database: FluidDeckDatabase,
   id: string,
@@ -186,11 +180,7 @@ export async function reparentCollection(
   });
 }
 
-/**
- * U1 — places `id` between two siblings (either side may be `null`). When the gap
- * between neighbours is exhausted, all siblings are resequenced in the same
- * transaction before the midpoint is recomputed.
- */
+/** Resequences siblings in the same transaction when the fractional gap is exhausted. */
 export async function reorderCollection(
   database: FluidDeckDatabase,
   id: string,
@@ -238,10 +228,7 @@ export async function reorderCollection(
   });
 }
 
-/**
- * Non-destructive delete (FR-ORG-005): children move up to the deleted parent's
- * parent, membership rows are removed, resources themselves are untouched.
- */
+/** Non-destructive delete: children move to the grandparent and membership rows are removed. */
 export async function deleteCollection(
   database: FluidDeckDatabase,
   id: string,

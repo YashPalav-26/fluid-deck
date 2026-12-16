@@ -1,36 +1,18 @@
-/**
- * Trash counting — one boundary rule, two numbers.
- *
- * The Danger zone shows two counts: how many items are in trash, and how many
- * of those are already past the retention window. Both are derived from the
- * same trashed rows and the same rule, and the repository's delete selection
- * uses this rule too, so a button can never announce a count that its own
- * delete path would not produce.
- *
- * "Older than `retentionDays`" means `deletedAt` is strictly before
- * `now - retentionDays * 86_400_000`. An item sitting exactly on that
- * boundary is not expired yet.
- */
+/** Shared trash boundary rule: deletedAt strictly before now - retentionDays; counts and deletes use the same rule. */
 import type { Resource } from "@fluid-deck/core";
 
 export const DAY_MS = 86_400_000;
 
 export interface TrashCounts {
-  /** Every item currently in trash, whatever its age. */
   totalTrashCount: number;
-  /** Items in trash that are past the retention window. */
   expiredTrashCount: number;
 }
 
-/**
- * The instant a trashed item becomes eligible for purge. Exported so the
- * delete path and the count path cannot drift apart.
- */
+/** Purge eligibility instant, shared by the delete and count paths. */
 export function trashExpiryCutoff(retentionDays: number, now: number = Date.now()): number {
   return now - retentionDays * DAY_MS;
 }
 
-/** True when the item was trashed strictly before the cutoff. */
 export function isTrashExpired(
   deletedAt: number,
   retentionDays: number,
@@ -39,10 +21,7 @@ export function isTrashExpired(
   return deletedAt < trashExpiryCutoff(retentionDays, now);
 }
 
-/**
- * Counts trashed rows. Rows that are not trashed are ignored, so the total is
- * the size of the trash and not the size of whatever list was passed in.
- */
+/** Counts trashed rows only; a non-trashed row in the input is ignored. */
 export function countTrash(
   resources: readonly Resource[],
   retentionDays: number,

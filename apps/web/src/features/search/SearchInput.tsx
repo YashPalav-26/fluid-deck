@@ -1,14 +1,4 @@
-/**
- * UI-004 - header search input (Frontend architecture §1: debounced 150ms).
- * The input owns only the draft text; the query itself lives in the URL, so
- * back/forward and refresh stay authoritative.
- *
- * Two rules keep those sources from fighting:
- * - the pending debounce is cancelled whenever the URL value changes, so an
- *   external navigation (trash, back/forward, palette) can never be undone by
- *   a queued keystroke;
- * - clearing bypasses the debounce so the grid returns immediately.
- */
+/** Header search input: the draft lives here, the query in the URL. URL changes cancel the pending debounce, and clearing bypasses it. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Search, X } from "lucide-react";

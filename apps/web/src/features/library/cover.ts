@@ -1,11 +1,4 @@
-/**
- * Cover art for resources without a thumbnail.
- *
- * The fallback must be deterministic — the same domain always gets the same
- * cover — so a grid of unillustrated links still reads as a library rather
- * than a wall of identical grey boxes. Hue is derived from the domain string
- * only; nothing here touches the network.
- */
+/** Deterministic cover art for resources without a thumbnail; hue comes from the domain only, no network. */
 import type { CSSProperties } from "react";
 import { httpUrlSchema } from "@fluid-deck/core";
 
@@ -20,19 +13,13 @@ function domainHue(domain: string): number {
   return HUES[hash % HUES.length]!;
 }
 
-/**
- * First letter of the registrable label: `www.figma.com` -> `F`.
- * Used only by the compact frames, where a word cannot fit.
- */
+/** First letter of the registrable label (www.figma.com -> F), for compact frames. */
 export function monogramFor(domain: string): string {
   const label = domain.replace(/^www\./, "").split(".")[0] ?? "";
   return (label.charAt(0) || "?").toUpperCase();
 }
 
-/**
- * The site, not the host: a subdomain is dropped (`api.empero.org` -> `empero.org`)
- * so the fallback names the brand a reader recognises.
- */
+/** Drops subdomains so the fallback names the brand (api.empero.org -> empero.org). */
 function registrableLabels(domain: string): string[] {
   const cleaned = domain
     .trim()
@@ -44,11 +31,7 @@ function registrableLabels(domain: string): string[] {
   return labels.length > 2 ? labels.slice(-2) : labels;
 }
 
-/**
- * A short brand label for the domain: `gpt.me` -> `GPT`, `figma.com` -> `Figma`.
- * Acronyms and product names of four characters or fewer are upper-cased, longer
- * words get a capital letter.
- */
+/** Short brand label: four characters or fewer are upper-cased, longer words get a capital. */
 export function brandLabelFor(domain: string): string {
   const [brand = ""] = registrableLabels(domain);
   if (brand === "") return "";
@@ -79,11 +62,7 @@ function isUrlLike(value: string, domain: string): boolean {
   return lower === host || lower === domain.trim().toLowerCase() || lower.startsWith(`${host}/`);
 }
 
-/**
- * The name printed over the fallback cover. The page title is preferred because
- * it is the brand the reader saw; a title that is missing, a bare URL, or just
- * the host is replaced by the domain word: `gpt.me` -> `GPT.me`.
- */
+/** Cover title prefers the page title; a missing, URL-like or host-only title falls back to the domain word. */
 export function siteNameFor(title: string, domain: string): string {
   const labels = registrableLabels(domain);
   const fallback = [brandLabelFor(domain), ...labels.slice(1)]
@@ -107,7 +86,6 @@ export function coverStyle(domain: string): CSSProperties {
   };
 }
 
-/** Thumbnails and favicons are only ever absolute http(s) URLs. */
 export function safeImageUrl(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   return httpUrlSchema.safeParse(raw).success ? raw : undefined;

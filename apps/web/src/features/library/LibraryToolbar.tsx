@@ -1,11 +1,4 @@
-/**
- * View switch — grid or list. A segmented control, because it is one choice
- * between two states and a dropdown would hide the alternative.
- *
- * The pressed background is a shared element, so the highlight travels between
- * the two buttons instead of switching off and on. `aria-pressed` stays the
- * source of truth for assistive tech.
- */
+/** Grid/list switch; the pressed background is a shared element and aria-pressed stays the source of truth. */
 import { LayoutGrid, Rows3 } from "lucide-react";
 import { LayoutGroup } from "motion/react";
 import * as m from "motion/react-m";

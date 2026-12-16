@@ -1,8 +1,3 @@
-/**
- * EXT-004 — repository support for the bridge: capture ID becomes the
- * resource id (idempotency), tag names are resolved in the same transaction,
- * and unknown membership IDs are dropped for untrusted bridge input.
- */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";

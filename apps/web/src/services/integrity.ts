@@ -1,18 +1,4 @@
-/**
- * M9 durability — export checksums and the library health report.
- *
- * Two jobs, both read-only until the user asks for a repair:
- *
- * 1. `computeSha256` hashes export text so a downloaded JSON backup can prove it
- *    was not changed in transit or on disk. The export writes an empty checksum,
- *    hashes that exact text, then fills the value in, so verification is
- *    byte-stable: no re-serialization, no key ordering rules.
- * 2. `runLibraryIntegrityCheck` wraps the boot check (`persistence/integrity.ts`)
- *    and adds the three problems that check does not model: resources without a
- *    usable canonical URL, two resources on the same canonical URL, and a
- *    collection whose parent is gone. `repairLibraryOrphans` removes only join
- *    rows and fixes only tag counters — it never deletes a resource.
- */
+/** Export checksum verification (empty checksum then hash) and the library health check; repairs only touch join rows and tag counters. */
 import { collectionSchema, resourceSchema, tagSchema } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
@@ -22,10 +8,8 @@ import {
   type UsageMismatch,
 } from "../persistence/integrity.ts";
 
-/** Checksum field name in the JSON export envelope. */
 export const CHECKSUM_FIELD = "checksum";
 
-/** The checksum value is a lowercase hex SHA-256 digest. */
 const CHECKSUM_PATTERN = /"checksum":"([0-9a-f]{64})?"/;
 
 export type ChecksumVerdict = "valid" | "invalid" | "missing";
@@ -34,7 +18,6 @@ function hex(bytes: ArrayBuffer): string {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** SHA-256 as lowercase hex. Throws when the browser has no Web Crypto. */
 export async function computeSha256(payload: string): Promise<string> {
   return computeSha256Bytes(new TextEncoder().encode(payload));
 }
@@ -47,10 +30,7 @@ export async function computeSha256Bytes(bytes: Uint8Array): Promise<string> {
   return hex(await subtle.digest("SHA-256", view));
 }
 
-/**
- * True when `text` carries a checksum. The export writes `"checksum":""` and
- * fills it in later, so an empty value means the hash step failed, not tampering.
- */
+/** True when text carries a checksum; an empty value means the hash step failed, not tampering. */
 export function hasChecksum(text: string): boolean {
   const match = CHECKSUM_PATTERN.exec(text);
   return match !== null && (match[1]?.length ?? 0) === 64;
@@ -64,11 +44,7 @@ export function checksumPayload(text: string): string | null {
   return `${text.slice(0, match.index)}"checksum":""${text.slice(match.index + match[0].length)}`;
 }
 
-/**
- * Verifies a JSON export read from disk. `"missing"` is silent on import (older
- * files and other exporters have no checksum); `"invalid"` means the bytes
- * changed after the file was written.
- */
+/** Verifies JSON export bytes; missing checksum is silent, invalid means the bytes changed. */
 export async function verifyExportChecksum(text: string): Promise<ChecksumVerdict> {
   const match = CHECKSUM_PATTERN.exec(text);
   if (!match || (match[1]?.length ?? 0) !== 64) return "missing";
@@ -87,17 +63,11 @@ export interface LibraryHealthReport {
   ok: boolean;
   checkedAt: number;
   counts: IntegrityReport["counts"];
-  /** Rows that failed the strict schema; quarantined, never deleted. */
   invalid: IntegrityIssue[];
-  /** Join rows whose parent resource, collection or tag is gone. */
   orphanJoins: IntegrityIssue[];
-  /** Tag rows whose stored counter disagrees with the join table. */
   usageMismatches: UsageMismatch[];
-  /** Resources with no usable canonical URL. */
   missingCanonicalUrl: IntegrityIssue[];
-  /** Two or more resources on the same canonical URL. */
   duplicateCanonicalUrls: IntegrityIssue[];
-  /** Collections whose `parentId` points at a collection that is gone. */
   brokenParents: IntegrityIssue[];
 }
 
@@ -112,7 +82,6 @@ function isHealthy(report: Omit<LibraryHealthReport, "ok" | "checkedAt">): boole
   );
 }
 
-/** On-demand and startup check. Reads only; repairs are a separate click. */
 export async function runLibraryIntegrityCheck(
   database: FluidDeckDatabase,
 ): Promise<LibraryHealthReport> {
@@ -186,20 +155,13 @@ export async function runLibraryIntegrityCheck(
 }
 
 export interface RepairOutcome {
-  /** Join rows deleted because a parent was missing. */
   removedJoins: number;
-  /** Reader article rows deleted because their resource is gone. */
   removedArticles: number;
-  /** Tag rows whose counter was rewritten to the join-table truth. */
   fixedUsageCounts: number;
   report: LibraryHealthReport;
 }
 
-/**
- * Deletes join rows whose parent resource, collection or tag is gone, and writes
- * the real join count back to every drifted tag. Resources, collections and tags
- * themselves are never deleted: a corrupt row is the user's to inspect.
- */
+/** Repairs orphan join rows and tag counts only; corrupt resources, collections and tags are never deleted. */
 export async function repairLibraryOrphans(database: FluidDeckDatabase): Promise<RepairOutcome> {
   let removedJoins = 0;
   let removedArticles = 0;

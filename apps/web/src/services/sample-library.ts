@@ -1,17 +1,4 @@
-/**
- * Stage 0 onboarding — one-click sample library.
- *
- * A first-time visitor sees an empty deck and has to guess what the app is for.
- * This seeds a small, realistic library (three collections, ten curated links,
- * a handful of tags) so the grid, the sidebar, the facets and search all have
- * something to show.
- *
- * Idempotency is the contract: every resource is keyed by its canonical URL, so
- * a second run adds nothing and reports `addedCount: 0`. Collections are matched
- * by normalized name at the top level and reused rather than recreated, and tags
- * go through `ensureTags`, which is already create-or-get. Running this twice
- * must leave the database byte-identical to running it once.
- */
+/** One-click sample library; idempotent via canonical URL, normalized collection names and ensureTags. */
 import type { ResourceType } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
@@ -26,7 +13,6 @@ export interface SampleResource {
   title: string;
   description: string;
   type: ResourceType;
-  /** Top-level collection name; created on demand and reused on later runs. */
   collection: string;
   tags: readonly string[];
 }
@@ -124,17 +110,11 @@ export const SAMPLE_RESOURCES: readonly SampleResource[] = [
 ];
 
 export interface LoadSampleLibraryResult {
-  /** Resources actually written by this call. */
   addedCount: number;
-  /** Resources already present (matched by canonical URL) and left untouched. */
   skippedCount: number;
 }
 
-/**
- * Finds a top-level collection by normalized name, or creates it. Matching on
- * the same normalization the repository uses for its uniqueness check means a
- * user-created "design systems" is reused, not duplicated.
- */
+/** Finds or creates a top-level collection by normalized name, matching repository uniqueness. */
 async function ensureCollection(database: FluidDeckDatabase, name: string): Promise<string> {
   const normalized = normalizeCollectionName(name);
   const existing = (await listSiblings(database, null)).find(
@@ -145,10 +125,7 @@ async function ensureCollection(database: FluidDeckDatabase, name: string): Prom
   return collection.id;
 }
 
-/**
- * Seeds the sample library. Safe to call repeatedly: resources dedupe on
- * canonical URL, collections on normalized name, tags on normalized name.
- */
+/** Seeds the sample library safely on repeated calls. */
 export async function loadSampleLibrary(
   database: FluidDeckDatabase,
 ): Promise<LoadSampleLibraryResult> {

@@ -1,7 +1,4 @@
-/**
- * SEARCH-008 Search Worker entrypoint. Vite emits this as a separate module
- * worker; it imports the shared tokenizer/MiniSearch engine and never Dexie.
- */
+/** Separate module worker entrypoint; imports the shared engine, never Dexie. */
 import { SearchWorkerCore } from "./search-worker-core.ts";
 import type { WorkerSearchRequest, WorkerSearchResponse } from "./search-worker-protocol.ts";
 

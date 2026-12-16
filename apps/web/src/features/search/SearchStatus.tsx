@@ -1,9 +1,4 @@
-/**
- * UI-004 - search status line. One polite live region reports indexing,
- * loading, error, partial-index and count/truncation so screen readers hear
- * the same state sighted users see. Capped results are never presented as
- * the complete result set.
- */
+/** Polite live region reporting indexing, loading, error, partial index and count/truncation. */
 import { useSearchIndex } from "../../hooks/search-index.ts";
 
 interface SearchStatusProps {

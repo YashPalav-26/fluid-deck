@@ -1,7 +1,3 @@
-/**
- * IMPORT-004 — batch persistence + checkpoint resume, against fake-indexeddb.
- * Transaction boundaries are observed through committed rows, not mocks.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import path from "path";
@@ -733,9 +729,7 @@ describe("IMPORT-004: import-to-search synchronization", () => {
 
     const state = getSearchIndexState();
     const indexed = searchResources(state.index!, "rollback-search");
-    // The committed batch is indexed...
     expect(indexed).toHaveLength(500);
-    // ...and the row whose batch rolled back is not.
     expect(indexed.some((r) => r.url.endsWith("/500"))).toBe(false);
   });
 
@@ -776,7 +770,6 @@ describe("IMPORT-004: import-to-search synchronization", () => {
   });
 
   it("tracks pending upserts when an import runs before the search index exists and replays on flush", async () => {
-    // Ensure no live index exists for this database yet (import runs first).
     await commitImport(
       db,
       makeImport([titled("https://pending.example/one", "Quantum Pending Bookmark")]),

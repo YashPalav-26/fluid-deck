@@ -1,43 +1,5 @@
 /**
- * Animate UI's Blur primitive, ported for Fluid Deck.
- *
- * Source: registry item `primitives-effects-blur`
- * (https://animate-ui.com/docs/primitives/animate-ui/blur), files
- * `registry/primitives/effects/blur/index.tsx` and
- * `registry/hooks/use-is-in-view/index.tsx`.
- *
- * Kept from the source:
- * - the element's `filter` goes from `blur(${initialBlur}px)` to
- *   `blur(${blur}px)` on `{ type: 'spring', stiffness: 200, damping: 20 }`,
- *   about 250ms from a 10px blur to sharp;
- * - `delay` is in **milliseconds** and is added to the transition's own delay
- *   (`delay / 1000`), so callers think in ms and Motion gets seconds;
- * - `inView` gates the start on the element entering the viewport,
- *   `inViewOnce` defaults to true (animate the first time only), and
- *   `inViewMargin` sets where that counts from;
- * - `Blur` renders a motion element with the caller's props spread last, so a
- *   caller can still supply its own className and attributes;
- * - `Blurs` wraps each child in a `Blur` and adds `holdDelay` per index
- *   (100ms between neighbours in the docs' example).
- *
- * Adapted for this app:
- * - `m.div` / `m.li` instead of `motion.div`: the app runs `LazyMotion strict`,
- *   which forbids the full component and keeps the feature bundle out of the
- *   entry chunk;
- * - no `asChild` / `Slot`: `as="li"` renders a real `li`, so a list keeps its
- *   `ul > li` shape without cloning a child element;
- * - `duration` (seconds) is a shortcut for a tween, for a caller that wants a
- *   fixed time instead of the spring; `transition` still wins over both;
- * - reduced motion renders at rest: `initial={false}` jumps straight to the
- *   final filter, so nothing blurs, nothing waits, and the content is readable
- *   immediately (Animate UI still blurs here; the OS preference is stricter in
- *   this app than in the docs);
- * - `Blurs` caps its stagger at `holdDelayCap` (160ms) so the last card of a
- *   long batch never waits behind the first ones;
- * - `blurStaggerDelay(index)` is the product's 20ms step / 160ms cap, shared by
- *   every surface so grids, rows and sections arrive on the same rhythm;
- * - `data-blur-state`, `data-blur-motion` and `data-blur-delay` describe what
- *   the wrapper is doing, which is what the tests and a debugging session read.
+ * Animate UI Blur primitive adapted for LazyMotion strict: delays are milliseconds, reduced motion starts at rest, and stagger caps at 160ms.
  */
 import { useRef, type ReactElement, type ReactNode, type RefObject } from "react";
 import {
@@ -55,7 +17,6 @@ export const BLUR_STAGGER_STEP_MS = 20;
 /** No item waits longer than this, however long the batch is. */
 export const BLUR_STAGGER_CAP_MS = 160;
 
-/** The product's stagger, in milliseconds. */
 export function blurStaggerDelay(index: number): number {
   return Math.min(index * BLUR_STAGGER_STEP_MS, BLUR_STAGGER_CAP_MS);
 }
@@ -84,13 +45,9 @@ export interface BlurProps extends Omit<
 > {
   children?: ReactNode;
   className?: string;
-  /** Milliseconds to wait, added to the transition's own delay. */
   delay?: number;
-  /** Blur the element starts from, in pixels. */
   initialBlur?: number;
-  /** Blur the element ends at, in pixels. */
   blur?: number;
-  /** Fixed time in seconds instead of the default spring. */
   duration?: number;
   transition?: Transition;
   inView?: boolean;
@@ -100,7 +57,6 @@ export interface BlurProps extends Omit<
   as?: BlurAs;
 }
 
-/** The `m` components are one shape here; only the tag differs. */
 function elementFor(as: BlurAs) {
   return (as === "li" ? m.li : m.div) as typeof m.div;
 }
@@ -179,9 +135,7 @@ export function Blur({
 
 export interface BlursProps extends Omit<BlurProps, "children"> {
   children: ReactElement | ReactElement[];
-  /** Milliseconds added between neighbours. */
   holdDelay?: number;
-  /** The longest wait any child takes, in milliseconds. */
   holdDelayCap?: number;
 }
 

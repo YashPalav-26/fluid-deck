@@ -1,10 +1,4 @@
-/**
- * Create / rename / delete for a collection, in one place.
- *
- * The sidebar tree and the collections page offered the same three dialogs with
- * the same repository calls and the same invalidation; this module owns that
- * once, so a change to collection rules cannot land in only one of them.
- */
+/** Collection create/rename/delete dialogs shared by the sidebar tree and the collections page. */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isDepthWarning, type Collection } from "@fluid-deck/core";
@@ -57,7 +51,6 @@ export function useCollectionDialogs(): CollectionDialogsController {
     if (!state || state.kind === "delete") return;
     setPending(true);
     setError(null);
-    // Only a create announces an id; a rename celebrates nothing.
     let createdId: string | null = null;
     try {
       if (state.kind === "create") {
@@ -65,14 +58,13 @@ export function useCollectionDialogs(): CollectionDialogsController {
         if (parentId) {
           const depth = await getCollectionDepth(db, parentId);
           if (isDepthWarning(depth + 1)) {
-            // U2: warn, never block.
+            // Depth warning: warn, never block.
             setError(
               `Depth warning: this collection will be at level ${depth + 1} (warn at 4). You can still create it.`,
             );
           }
         }
         const { collection } = await createCollection(db, { name: value.trim(), parentId });
-        // The new row celebrates itself once the tree re-reads it.
         createdId = collection.id;
       } else {
         await renameCollection(db, state.collection.id, value.trim());

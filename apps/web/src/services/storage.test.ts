@@ -1,7 +1,3 @@
-/**
- * The storage readout is pure arithmetic and copy, so it is pinned here without
- * a browser: a threshold that drifts would change what the user is told.
- */
 import { describe, expect, it, vi } from "vitest";
 import {
   formatBytes,

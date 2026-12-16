@@ -1,15 +1,4 @@
-/**
- * IMPORT-006 - streaming JSON export.
- *
- * Serializes the shared export snapshot (`export/source.ts`) in 500-record chunks:
- * one `JSON.stringify` per chunk, concatenated into Blob parts, so the whole library
- * is never one giant string.
- *
- * Shape: Raindrop-compatible envelope (`result`/`items`/`collections`/`tags`) so the
- * IMPORT-002 parser can read a file we wrote, extended with the fields Raindrop has no
- * name for. A resource in several collections keeps every membership in
- * `collectionIds`; `collection` mirrors the first one for import compatibility.
- */
+/** Streaming JSON export in 500-record chunks; Raindrop-compatible envelope with collectionIds preserving all memberships. */
 import type { Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { CHECKSUM_FIELD, computeSha256Bytes } from "../services/integrity.ts";
@@ -17,7 +6,6 @@ import type { ExportFile, ExportScope, ExportSource } from "./source.ts";
 import { exportFilename, loadExportSource } from "./source.ts";
 
 export const EXPORT_FORMAT_VERSION = 1;
-/** Approved block size: one serialized chunk per 500 records. */
 export const EXPORT_CHUNK_SIZE = 500;
 
 export type JsonExport = ExportFile;
@@ -43,7 +31,6 @@ interface ExportItem {
   /** Raindrop's single-folder field; the parser reads this one back. */
   collection: { $id: string } | null;
   tags: string[];
-  /** Reader article + highlights (Stage 1). Omitted when the resource has none. */
   article?: {
     text: string;
     html: string;
@@ -106,12 +93,7 @@ async function checksumOf(parts: readonly BlobPart[]): Promise<string | null> {
   }
 }
 
-/**
- * Chunked serialization: one `JSON.stringify` per 500 records, no giant string.
- *
- * The checksum is the SHA-256 of the file text with `"checksum":""`, so the
- * import can verify the bytes it read without re-serializing the payload.
- */
+/** Checksum is SHA-256 of the file text with an empty checksum field, so import verifies bytes without re-serializing. */
 async function serialize(
   items: readonly ExportItem[],
   source: ExportSource,

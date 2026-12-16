@@ -1,16 +1,4 @@
-/**
- * UI-005 / K1 — command palette. `cmdk` filters its item list (it is not a
- * search index; keyword retrieval is M7 / SEARCH-002). Every action mutates
- * Dexie and then invalidates TanStack queries post-commit, or navigates by
- * setting URL view state.
- *
- * The surface is the app's Animate UI dialog primitive (`surface="pop"`): it
- * enters from 0.96 and a 4px blur and leaves the same way, behind an
- * `AnimatePresence` gate, under a `prefers-reduced-motion` check. `cmdk` keeps
- * its own keyboard model (roving selection, type to filter), which is the
- * reason not to rebuild it on a menu primitive; it is now the content of the
- * dialog instead of its own `Command.Dialog`.
- */
+/** Command palette: cmdk handles filtering and roving selection; every action mutates Dexie then invalidates queries, and the surface is the Animate UI pop dialog. */
 import { Command } from "cmdk";
 import {
   DialogContent,

@@ -1,8 +1,4 @@
-/**
- * SEARCH-008 worker core. Pure protocol/state machine behind the worker
- * entrypoint, so recovery and stale-message behaviour is testable without a
- * real Worker. It owns one disposable MiniSearch instance and no Dexie access.
- */
+/** Pure Worker protocol/state machine behind the entrypoint, testable without a real Worker. */
 import type MiniSearch from "minisearch";
 import { createMiniSearch, queryMiniSearch } from "./search-engine.ts";
 import type { SearchDocument, SearchDocumentMeta } from "./search-engine.ts";

@@ -1,9 +1,3 @@
-/**
- * UI-003 acceptance: mutations invalidate the resource queries AFTER the
- * Dexie commit, so the grid refetches fresh data. Tested at the
- * QueryClient level (no DOM): fetch -> write via repository ->
- * invalidateResourceQueries -> refetch reflects the write.
- */
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE } from "@fluid-deck/core";

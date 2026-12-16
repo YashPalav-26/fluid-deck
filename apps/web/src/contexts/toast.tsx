@@ -1,17 +1,4 @@
-/**
- * UI-009 — toast context (Phase 2.5 §4): transient feedback only.
- *
- * The rendering is Animate UI's toast (`components/ui/animate/toast.tsx`):
- * the queue and the timers live here, the motion lives there. The `useToast()`
- * API (`pushToast` / `dismissToast` / `toasts`) is unchanged, so no consumer
- * changes, and every toast keeps the `.deck-toast` class the stylesheet styles.
- * Toasts never carry user content and never substitute for a Dexie commit
- * message.
- *
- * Auto-dismiss is 4s. Hovering or focusing the stack pauses the timers, and
- * leaving restarts them — a pause is a pause, not a resumed remainder, so a
- * long look never eats the toast's last second.
- */
+/** Toast queue and 4s timers; hover/focus pauses timers and restarts them rather than resuming a remaining remainder. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {

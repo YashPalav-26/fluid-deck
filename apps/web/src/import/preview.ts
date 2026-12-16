@@ -1,9 +1,4 @@
-/**
- * IMPORT-005 - import preview (read-only) and the conflict data the resolution
- * UI needs. `previewImport` never writes; the commit re-checks every conflict
- * inside its batch transaction, so a preview that went stale between dialog and
- * commit cannot create a duplicate or apply the wrong row.
- */
+/** Read-only import preview; commit re-checks conflicts inside its transaction so a stale preview cannot act on the wrong row. */
 import { canonicalizeUrl } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { normalizeTagName } from "../repositories/tags.ts";
@@ -11,11 +6,9 @@ import type { ImportWarning, ValidatedImport } from "./validate.ts";
 
 export type ImportConflictResolution = "skip" | "update" | "add-to-collections";
 
-/** Decisions keyed by canonical URL (the approved conflict identity). */
 export type ImportResolutionMap = ReadonlyMap<string, ImportConflictResolution>;
 
 export interface ImportConflict {
-  /** Canonical URL — the key the resolution map is written against. */
   canonicalUrl: string;
   resourceIndex: number;
   incoming: { url: string; title: string };
@@ -23,12 +16,10 @@ export interface ImportConflict {
 }
 
 export interface ImportPreviewCounts {
-  /** Validated rows in the file (internal duplicates already removed). */
   resources: number;
   newResources: number;
   duplicates: number;
   collections: number;
-  /** Unique tag identities across the file and its per-resource tags. */
   tags: number;
   /** Records and fields dropped during validation; the reasons are in `warnings`. */
   skipped: number;
@@ -38,7 +29,6 @@ export interface ImportPreview {
   format: ValidatedImport["format"];
   counts: ImportPreviewCounts;
   conflicts: ImportConflict[];
-  /** Per imported collection, in source order. */
   collectionCounts: Array<{ name: string; count: number }>;
   warnings: ImportWarning[];
 }

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * UI-004 - route navigation invariants that only show up under fast user
- * input: two writes in the same tick must merge (not clobber), the same URL
- * must not add a history entry, trash clears the search-only params, and
- * popstate re-reads the URL.
- */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useViewState } from "./useViewState.ts";

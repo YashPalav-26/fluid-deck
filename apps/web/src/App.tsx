@@ -1,14 +1,4 @@
-/**
- * UI-001/UI-002/UI-003 shell + M5 additions (UI-005 palette, UI-008 inbox,
- * UI-010 settings) + UI-004 search. Single-route app: content is the grid,
- * the collections index, inbox, or settings depending on the `view` URL param
- * (`?view=trash|inbox|settings|collections`).
- *
- * Search routing rule: a non-empty `q` goes through the faceted Search
- * Service; an empty `q` stays on the lighter browse query, because the
- * faceted path recomputes facet counts over every candidate (~1.4-2.9s at
- * 10k) and would regress plain browsing.
- */
+/** Single-route app: `view` picks the surface; non-empty `q` takes the faceted Search Service because browsing must stay light at 10k. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "./components/AppShell.tsx";
@@ -88,8 +78,6 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const assignTag = useAssignTag();
   const loadSample = useLoadSampleLibrary();
   const install = useInstallPrompt();
-  // The header's "New collection" reuses the same dialog controller as the
-  // sidebar and the collections page.
   const collectionDialogs = useCollectionDialogs();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
@@ -130,9 +118,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     };
   }, [pushToast]);
 
-  // Stage 1 — Web Share Target intake. Android's share sheet lands on `/share`
-  // (or `?share=1`); the payload is saved once, then the URL is replaced with
-  // `/inbox` so a refresh never re-imports the same share.
+  // Web Share Target lands on /share or ?share=1; save once, then replace the URL with /inbox so refresh cannot re-import.
   useEffect(() => {
     if (!isShareLanding(window.location.pathname, window.location.search)) return;
     const params = new URLSearchParams(window.location.search);
@@ -168,8 +154,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     };
   }, [pushToast, queryClient]);
 
-  // Stage 1 — offline/update-ready toast. One prompt per session when a new
-  // service worker is waiting; the Reload action swaps into it.
+  // Offline/update-ready toast: one prompt per session when a new service worker is waiting; Reload swaps into it.
   useEffect(() => {
     if (!install.updateReady) return;
     pushToast("A new version is ready", {
@@ -177,7 +162,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
     });
   }, [install.updateReady, install.applyUpdate, pushToast]);
 
-  // UI-005 Ctrl/Cmd+K palette; UI-004 `/` focuses search unless typing.
+  // Ctrl/Cmd+K opens the palette; `/` focuses search unless typing.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {

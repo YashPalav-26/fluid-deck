@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The AnimatedSelect contract: it opens from the button, picks with a click or
- * the arrow keys, lights the hovered row, filters a long list, and keeps the
- * hidden native select in sync for `getByLabel` / `selectOption`.
- *
- * The last block is the modal case: inside `DialogShell` the list must render
- * in the dialog, hover and pick, and close on Escape without closing the dialog.
- */
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -71,7 +63,6 @@ function Picker({
 
 const trigger = () => screen.getByRole("button", { name: /^Fruit:/ });
 
-/** The same picker, mounted in a modal dialog. */
 function DialogPicker({ onChange }: { onChange?: (value: string) => void }) {
   const [value, setValue] = useState("");
   return (
@@ -107,7 +98,6 @@ describe("AnimatedSelect", () => {
     const onChange = vi.fn();
     render(<Picker onChange={onChange} />);
 
-    // The first press opens on the current choice, the second moves past it.
     fireEvent.keyDown(trigger(), { key: "ArrowDown" });
     expect(screen.getByRole("listbox")).toBeInTheDocument();
     fireEvent.keyDown(trigger(), { key: "ArrowDown" });

@@ -1,12 +1,4 @@
-/**
- * Sidebar navigation. Order is deliberate: the library itself first, then what
- * needs filing (inbox, collections, tags), then the two destinations that are
- * not part of the library at all, pinned to the bottom.
- *
- * The parts are Animate UI's sidebar (`ui/animate/sidebar.tsx`): header,
- * scrolling content, groups, menu items and footer. The drawer closes itself
- * after a navigation; the docked rail never does.
- */
+/** Sidebar navigation: library first, then filing surfaces, then non-library destinations pinned at the bottom. */
 import { Archive, Inbox, Layers, Settings, Trash2 } from "lucide-react";
 import type { RouteState } from "../hooks/useViewState.ts";
 import { CollectionsPanel } from "../features/collections/CollectionsPanel.tsx";
@@ -24,15 +16,7 @@ import {
   SidebarMenu,
 } from "./ui/animate/sidebar.tsx";
 
-/**
- * The rail reveals once, on mount: brand, then the three fixed rows, then the
- * two panels, then the footer, 25ms apart and sharp by 300ms. Milliseconds,
- * as the Animate UI primitive takes them.
- *
- * The blur never lands on the sticky `<aside>` itself (`ui/animate/sidebar.tsx`),
- * only on these inner blocks: a `filter` there would take the sticky rail out of
- * its containing block and trap the rows' popovers in a new stacking context.
- */
+/** Reveals inner blocks 25ms apart; never blur the sticky aside itself or it unpins and traps popovers. */
 const REVEAL = { brand: 0, nav: 25, panels: 50, footer: 75 } as const;
 const REVEAL_MS = 0.28;
 const REVEAL_BLUR = 8;

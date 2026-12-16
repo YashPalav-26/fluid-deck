@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IMPORT-006 - JSON export against a real database (fake-indexeddb).
- * jsdom is needed for Blob/URL and because the Raindrop validator imports DOMPurify.
- */
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMPTY_VIEW_STATE, resourceSchema, type Resource } from "@fluid-deck/core";
@@ -30,7 +26,6 @@ import {
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
 
-/** Only the fields these tests read; the file carries more. */
 interface ExportedItem {
   _id: string;
   link: string;

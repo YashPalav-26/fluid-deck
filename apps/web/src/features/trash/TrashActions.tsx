@@ -1,12 +1,4 @@
-/**
- * The two trash actions, kept in one place so the Danger zone and the Trash
- * view cannot drift apart.
- *
- * Each button carries the count of the set it actually deletes: "Purge expired"
- * deletes the items past the retention window, "Empty trash" deletes every
- * trashed item whatever its age. The counts are handed in from the caller,
- * which reads them from the same query the delete path uses.
- */
+/** Shared trash actions; each button shows the count of the set it deletes. */
 import { useState } from "react";
 import { Button, type ButtonSize } from "../../components/ui/Button.tsx";
 import { useToast } from "../../contexts/toast.tsx";
@@ -17,7 +9,6 @@ function plural(count: number): string {
   return count === 1 ? "item" : "items";
 }
 
-/** Deletes only the trashed items that are past the retention window. */
 export function PurgeExpiredButton({
   expiredCount,
   retentionDays,
@@ -65,7 +56,6 @@ export function PurgeExpiredButton({
   );
 }
 
-/** Deletes every trashed item, whatever its age. */
 export function EmptyTrashButton({
   totalCount,
   size = "sm",
@@ -113,7 +103,6 @@ export function EmptyTrashButton({
   );
 }
 
-/** The action row of the Trash view. */
 export function TrashViewActions() {
   const counts = useTrashCounts();
   const totalCount = counts.data?.totalTrashCount ?? 0;

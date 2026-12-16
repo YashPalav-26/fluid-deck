@@ -1,11 +1,4 @@
-/**
- * UI-001 app shell: sidebar + 52px header + main.
- *
- * Desktop sidebar is 248px and collapses to a 56px rail (persisted); below
- * 768px it becomes a Radix-based drawer, which buys the focus trap, escape and
- * focus restore that a hand-rolled overlay would have to reimplement. Content
- * is capped at 1440px for the library and 720px for reading-width surfaces.
- */
+/** App shell: sidebar, header and main; the sidebar becomes a Radix drawer below 768px for focus trap, escape and focus restore. */
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
 import { LayoutGroup } from "motion/react";
@@ -24,13 +17,8 @@ interface AppShellProps {
   onImport?: () => void;
   onAddResource?: () => void;
   onNewCollection?: () => void;
-  /** UI-004: persistent header search. */
   headerSearch?: ReactNode;
-  /**
-   * `prose` caps the content column at 720px and centres it (settings).
-   * `inbox` keeps a narrower column than the library but leaves it on the
-   * workspace's left axis instead of floating it 236px in.
-   */
+  /** `prose` caps the reading column at 720px; `inbox` keeps a narrower column on the left axis. */
   width?: "wide" | "prose" | "inbox";
 }
 

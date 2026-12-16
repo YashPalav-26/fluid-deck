@@ -92,7 +92,6 @@ describe("SEARCH-003 startup rebuild", () => {
   it("does not block: rebuild is async and yields", async () => {
     await database.resources.add(makeResource(1, "React"));
     const promise = rebuildSearchIndex(database, { chunkSize: 1 });
-    // Should be a promise (non-blocking entry point).
     expect(typeof promise.then).toBe("function");
     await promise;
     expect(getSearchIndexState().status).toBe("ready");
@@ -104,10 +103,8 @@ describe("SEARCH-003 startup rebuild", () => {
     }
 
     const first = rebuildSearchIndex(database, { chunkSize: 1 });
-    // Cancel before completion.
     cancelSearchIndexBuild();
     await expect(first).rejects.toThrow();
-    // State should not be ready from the cancelled build.
     expect(getSearchIndexState().status).not.toBe("ready");
   });
 
@@ -119,7 +116,6 @@ describe("SEARCH-003 startup rebuild", () => {
     const first = rebuildSearchIndex(database, { chunkSize: 1 });
     const second = rebuildSearchIndex(database, { chunkSize: 1 });
 
-    // First must not publish a ready index.
     await expect(first).rejects.toThrow();
     await second;
     expect(getSearchIndexState().status).toBe("ready");
@@ -144,9 +140,7 @@ describe("SEARCH-003 startup rebuild", () => {
   });
 
   it("empty query does not throw and search unavailable while indexing", () => {
-    // Before any build completes, index is null.
     const state = getSearchIndexState();
-    // status may be idle initially
     expect(["idle", "indexing", "ready", "error"]).toContain(state.status);
   });
 });

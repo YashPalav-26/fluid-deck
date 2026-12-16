@@ -1,22 +1,4 @@
-/**
- * AnimatedSelect — the one dropdown in the app.
- *
- * It is the same primitive as Animate UI's Base UI combobox
- * (`components/ui/animate/combobox.tsx`, https://animate-ui.com/docs/primitives/base-ui/combobox):
- * the popup fades and scales in from 0.9 over 0.22s, the rows come in
- * `33ms × √(10 / n)` apart with an 8px slide and a 4px blur, one highlight pill
- * glides between rows on a spring ({stiffness: 500, damping: 40}), and the
- * chosen row's check draws itself. The trigger is a button, not a text field,
- * because a select shows a choice rather than asking for a query.
- *
- * Search turns on by itself past eight options, so a long `Domain` list can be
- * typed down; a short `Sort` list stays a plain list.
- *
- * A visually hidden native `<select>` mirrors the value. It is the labelled
- * control (`getByLabel("Sort")`, `selectOption`, `toHaveValue`) and it keeps
- * the browser and the automation contracts working; the visible control is the
- * button. Reduced motion is handled by the primitive.
- */
+/** The one dropdown; search turns on past eight options and a visually hidden native select mirrors the value for labels and automation. */
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, RefObject } from "react";
 import { ChevronDown } from "lucide-react";
@@ -34,7 +16,6 @@ import { Input } from "./Input.tsx";
 export interface SelectOption {
   value: string;
   label: string;
-  /** Indent for a collection tree flattened into one list. */
   depth?: number;
   disabled?: boolean;
   /** A row that survives any query ("None", "New collection…"). */
@@ -42,19 +23,15 @@ export interface SelectOption {
 }
 
 interface AnimatedSelectProps {
-  /** Names the hidden native select and the trigger. */
   label: string;
   value: string;
   options: readonly SelectOption[];
   onChange: (value: string) => void;
-  /** Defaults on past eight options. */
   searchable?: boolean;
   disabled?: boolean;
-  /** Extra classes for the trigger (height, width). */
   className?: string;
 }
 
-/** Move over the mounted rows and pick the lit one — shared by the field and the search box. */
 function useRowNavigation() {
   const { items, activeId, setActiveId, highlightedId, setHighlightedId, select } = useCombobox();
 
@@ -163,7 +140,6 @@ function SelectTrigger({
   );
 }
 
-/** The filter for a long list; it takes focus and the arrows while open. */
 function SelectSearch({ label, onFocusTrigger }: { label: string; onFocusTrigger: () => void }) {
   const {
     query,

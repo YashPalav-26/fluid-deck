@@ -1,9 +1,3 @@
-/**
- * The bulk assignment service is the only path the pickers and the selection
- * bar use, so these tests cover the three things they depend on: memberships
- * really persist, the derived collection counts move with them, and a batch
- * that cannot finish writes nothing.
- */
 import { describe, expect, it } from "vitest";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createCollection } from "../repositories/collections.ts";

@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The Appearance switch in Settings plays the header's wipe: it goes through
- * `useAnimatedTheme`, so it starts the same typed View Transition instead of
- * swapping React state on its own.
- */
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

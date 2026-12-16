@@ -1,8 +1,4 @@
-/**
- * PageTitle — the header's title line. A collection or tag filter turns the
- * title into a breadcrumb back to the library, so the current scope is always
- * readable without opening a menu.
- */
+/** Header title line; an active collection or tag filter turns it into a breadcrumb back to the library. */
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 

@@ -1,12 +1,4 @@
-/**
- * UI-001/UI-002 - thin library service over the Sprint 2 repositories.
- * Features never import repositories directly (Phase 2.5 dependency rules):
- * UI -> hooks -> this service -> repositories -> Dexie.
- *
- * Keyword search (`q`) is deliberately NOT implemented here: it belongs to
- * SEARCH-002 / UI-004 (M7). Browse filters (type, collection, tags, date,
- * source, sort) come from the URL ViewState (FR-SRH-003).
- */
+/** Library browse service; filters come from ViewState and keyword search is handled by services/search.ts. */
 import { httpUrlSchema, type Collection, type Resource, type ViewState } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources, listTrashedResources } from "../repositories/resources.ts";
@@ -14,12 +6,11 @@ import { listCollectionMembers, listTaggedResources } from "../repositories/rela
 import { listCollections } from "../repositories/collections.ts";
 import { getDatedResources, getLinkedResources } from "./inbox.ts";
 
-/** UI-002 acceptance: grid never renders more than this many cards. */
+/** Grid never renders more than this many cards. */
 export const RESOURCE_GRID_CAP = 500;
-/** UI-002 acceptance: windowed rendering starts with this many cards. */
+/** Windowed rendering starts with this many cards. */
 export const GRID_WINDOW_SIZE = 50;
 
-/** Pure windowing helper: the slice of `resources` rendered at `visibleCount`. */
 export function windowedResources<T>(resources: readonly T[], visibleCount: number): T[] {
   return resources.slice(0, Math.max(0, Math.min(visibleCount, RESOURCE_GRID_CAP)));
 }
@@ -28,11 +19,7 @@ export function nextWindowSize(visibleCount: number): number {
   return Math.min(visibleCount + GRID_WINDOW_SIZE, RESOURCE_GRID_CAP);
 }
 
-/**
- * ViewState date preset / custom range -> epoch bounds. Shared with the
- * search service so browse and search cannot disagree on what "this week" means.
- * Presets are open-ended above (original browse behaviour).
- */
+/** Shared date-range bounds so browse and search agree on presets. */
 export function viewDateBounds(date: ViewState["date"]): { from: number; to: number } | null {
   if (!date) return null;
   if (date.startsWith("custom:")) {
@@ -69,11 +56,7 @@ export function sortResources(resources: Resource[], sort: ViewState["sort"]): R
   }
 }
 
-/**
- * Browse query for the grid. Collection + tag filters intersect (AND);
- * multiple tags OR together, matching FR-SRH-002 tag semantics.
- * `most-tagged` sort needs per-resource tag counts from the join store.
- */
+/** Collection and tag filters AND; multiple tags OR together; most-tagged reads counts from the join store. */
 export async function getLibraryResources(
   database: FluidDeckDatabase,
   view: ViewState,
@@ -138,28 +121,17 @@ export async function getLibraryResources(
   return resources.slice(0, RESOURCE_GRID_CAP);
 }
 
-/**
- * Everything the collection cards need, derived at read time — collections
- * store no counts of their own, so this joins the membership rows and the
- * members' thumbnails rather than adding a denormalised field.
- */
+/** Collection card data derived at read time from membership rows; collections store no counts. */
 export interface CollectionSummary {
   collection: Collection;
-  /** Live (non-trashed) member count. */
   count: number;
   childCount: number;
-  /** Up to four member covers, best first, for the mosaic. */
   covers: CollectionCover[];
 }
 
-/**
- * One mosaic tile. The resource is reduced to what the shared `Thumbnail` needs,
- * so the card cannot re-implement the capture → remote → gradient order.
- */
+/** Reduces a resource to what Thumbnail needs so the mosaic keeps the shared fallback order. */
 export interface CollectionCover {
-  /** Captured page screenshot; the best tile there is. */
   thumbnail?: string;
-  /** Remote `og:image`, validated here and again by `Thumbnail`. */
   thumbnailUrl?: string;
   domain: string;
   title: string;
@@ -176,11 +148,7 @@ function validUrl(raw: string): string | undefined {
   return httpUrlSchema.safeParse(raw).success ? raw : undefined;
 }
 
-/**
- * Real screenshots fill the mosaic before text-only members do: a collection of
- * four captured pages shows four pages, not four gradients with screenshots
- * hidden behind the four-item cap. Order inside a rank stays newest-first.
- */
+/** Real screenshots fill the mosaic before gradients, newest first within each rank. */
 function toCovers(list: readonly Resource[]): CollectionCover[] {
   return list
     .map((resource) => ({
@@ -235,7 +203,6 @@ export async function getCollectionSummaries(
   });
 }
 
-/** Sidebar badge: how many resources currently sit in the capture inbox. */
 export async function getInboxCount(database: FluidDeckDatabase): Promise<number> {
   const [dated, linked] = await Promise.all([
     getDatedResources(database),

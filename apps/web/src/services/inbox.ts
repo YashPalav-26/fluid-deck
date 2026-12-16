@@ -1,8 +1,4 @@
-/**
- * UI-008 — capture inbox service: dated (createdAt desc) and linked
- * (parentId chain lands on an existing collection) views over live
- * resources. Thin composition over Sprint 2 repositories.
- */
+/** Capture inbox views: dated (newest first) and linked (has a collection), over live resources. */
 import type { Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources } from "../repositories/resources.ts";

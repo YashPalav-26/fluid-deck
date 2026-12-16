@@ -1,8 +1,3 @@
-/**
- * The manual add form validates before it opens a transaction and keeps the
- * tag field honest: the repository normalizes identities, this only parses what
- * the user typed.
- */
 import { describe, expect, it } from "vitest";
 import {
   buildResourceDraft,

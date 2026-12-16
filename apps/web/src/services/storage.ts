@@ -1,20 +1,8 @@
-/**
- * Browser storage: how much room the library has, and what the app does when
- * that room runs out.
- *
- * Captured screenshots are the large rows (up to 45,000 encoded characters
- * each), so a large library can reach the origin quota. Dexie reports that as a
- * `QuotaExceededError`, which used to reach the user as a bare failed save.
- * Everything here is read-only: nothing in this module deletes data. The policy
- * is to keep every resource and tell the user what to free.
- */
+/** Read-only storage diagnostics and quota write-failure detection; the policy is to keep every resource and tell the user what to free. */
 
 export interface StorageEstimate {
-  /** Bytes used by this origin, when the browser reports it. */
   usage: number | null;
-  /** Bytes this origin may use, when the browser reports it. */
   quota: number | null;
-  /** True when the browser promised to keep the data under disk pressure. */
   persisted: boolean;
 }
 
@@ -25,7 +13,6 @@ export const STORAGE_FULL_RATIO = 0.95;
 
 export type StorageLevel = "ok" | "warning" | "full" | "unknown";
 
-/** Used share of the quota, or `null` when the browser does not report both. */
 export function storageRatio(estimate: Pick<StorageEstimate, "usage" | "quota">): number | null {
   const { usage, quota } = estimate;
   if (usage === null || quota === null || quota <= 0) return null;
@@ -40,7 +27,6 @@ export function storageLevel(estimate: Pick<StorageEstimate, "usage" | "quota">)
   return "ok";
 }
 
-/** Human units; one decimal below ten, none above it. */
 export function formatBytes(bytes: number | null): string {
   if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return "unknown";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -54,10 +40,7 @@ export function formatBytes(bytes: number | null): string {
   return `${value.toFixed(digits)} ${units[unit]}`;
 }
 
-/**
- * What the user can do, in the order that frees the most space for the least
- * risk. Purging trash is permanent, so it is named as such, not hidden.
- */
+/** Suggested cleanup actions, ordered by most space freed for least risk; purging trash is permanent. */
 export const STORAGE_STEPS = [
   "Empty trash in the Danger zone below, or lower the retention days.",
   "Export a backup, then delete resources you no longer need.",
@@ -71,7 +54,6 @@ export const STORAGE_GUARANTEE =
 export interface StorageAdvice {
   level: StorageLevel;
   headline: string;
-  /** One line under the readout when the level is not "ok". */
   detail: string;
 }
 
@@ -101,10 +83,7 @@ export function storageAdvice(level: StorageLevel): StorageAdvice {
   }
 }
 
-/**
- * A failed write caused by the origin quota, under any name a browser uses.
- * Dexie rethrows the IndexedDB error, so the name is the only stable signal.
- */
+/** Detects quota errors across browser names; Dexie rethrows the IndexedDB error. */
 export function isQuotaError(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("name" in error)) return false;
   return ["QuotaExceededError", "NS_ERROR_DOM_QUOTA_REACHED", "QuotaExceeded"].includes(
@@ -122,21 +101,10 @@ export function describeWriteFailure(fallback: string, error: unknown): string {
 interface StorageApi {
   estimate?: () => Promise<{ usage?: number; quota?: number }>;
   persisted?: () => Promise<boolean>;
-  /** Present only in browsers that support `navigator.storage.persist()`. */
   persist?: () => Promise<boolean>;
 }
 
-/**
- * Asks the browser to keep this origin's data under disk pressure.
- *
- * Returns the persistence state after the call, so a browser that grants the
- * promise but reports "denied" reads as `false`. Unsupported browsers, private
- * mode and a rejected promise all read as `false`: asking for protection must
- * never fail boot.
- *
- * Chrome grants this silently for an installed or frequently used site; Firefox
- * may show its own prompt.
- */
+/** Asks for persistent storage; unsupported browsers, private mode and rejections all read as false and never fail boot. */
 export async function requestPersistentStorage(api?: StorageApi): Promise<boolean> {
   const storage = api ?? (typeof navigator === "undefined" ? undefined : navigator.storage);
   if (typeof storage?.persist !== "function") return false;
@@ -153,7 +121,6 @@ export async function requestPersistentStorage(api?: StorageApi): Promise<boolea
   }
 }
 
-/** Reads the browser's own numbers. A browser without the API reads as unknown. */
 export async function readStorageEstimate(api?: StorageApi): Promise<StorageEstimate> {
   const storage = api ?? (typeof navigator === "undefined" ? undefined : navigator.storage);
   if (storage?.estimate === undefined) return { usage: null, quota: null, persisted: false };

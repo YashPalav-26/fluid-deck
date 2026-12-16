@@ -1,10 +1,4 @@
-/**
- * Reader article + highlight repository (Stage 1 — Features #2 & #3).
- *
- * `resourceArticles` is a separate 1:1 store keyed by `resourceId`, so the main
- * resources grid never reads article bodies. Highlights live beside the article
- * and are preserved when new article text arrives.
- */
+/** Reader article and highlight store (1:1 with resourceId) kept separate so the grid never reads article bodies. */
 import {
   articleHighlightSchema,
   MAX_ARTICLE_LENGTH,
@@ -51,10 +45,7 @@ export async function getResourceArticle(
   return parsePersisted(resourceArticleSchema, raw, "resourceArticles", resourceId);
 }
 
-/**
- * Creates or updates the article row. Missing content fields keep their stored
- * value, and existing highlights are always preserved unless passed explicitly.
- */
+/** Upsert preserves missing content fields and existing highlights unless passed explicitly. */
 export async function saveResourceArticle(
   database: FluidDeckDatabase,
   resourceId: string,

@@ -1,13 +1,4 @@
-/**
- * UI-006 — sidebar collection management: a disclosure tree with counts,
- * create/rename/delete, and keyboard-accessible drag reorder (U1 fractional
- * indexing via Sprint 2's `reorderCollection`). Depth warning at 4 levels
- * (U2: warn-only, never blocks).
- *
- * The drag handle is a separate control from the row: dragging a whole row made
- * every click a potential reorder. The three collection dialogs live in
- * `useCollectionDialogs`, shared with the collections page.
- */
+/** Sidebar collection tree with drag reorder and a separate drag handle so clicks are not potential reorders. */
 import { useState } from "react";
 import type { Collection } from "@fluid-deck/core";
 import { AlertTriangle, ChevronRight, GripVertical, Plus, Trash2, Pencil } from "lucide-react";

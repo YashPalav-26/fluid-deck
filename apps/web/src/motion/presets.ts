@@ -1,16 +1,4 @@
-/**
- * One motion vocabulary.
- *
- * Springs, stagger and the variant labels live here rather than inside
- * components: a fresh variants object per render makes motion restart an
- * animation that was already running, and a shared constant keeps two surfaces
- * from drifting into two different feels.
- *
- * Two springs, two jobs:
- * - `SPRING_CONTROL` is the crisp one for things a pointer touches (presses,
- *   pills, chips, the selection bar).
- * - `SPRING_SPATIAL` is softer, for large travel (the fanned deck, drawers).
- */
+/** Shared motion vocabulary so variants stay stable across renders; two springs: crisp for pointer controls and softer for large travel. */
 import type { Transition, Variants } from "motion/react";
 
 export const SPRING_CONTROL: Transition = {
@@ -32,10 +20,7 @@ export const STAGGER_STEP = 0.025;
 /** After this many items the cascade stops adding delay. */
 export const MAX_STAGGER_INDEX = 12;
 
-/**
- * The container only carries the labels: each item derives its own delay from
- * `custom={index}`, so a 50-item window costs exactly as much as a 12-item one.
- */
+/** Container carries only labels; each item derives its delay from custom={index}. */
 export const cascadeContainer: Variants = {
   hidden: {},
   show: {},

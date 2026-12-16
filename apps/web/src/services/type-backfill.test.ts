@@ -1,7 +1,3 @@
-/**
- * Backfill of resource types for bookmarks saved before detection existed.
- * Uses the real Dexie repository on a fake-indexeddb fixture.
- */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
@@ -98,7 +94,6 @@ describe("backfillResourceTypes", () => {
     expect((await getResource(db, article.resource.id))?.type).toBe("article");
     expect((await getResource(db, unknown.resource.id))?.type).toBe("other");
 
-    // Second run changes nothing.
     expect((await backfillResourceTypes(db)).updated).toBe(0);
   });
 

@@ -1,17 +1,4 @@
-/**
- * UI-010 — settings screen. Theme, trash retention, import/export entry points,
- * storage safety, backup reminders, record recovery and the danger zone. Reading
- * width is capped at 720px by the shell; the theme control is a segmented switch
- * because there are only two options and a select hides the alternative.
- *
- * Durability additions (M9):
- * - the persistence badge and the `Protect storage` button act on the browser's
- *   own `navigator.storage` state, not on a value cached at boot;
- * - the backup card uses the shared `services/backup.ts` rules, the same ones the
- *   session toast uses, so the two cannot disagree;
- * - quarantined rows are inspected here and repaired or deleted by explicit click;
- * - the integrity action repairs join rows and tag counters only, never a resource.
- */
+/** Settings: theme, trash retention, import/export, storage safety, backup reminders, recovery and the danger zone. Integrity repair only touches join rows and tag counters, never a resource. */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
@@ -55,7 +42,6 @@ import { useTrashCounts, useLoadSampleLibrary } from "../../hooks/queries.ts";
 import { useInstallPrompt } from "../../hooks/useInstallPrompt.ts";
 import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 
-/** Short label for the readout; the advice line carries the sentence. */
 const STORAGE_LABEL: Record<StorageLevel, string> = {
   ok: "Room to spare",
   warning: "Nearly full",
@@ -94,7 +80,6 @@ function Section({
   description,
   children,
 }: {
-  /** Position on the page; feeds the reveal delay. */
   index?: number;
   title: string;
   description?: string;

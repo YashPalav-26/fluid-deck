@@ -1,8 +1,4 @@
-/**
- * DB-002 / DB-003 — resources. `canonicalUrl` is the dedup authority (unique
- * index); identity is a client UUID. Soft delete keeps join rows so restore is
- * lossless (U5).
- */
+/** Resources: canonicalUrl is the dedup authority and soft delete keeps join rows for lossless restore. */
 import type { z } from "zod";
 import {
   canonicalizeUrl,
@@ -23,21 +19,13 @@ import { isTrashExpired, trashExpiryCutoff } from "./trash.ts";
 
 export interface CreateResourceResult {
   resource: Resource;
-  /** True when `canonicalUrl` already existed; the existing row is returned. */
   duplicate: boolean;
 }
 
 export interface CreateResourceOptions {
-  /**
-   * EXT-004: capture ID becomes `resources.id`, making capture-ID idempotency
-   * possible on top of the canonical-URL unique index. Defaults to a new UUID.
-   */
+  /** Capture ID becomes resources.id for idempotent replays; defaults to a new UUID. */
   id?: string;
-  /**
-   * EXT-004 bridge only: unknown collection/tag IDs are dropped instead of
-   * throwing (the web inbox must never create implicit collections, and one
-   * stale membership must not reject an otherwise valid capture).
-   */
+  /** Bridge path only: unknown collection/tag IDs are dropped instead of rejecting a valid capture. */
   dropMissingMembers?: boolean;
 }
 
@@ -69,14 +57,7 @@ function buildResource(input: ValidatedResourceInput, id: string = crypto.random
   );
 }
 
-/**
- * Creates a resource, or returns the existing one when its canonical URL is already
- * stored (including soft-deleted rows — IndexedDB's unique index covers those too).
- *
- * With an explicit `id` (EXT-004 capture ID), the ID is checked first so a
- * capture ID can never be rebound to a different canonical URL — replaying a
- * capture is idempotent; reusing its ID for copy-protection is a CONSTRAINT.
- */
+/** Creates a resource or returns the existing canonical URL match, including soft-deleted rows; an explicit capture ID is never rebound to another URL. */
 export async function createResource(
   database: FluidDeckDatabase,
   input: ResourceInput,
@@ -123,10 +104,7 @@ export async function createResource(
   return { resource, duplicate: false };
 }
 
-/**
- * One transaction: resource + membership rows + tag usage counts. A failure
- * anywhere leaves no resource and no join rows behind.
- */
+/** Resource, memberships and tag counts commit in one transaction. */
 export async function createResourceWithMembers(
   database: FluidDeckDatabase,
   input: ResourceInput,
@@ -194,7 +172,6 @@ export async function getResourceByCanonicalUrl(
   return parsePersisted(resourceSchema, row, "resources", row.id);
 }
 
-/** Newest first via the `createdAt` index; soft-deleted rows are excluded. */
 export async function listResources(
   database: FluidDeckDatabase,
   options: { includeDeleted?: boolean; limit?: number } = {},
@@ -227,7 +204,6 @@ export async function listTrashedResources(database: FluidDeckDatabase): Promise
   return result.sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
 }
 
-/** UI-004 Domain facet options: distinct domains of live resources, alphabetical. */
 export async function listDomains(database: FluidDeckDatabase): Promise<string[]> {
   const keys = await database.resources.orderBy("domain").uniqueKeys();
   return keys.filter((key): key is string => typeof key === "string").sort();
@@ -303,12 +279,7 @@ export async function markResourceOpened(
   await database.resources.update(id, { lastOpenedAt: at });
 }
 
-/**
- * Removes one resource and everything that points at it: the membership join
- * rows, the tag usage those rows carried, and the resource itself. The search
- * index entry is not a Dexie store, so the caller removes it once the
- * transaction has committed.
- */
+/** Removes the resource, its join rows and tag usage; the search index entry is removed by the caller after commit. */
 async function deleteResourceCascade(
   database: FluidDeckDatabase,
   resourceId: string,
@@ -328,14 +299,7 @@ async function deleteResourceCascade(
   await database.resources.delete(resourceId);
 }
 
-/**
- * U5 — explicit, guarded purge. Deletes only resources whose `deletedAt` is older
- * than the retention window, together with their membership rows. Ordinary
- * repository operations never call this.
- *
- * The expired slice is selected with the shared boundary rule, so the count
- * the Danger zone shows is the count this function deletes.
- */
+/** Guarded purge of resources past the retention window; the same boundary rule selects and counts them. */
 export async function purgeDeletedResources(
   database: FluidDeckDatabase,
   options: {
@@ -377,13 +341,7 @@ export async function purgeDeletedResources(
   );
 }
 
-/**
- * U5 — empties the whole trash. Unlike `purgeDeletedResources` the retention
- * window is ignored: every trashed resource goes, whatever its age. The
- * deletes share one Dexie transaction, so a mid-flight failure leaves the
- * trash intact instead of half-deleted. Emptying an already-empty trash is a
- * no-op that reports zero.
- */
+/** Empties the whole trash in one transaction regardless of age; an empty trash is a no-op. */
 export async function emptyTrash(
   database: FluidDeckDatabase,
   options: { confirm: true },

@@ -3,12 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-/**
- * Chrome can fail to read a cached module body (`ERR_CACHE_READ_FAILURE`) and
- * blank the page. Serve every dev response as `no-store` and drop the
- * conditional request headers, so the browser always gets a fresh body and
- * never revalidates with a 304.
- */
+/** Serve dev responses no-store to avoid Chrome ERR_CACHE_READ_FAILURE blank pages. */
 const noCacheDevModules = (): Plugin => ({
   name: "fluid-deck:no-cache-dev-modules",
   apply: "serve",
@@ -26,12 +21,7 @@ const noCacheDevModules = (): Plugin => ({
   },
 });
 
-/**
- * `/share` is the Web Share Target action declared in the manifest. Production
- * serves `index.html` through the service worker navigateFallback; the dev
- * server needs the same rewrite so Android/PWA share-target URLs work in
- * `pnpm dev:web`. The query string is kept so the app can read title/text/url.
- */
+/** Dev-server /share rewrite matching the production service worker fallback; keep the query string. */
 const shareTargetSpaFallback = (): Plugin => ({
   name: "fluid-deck:share-target-spa-fallback",
   apply: "serve",
@@ -48,18 +38,7 @@ const shareTargetSpaFallback = (): Plugin => ({
   },
 });
 
-/**
- * Stage 1 — installable PWA.
- *
- * `registerType: "prompt"` means a new service worker waits instead of
- * reloading the tab under the user; the app shows a toast with a Reload action.
- * The manifest carries the Web Share Target so Android's share sheet can post a
- * link straight into the Capture Inbox.
- *
- * Tests never see the plugin: Vitest does not load this config, and the
- * Playwright suite runs against the dev server, where `devOptions.enabled` is
- * false — no service worker is registered, so there is no stale cache to fight.
- */
+/** Installable PWA with prompt-style service worker updates; tests never load the plugin. */
 export default defineConfig({
   plugins: [
     react(),

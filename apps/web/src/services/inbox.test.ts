@@ -1,7 +1,3 @@
-/**
- * UI-008 — inbox service: Dated returns createdAt-desc; Linked returns
- * only resources that belong to at least one collection.
- */
 import { describe, expect, it } from "vitest";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createResource } from "../repositories/resources.ts";

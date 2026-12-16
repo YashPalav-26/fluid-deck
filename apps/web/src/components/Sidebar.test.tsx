@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The rail reveals its four blocks once, on mount, through the Blur primitive.
- * The blur must stay inside the rail: a `filter` on the sticky `<aside>` would
- * unpin it and trap the rows' popovers in a new stacking context.
- */
 import "fake-indexeddb/auto";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -59,7 +54,6 @@ function renderSidebar() {
   );
 }
 
-/** The reveal wrappers, in document order. */
 function revealWrappers(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-blur-motion]"));
 }

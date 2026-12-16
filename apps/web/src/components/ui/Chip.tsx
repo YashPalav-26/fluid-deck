@@ -1,7 +1,3 @@
-/**
- * Chip — a filter that is currently applied. Removable: the × is the only
- * control, and the chip's own label is what screen readers read first.
- */
 import { X } from "lucide-react";
 import { cn } from "@fluid-deck/ui";
 

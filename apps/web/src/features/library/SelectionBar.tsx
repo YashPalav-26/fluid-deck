@@ -1,16 +1,4 @@
-/**
- * Selection bar — appears only while something is selected, floats at the
- * bottom of the viewport, and never covers content permanently.
- *
- * Move opens the shared `CollectionPicker`, the same component the cards, the
- * rows and the inbox use, so a bulk move and a single move write through one
- * path. Tag keeps using `addTagToResource` through its hook: bulk here means
- * "repeat the same committed operation", not a second, weaker one.
- *
- * Phase 2: the bar springs up with a slight overshoot and the count rolls. The
- * accessible text stays `"2 resources selected"` in one paragraph — the number
- * is the only animated part, so a screen reader still reads a plain sentence.
- */
+/** Floating selection bar; Move opens the shared picker and the accessible count stays one plain sentence. */
 import { useState } from "react";
 import { Download, FolderPlus, Tag as TagIcon, Trash2, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -25,11 +13,9 @@ interface SelectionBarProps {
   /** Kept mounted so the bar can play its exit, not just appear. */
   open: boolean;
   count: number;
-  /** The selected resources; the picker files exactly these. */
   resourceIds: readonly string[];
   tags: Tag[];
   onClear: () => void;
-  /** Omitted on surfaces without an export dialog (the inbox). */
   onExport?: () => void;
   onTrash: () => void;
   onTag: (tagId: string) => void;

@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The install prompt is a one-shot browser event: `beforeinstallprompt` fires
- * when the app is installable, `prompt()` consumes it, and `appinstalled` (or
- * standalone display mode) means the button is replaced by a badge.
- */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useInstallPrompt } from "./useInstallPrompt.ts";

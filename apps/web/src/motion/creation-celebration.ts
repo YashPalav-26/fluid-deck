@@ -1,17 +1,4 @@
-/**
- * The one item a completed create should celebrate, for a short while.
- *
- * A create resolves before the list re-reads its rows, so a card cannot know on
- * its own that it is the thing that just arrived. The write paths announce the
- * new id here; the item that matches renders the burst around itself, and the
- * id expires on its own.
- *
- * One target at a time: a form that creates a collection and a resource makes
- * two writes, and the later one is the item the user is looking at.
- *
- * Nothing here starts a timer or a subscription under reduced motion — the
- * burst component never subscribes, so no particle is created at all.
- */
+/** Marks the just-created item to celebrate; one target at a time and nothing subscribes under reduced motion. */
 import { useSyncExternalStore } from "react";
 
 export type CreationKind = "resource" | "collection";
@@ -55,7 +42,6 @@ export function celebrateCreation(id: string, kind: CreationKind): void {
   }, CREATION_REVEAL_MS);
 }
 
-/** The creation being celebrated right now, or `null`. */
 export function useRecentCreation(): Creation | null {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

@@ -1,10 +1,4 @@
-/**
- * Reader View helpers (Stage 1 — Features #2 & #3).
- *
- * All article HTML is sanitized through DOMPurify before it reaches the DOM.
- * Highlight rendering works on text nodes only, so stored markup can never be
- * rewritten by a highlight.
- */
+/** Reader View helpers; article HTML is DOMPurify-sanitized, and highlights touch text nodes only so stored markup is never rewritten. */
 import DOMPurify from "dompurify";
 import type { ArticleHighlight } from "@fluid-deck/core";
 
@@ -126,7 +120,6 @@ function wrapFirstOccurrence(root: HTMLElement, highlight: ArticleHighlight): bo
   return false;
 }
 
-/** Wraps each stored highlight in a `<mark>` inside the rendered content. */
 export function applyHighlightMarks(
   root: HTMLElement,
   highlights: readonly ArticleHighlight[],

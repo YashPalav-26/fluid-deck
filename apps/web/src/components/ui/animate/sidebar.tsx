@@ -1,56 +1,27 @@
-/**
- * Animate UI's sidebar, as one headless primitive.
- *
- * Source: `@animate-ui/react/primitives/sidebar`
- * (`packages/react/src/primitives/sidebar`) and
- * https://animate-ui.com/docs/primitives/base-ui/sidebar.
- *
- * Kept, straight from the docs' "Animation" section:
- * - collapsing to icons (and back) in 280ms on
- *   `cubic-bezier(0.77, 0, 0.175, 1)`; the Provider publishes that as
- *   `--animate-ui-sidebar-duration` / `--animate-ui-sidebar-easing` so other
- *   surfaces can follow the same edge, and sets `0ms` under reduced motion;
- * - labels fading out into a 2px blur in 140ms `ease-out` in the first half of
- *   the collapse, and back in the last half of the expand;
- * - one highlight surface handed from menu button to menu button on a spring
- *   (stiffness 500, damping 40), fading in from nothing over 200ms on CSS's
- *   `ease` when none was lit, and never two at once;
- * - an active button keeps its own background (it is not the highlight).
- *
- * Not ported: the portal'd highlight engine of v2, which paints the surface
- * beside each button so it can cross sub-menu boundaries. Fluid Deck's sidebar
- * has no sub-menus or dropdowns inside menu buttons, so the surface lives
- * inside the button it is handed to; `layoutId` still glides it from row to row.
- */
+/** Animate UI sidebar primitive: 280ms collapse, shared highlight spring and label blur. No portal'd highlight engine (no sub-menus). */
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "@fluid-deck/ui";
 
-/** 248px open, 56px as an icon rail. */
 export const SIDEBAR_WIDTH = 248;
 export const SIDEBAR_WIDTH_ICON = 56;
 
-/** The collapse timing, as the primitive's `Gap`/`Container` default. */
 export const SIDEBAR_COLLAPSE = { duration: 0.28, ease: [0.77, 0, 0.175, 1] } as const;
 
-/** The highlight spring the docs give for the shared surface. */
 export const SIDEBAR_HIGHLIGHT_SPRING = {
   type: "spring",
   stiffness: 500,
   damping: 40,
 } as const;
 
-/** First half of the collapse: the label's fade through its blur. */
 export const SIDEBAR_LABEL_FADE_MS = 140;
 
-/** The highlight's own fade when it appears from nothing. */
 export const SIDEBAR_HIGHLIGHT_FADE_MS = 200;
 
 interface SidebarContextValue {
   collapsed: boolean;
-  /** The id of the menu button the pointer or focus last lit, if any. */
   highlighted: string | null;
   setHighlighted: (id: string | null) => void;
 }
@@ -63,11 +34,7 @@ export function useSidebar(): SidebarContextValue {
   return value;
 }
 
-/**
- * Owns the open/collapsed state for one sidebar tree and publishes the timing
- * variables the docs specify. `collapsed` is controlled: the shell already
- * keeps it as a persisted preference.
- */
+/** Controlled sidebar state; publishes the primitive's timing variables. */
 export function SidebarProvider({
   collapsed,
   className,
@@ -104,11 +71,7 @@ export function SidebarProvider({
   );
 }
 
-/**
- * The docked rail. Its width is a grid track, so collapsing it never
- * transitions `width` on a flex sibling; the track follows the primitive's
- * curve and duration.
- */
+/** Docked rail width is a grid track so collapse never transitions width on a flex sibling. */
 export function Sidebar({ className, children }: { className?: string; children: ReactNode }) {
   const { collapsed } = useSidebar();
   return (
@@ -140,7 +103,6 @@ export function SidebarHeader({
   return <div className={cn("shrink-0", className)}>{children}</div>;
 }
 
-/** The scrolling region between the header and the footer. */
 export function SidebarContent({
   className,
   children,
@@ -202,7 +164,6 @@ interface SidebarMenuButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   icon?: ReactNode;
   active?: boolean;
   count?: number;
-  /** Rendered before the icon: the active row's accent marker. */
   marker?: ReactNode;
 }
 
@@ -253,7 +214,6 @@ export function SidebarMenuButton({
           animate={{ opacity: 1 }}
           transition={{
             layout: SIDEBAR_HIGHLIGHT_SPRING,
-            // CSS's `ease`, as the docs specify for the highlight's own fade.
             opacity: {
               duration: SIDEBAR_HIGHLIGHT_FADE_MS / 1000,
               ease: [0.25, 0.1, 0.25, 1],
