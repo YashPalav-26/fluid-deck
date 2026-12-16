@@ -1,4 +1,4 @@
-/** Settings: theme, trash retention, import/export, storage safety, backup reminders, recovery and the danger zone. Integrity repair only touches join rows and tag counters, never a resource. */
+/** Settings: theme, import/export with backup status, app and storage safety, data health, and danger zone with trash retention. Integrity repair only touches join rows and tag counters, never a resource. */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
@@ -141,6 +141,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["prefs"] });
+      void queryClient.invalidateQueries({ queryKey: ["purge-retention-days"] });
       // The saved window feeds the trash counts, so they have to be re-read.
       void queryClient.invalidateQueries({ queryKey: ["trash-counts"] });
       pushToast("Settings saved");
@@ -294,32 +295,6 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
 
         <Section
           index={1}
-          title="Trash retention"
-          description="Items in trash older than this are eligible for purge (explicit confirm required)."
-        >
-          <label className="flex w-fit flex-col gap-1.5">
-            <span className="text-xs text-ink-3">Retention in days</span>
-            <Input
-              type="number"
-              min={0}
-              value={days}
-              onChange={(event) => setDays(event.target.value)}
-              className="w-32"
-            />
-          </label>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-            onClick={() => mutatePrefs.mutate({ days })}
-            disabled={mutatePrefs.isPending}
-          >
-            Save retention
-          </Button>
-        </Section>
-
-        <Section
-          index={2}
           title="Import"
           description="Bring in browser bookmarks (HTML) or a Raindrop export (JSON). You see a preview and resolve duplicates before anything is saved."
         >
@@ -350,17 +325,42 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={3}
+          index={2}
           title="Export"
-          description="Download everything, the current filter, a selection, or one collection, as JSON, HTML bookmarks, Markdown or CSV."
+          description="Download everything, the current filter, a selection, or one collection, as JSON, HTML bookmarks, Markdown or CSV. A backup file is the only copy that survives this browser."
         >
+          {showReminder ? (
+            <div
+              data-testid="backup-reminder"
+              className="mb-3 rounded-control border border-warning/40 bg-warning/10 p-3"
+            >
+              <p className="text-sm text-ink">{backupMessage(backup, backupAge)}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="primary" size="sm" onClick={() => onExport?.()}>
+                  Export backup now
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => dismissReminder.mutate()}
+                  disabled={dismissReminder.isPending}
+                >
+                  Remind me later
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="mb-3 text-sm text-ink-2" data-testid="backup-status">
+              {backupMessage(backup, backupAge)}
+            </p>
+          )}
           <Button variant="secondary" size="sm" onClick={() => onExport?.()}>
             Export library…
           </Button>
         </Section>
 
         <Section
-          index={4}
+          index={3}
           title="App & Offline"
           description="Install Fluid Deck as an app and keep it working without a connection."
         >
@@ -398,7 +398,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={5}
+          index={4}
           title="Storage"
           description="How much room this browser gives your library, and what happens when it runs out."
         >
@@ -493,39 +493,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={6}
-          title="Backup"
-          description="This library lives only in this browser. A backup file is the only copy that survives it."
-        >
-          {showReminder ? (
-            <div
-              data-testid="backup-reminder"
-              className="rounded-control border border-warning/40 bg-warning/10 p-3"
-            >
-              <p className="text-sm text-ink">{backupMessage(backup, backupAge)}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button variant="primary" size="sm" onClick={() => onExport?.()}>
-                  Export backup now
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => dismissReminder.mutate()}
-                  disabled={dismissReminder.isPending}
-                >
-                  Remind me later
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <p className="text-sm text-ink-2" data-testid="backup-status">
-              {backupMessage(backup, backupAge)}
-            </p>
-          )}
-        </Section>
-
-        <Section
-          index={7}
+          index={5}
           title="Data health"
           description="Quarantined records are kept, not deleted. They are hidden from the library while you decide what to do with them."
         >
@@ -611,15 +579,34 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
         </Section>
 
         <Section
-          index={8}
+          index={6}
           title="Danger zone"
           description={
             totalTrashCount === 0
-              ? "Trash is empty — nothing to purge."
-              : `${totalTrashCount} item${totalTrashCount === 1 ? "" : "s"} in trash (${expiredTrashCount} older than ${effectiveDays} days).`
+              ? `Trash is empty — nothing to purge. Items older than ${effectiveDays} days are eligible for purge once trashed.`
+              : `${totalTrashCount} item${totalTrashCount === 1 ? "" : "s"} in trash (${expiredTrashCount} older than ${effectiveDays} days). Items in trash older than the retention window are eligible for purge (explicit confirm required).`
           }
         >
-          <div className="flex flex-wrap items-center gap-2">
+          <label className="flex w-fit flex-col gap-1.5">
+            <span className="text-xs text-ink-3">Retention in days</span>
+            <Input
+              type="number"
+              min={0}
+              value={days}
+              onChange={(event) => setDays(event.target.value)}
+              className="w-32"
+            />
+          </label>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={() => mutatePrefs.mutate({ days })}
+            disabled={mutatePrefs.isPending}
+          >
+            Save retention
+          </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
             <PurgeExpiredButton expiredCount={expiredTrashCount} retentionDays={effectiveDays} />
             <EmptyTrashButton totalCount={totalTrashCount} />
           </div>
