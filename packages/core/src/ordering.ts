@@ -1,11 +1,4 @@
-/**
- * U1 (approved) — fractional ordering for collections.
- *
- * Siblings are spaced `ORDER_GAP` apart and new positions are midpoints. Floating
- * point is not infinite: once two neighbours are closer than `MIN_ORDER_GAP` the
- * caller must resequence the sibling list (`resequence`) inside the same
- * transaction, then compute the midpoint again.
- */
+/** Fractional ordering; resequence inside the transaction once neighbours get closer than MIN_ORDER_GAP. */
 import { COLLECTION_WARNING_DEPTH } from "./constants.ts";
 
 export const ORDER_GAP = 1024;
@@ -19,12 +12,10 @@ export function orderBetween(previous: number | null, next: number | null): numb
   return previous + (next - previous) / 2;
 }
 
-/** True when the gap is too small to keep subdividing reliably. */
 export function needsResequence(previous: number, next: number): boolean {
   return next - previous < MIN_ORDER_GAP;
 }
 
-/** Evenly spaced positions for `count` siblings. */
 export function resequence(count: number): number[] {
   return Array.from({ length: count }, (_, index) => (index + 1) * ORDER_GAP);
 }
@@ -57,7 +48,6 @@ export function collectionDepth(
   return depth;
 }
 
-/** U2: warn at four levels, never block. */
 export function isDepthWarning(depth: number): boolean {
   return depth >= COLLECTION_WARNING_DEPTH;
 }

@@ -1,7 +1,4 @@
-/**
- * Shared domain: constants, types, Zod schemas, URL canonicalization, ordering and
- * the URL view-state codec. Browser-independent: no DOM APIs, no chrome.*, no Dexie.
- */
+/** Browser-independent shared domain: no DOM, chrome.*, or Dexie. */
 export * from "./constants.ts";
 export * from "./schemas.ts";
 export * from "./thumbnail.ts";

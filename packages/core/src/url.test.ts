@@ -53,7 +53,7 @@ describe("canonicalizeUrl", () => {
     expect(canonicalizeUrl("https://docs.app.example/#/doc/123", options)).toBe(
       "https://docs.app.example/#/doc/123",
     );
-    // Default list is empty: fragments are dropped (documented U4 precondition).
+    // Fragments are dropped unless a host is listed as an exception.
     expect(canonicalizeUrl("https://app.example/#/doc/123")).toBe("https://app.example/");
     expect(canonicalizeUrl("https://other.example/#/doc/123", options)).toBe(
       "https://other.example/",

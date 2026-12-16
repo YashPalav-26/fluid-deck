@@ -1,7 +1,4 @@
-/**
- * DB-008 — `ViewState` is transient filter/sort state that lives in the URL
- * (FR-SRH-003, Phase 2.2 D3). There is no ViewState store.
- */
+/** Transient filter/sort state lives in the URL; there is no ViewState store. */
 import { z } from "zod";
 import { MAX_DOMAIN_LENGTH, RESOURCE_SOURCES, RESOURCE_TYPES } from "./constants.ts";
 import { uuidSchema } from "./schemas.ts";
@@ -13,7 +10,7 @@ export const VIEW_SORT_OPTIONS = [
   "title-desc",
   "most-tagged",
   "recently-opened",
-  /** UI-004: search-result ranking. Meaningless without a query; browse falls back to newest. */
+  /** Search-result ranking; browse falls back to newest. */
   "relevance",
 ] as const;
 export type ViewSort = (typeof VIEW_SORT_OPTIONS)[number];
@@ -36,9 +33,8 @@ export const viewStateSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(200)).default([]),
   date: dateRangeSchema.optional(),
   source: z.enum(RESOURCE_SOURCES).optional(),
-  /** UI-004: Domain facet. Additive + optional, so pre-UI-004 URLs still parse. */
+  /** Optional so older URLs still parse. */
   domain: z.string().trim().min(1).max(MAX_DOMAIN_LENGTH).toLowerCase().optional(),
-  /** UI-004: Unorganized facet (resources with no collection membership). */
   unorganized: z.boolean().default(false),
   hasCode: z.boolean().default(false),
   hasImage: z.boolean().default(false),
@@ -54,10 +50,7 @@ function readEnum<T extends string>(params: URLSearchParams, key: string, values
   return raw !== null && (values as readonly string[]).includes(raw) ? (raw as T) : undefined;
 }
 
-/**
- * Serializes view state to a query string. Defaults and empty values are omitted so
- * equivalent views produce identical URLs (stable deep links).
- */
+/** Omits defaults so equivalent views produce identical URLs. */
 export function encodeViewState(state: ViewState): string {
   const params = new URLSearchParams();
   if (state.q) params.set("q", state.q);
@@ -74,10 +67,7 @@ export function encodeViewState(state: ViewState): string {
   return params.toString();
 }
 
-/**
- * Parses a query string into view state. Never throws: unknown values are dropped
- * and defaults fill the gaps, so a hand-edited or stale URL still renders.
- */
+/** Never throws; unknown values are dropped so stale URLs still render. */
 export function decodeViewState(query: string): ViewState {
   const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
   const tags = (params.get("tags") ?? "")

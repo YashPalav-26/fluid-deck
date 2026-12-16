@@ -1,16 +1,6 @@
-/**
- * SEARCH-001 — the single shared tokenizer used at both index time and query
- * time (Phase 2.4 §2 / ADR-007). Pure TypeScript: NFC-normalized, lowercased,
- * splits on punctuation/non-alphanumerics (incl. hyphen and URL delimiters),
- * splits CamelCase while retaining the joined token, no stop words, no
- * stemming, diacritics retained. Prefix + fuzzy are applied by MiniSearch at
- * query time, not here.
- *
- * Single-sourcing this function is the whole design: divergent tokenization
- * between index and query is the most common search bug.
- */
+/** One tokenizer for index and query; divergent tokenization is the most common search bug. */
 
-/** Approved field boosts (Phase 2.4 §1 / §3.1). Relative ordering matters. */
+/** Field boosts; relative ordering matters. */
 export const SEARCH_FIELD_WEIGHTS = {
   title: 3,
   tagsText: 2,
@@ -25,10 +15,6 @@ export type SearchFieldName = keyof typeof SEARCH_FIELD_WEIGHTS;
 const CAMEL_BOUNDARY_1 = /([\p{Ll}\p{N}])([A-Z])/gu;
 const CAMEL_BOUNDARY_2 = /([A-Z]+)([A-Z][\p{Ll}])/gu;
 
-/**
- * Splits text into normalized terms. Returns `[]` for non-string or empty input.
- * Diacritics are retained (NFC-normalized only); no stop words or stemming.
- */
 export function tokenize(input: unknown): string[] {
   if (typeof input !== "string") return [];
   const normalized = input.normalize("NFC");

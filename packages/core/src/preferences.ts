@@ -1,7 +1,4 @@
-/**
- * DB-008 — approved preference keys (Phase 2.2 §1). One row per key in the
- * `preferences` store; values are strings so prefs evolve without a migration.
- */
+/** Values are stored as strings so new keys need no migration. */
 import { DEFAULT_PURGE_RETENTION_DAYS } from "./constants.ts";
 
 export const PREFERENCE_KEYS = [
@@ -22,7 +19,6 @@ export const PREFERENCE_KEYS = [
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 
-/** Every approved key has a default; nothing has to be written before first read. */
 export const DEFAULT_PREFERENCES: Readonly<Record<PreferenceKey, string>> = {
   theme: "light",
   density: "comfortable",

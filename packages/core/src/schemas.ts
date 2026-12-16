@@ -1,11 +1,4 @@
-/**
- * CORE-001 / CORE-002 — the canonical domain model plus runtime validation.
- *
- * Two families on purpose:
- * - `*Schema` describe records as they are persisted/loaded (all fields present).
- * - `*InputSchema` / `*PatchSchema` describe untrusted writes and are `.strict()`.
- * TypeScript types are inferred from the schemas; there are no duplicate interfaces.
- */
+/** Persisted records plus strict schemas for untrusted writes; types are inferred from Zod. */
 import { z } from "zod";
 import {
   EXTRACTION_STATUSES,
@@ -40,14 +33,9 @@ export const httpUrlSchema = z
     { message: "Must be an absolute http(s) URL" },
   );
 
-/** Empty string or an absolute http(s) URL (thumbnail/favicon are optional URLs). */
 const optionalUrlSchema = z.union([z.literal(""), httpUrlSchema]);
 
-/**
- * A captured page thumbnail: empty, or a bounded base64 WebP/JPEG data URL.
- * Kept separate from `thumbnailUrl` because that field is http(s)-only — the
- * captured image is our own pixels, the URL is the page's own preview.
- */
+/** Captured viewport image (data URL), separate from the page's http(s) `thumbnailUrl`. */
 export const thumbnailSchema = z
   .string()
   .max(THUMBNAIL_MAX_CHARS)
@@ -58,10 +46,6 @@ export const thumbnailSchema = z
 const nameSchema = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const textSchema = z.string().max(MAX_TEXT_LENGTH);
 const domainSchema = z.string().min(1).max(MAX_DOMAIN_LENGTH).toLowerCase();
-
-// ---------------------------------------------------------------------------
-// resources
-// ---------------------------------------------------------------------------
 
 export const resourceSchema = z
   .object({
@@ -109,7 +93,6 @@ export const resourceInputSchema = z
   })
   .strict();
 
-/** What callers may pass: fields with defaults are optional. */
 export type ResourceInput = z.input<typeof resourceInputSchema>;
 
 /** User edits. `url` may change (canonicalUrl/domain are re-derived). */
@@ -128,10 +111,6 @@ export const resourcePatchSchema = z
   .strict();
 
 export type ResourcePatch = z.infer<typeof resourcePatchSchema>;
-
-// ---------------------------------------------------------------------------
-// collections
-// ---------------------------------------------------------------------------
 
 export const collectionSchema = z
   .object({
@@ -167,10 +146,6 @@ export const collectionPatchSchema = z
 
 export type CollectionPatch = z.infer<typeof collectionPatchSchema>;
 
-// ---------------------------------------------------------------------------
-// tags
-// ---------------------------------------------------------------------------
-
 export const tagSchema = z.object({
   id: uuidSchema,
   name: nameSchema,
@@ -180,10 +155,6 @@ export const tagSchema = z.object({
 });
 
 export type Tag = z.infer<typeof tagSchema>;
-
-// ---------------------------------------------------------------------------
-// relationship rows
-// ---------------------------------------------------------------------------
 
 export const resourceCollectionSchema = z.object({
   resourceId: uuidSchema,
@@ -199,10 +170,6 @@ export const resourceTagSchema = z.object({
 });
 
 export type ResourceTag = z.infer<typeof resourceTagSchema>;
-
-// ---------------------------------------------------------------------------
-// reader articles + highlights (1:1 with resources)
-// ---------------------------------------------------------------------------
 
 export const articleHighlightSchema = z.object({
   id: uuidSchema,
@@ -226,11 +193,6 @@ export const resourceArticleSchema = z.object({
 
 export type ResourceArticle = z.infer<typeof resourceArticleSchema>;
 
-// ---------------------------------------------------------------------------
-// saved searches
-// ---------------------------------------------------------------------------
-
-/** Phase 2.2 §1: stored so the table exists; S5 surfaces it. No alert machinery. */
 export const savedSearchSchema = z.object({
   id: uuidSchema,
   name: nameSchema,
@@ -271,14 +233,7 @@ export const savedSearchInputSchema = z
 
 export type SavedSearchInput = z.input<typeof savedSearchInputSchema>;
 
-// ---------------------------------------------------------------------------
-// preferences (key-value, one row per key)
-// ---------------------------------------------------------------------------
-
-/**
- * Values are stored as strings. The key set is intentionally open (prefs evolve
- * without a migration); approved keys live in `preferences.ts`.
- */
+/** Key set is open; approved keys live in `preferences.ts`. */
 export const preferenceSchema = z.object({
   key: z.string().trim().min(1).max(100),
   value: z.string().max(MAX_TEXT_LENGTH),

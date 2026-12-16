@@ -1,7 +1,3 @@
-/**
- * Rule-based type detection. Every rule is a pure string match, so the tests
- * are the specification: URL shape first, metadata second, `other` last.
- */
 import { describe, expect, it } from "vitest";
 import { detectResourceType } from "./type-detection.ts";
 

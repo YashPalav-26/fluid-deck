@@ -1,11 +1,4 @@
-/**
- * DB-007 — URL canonicalization (Phase 2.2 §2.4).
- *
- * Only the documented transformations happen here: trim/parse, lowercase scheme+host,
- * strip leading `www.`, drop the fragment, drop default ports, strip known tracking
- * params, sort the remaining params, normalize the root path to `/`.
- * Interior paths are never lowercased and no host aliasing is attempted.
- */
+/** Canonicalizes http(s) URLs; interior path casing is preserved and no host aliasing is done. */
 
 export class UrlNormalizationError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -14,14 +7,7 @@ export class UrlNormalizationError extends Error {
   }
 }
 
-/**
- * U4 exception list: hosts whose content lives in the URL fragment (hash-routed
- * SPAs). Fragments on these hosts are part of resource identity and are preserved.
- *
- * The mechanism is approved; the host *contents* were never specified in an
- * approved document, so the default list is empty and callers may supply one.
- * See DATABASE_IMPLEMENTATION_NOTES.md (U4 open item).
- */
+/** Hosts whose fragment is part of the URL identity (hash-routed SPAs); empty by default. */
 export const HASH_ROUTE_EXCEPTION_HOSTS: readonly string[] = [];
 
 const TRACKING_PARAM_PATTERNS: readonly RegExp[] = [
@@ -51,14 +37,9 @@ function isHashRouteHost(hostname: string, exceptions: readonly string[]): boole
 }
 
 export interface CanonicalizeOptions {
-  /** Overrides `HASH_ROUTE_EXCEPTION_HOSTS` (tests, and future user settings). */
   hashRouteExceptionHosts?: readonly string[];
 }
 
-/**
- * Returns the canonical identity of an absolute http(s) URL.
- * @throws {UrlNormalizationError} for anything that is not an absolute http(s) URL.
- */
 export function canonicalizeUrl(raw: string, options: CanonicalizeOptions = {}): string {
   let url: URL;
   try {
@@ -94,7 +75,6 @@ export function canonicalizeUrl(raw: string, options: CanonicalizeOptions = {}):
   return url.toString();
 }
 
-/** Lowercased hostname of a canonical URL, used for the `domain` index. */
 export function extractDomain(canonicalUrl: string): string {
   try {
     return stripWww(new URL(canonicalUrl).hostname.toLowerCase());
