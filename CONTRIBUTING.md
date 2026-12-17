@@ -97,6 +97,11 @@ the _why_ in the body when it is not obvious.
   in the pull request.
 - Do not include unrelated formatting or refactors.
 
+## Code Comments
+
+Keep comments short, natural and focused on the _why_ for non-obvious quirks.
+Do not add line-by-line narration, ASCII banners or redundant JSDoc.
+
 ## Accessibility and motion
 
 Fluid Deck is keyboard-first and accessible by design. If you add UI:
