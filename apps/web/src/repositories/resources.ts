@@ -2,8 +2,8 @@
 import type { z } from "zod";
 import {
   canonicalizeUrl,
-  DEFAULT_PURGE_RETENTION_DAYS,
   extractDomain,
+  parsePurgeRetentionDays,
   resourceInputSchema,
   resourcePatchSchema,
   resourceSchema,
@@ -311,7 +311,7 @@ export async function purgeDeletedResources(
   if (options.confirm !== true) {
     throw new RepositoryError("CONSTRAINT", "Purge requires explicit confirmation");
   }
-  const retentionDays = options.retentionDays ?? DEFAULT_PURGE_RETENTION_DAYS;
+  const retentionDays = parsePurgeRetentionDays(options.retentionDays);
   const now = options.now ?? Date.now();
   const cutoff = trashExpiryCutoff(retentionDays, now);
 
