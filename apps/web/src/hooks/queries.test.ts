@@ -1,11 +1,16 @@
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EMPTY_VIEW_STATE } from "@fluid-deck/core";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createResource, emptyTrash, softDeleteResource } from "../repositories/resources.ts";
 import { getLibraryResources } from "../services/library.ts";
 import { getSearchIndexState, rebuildSearchIndex } from "../services/search.ts";
-import { invalidateResourceQueries, queryKeys, removeFromSearchIndex } from "./queries.ts";
+import {
+  invalidateCollectionAssignment,
+  invalidateResourceQueries,
+  queryKeys,
+  removeFromSearchIndex,
+} from "./queries.ts";
 
 const fixture = useTestDatabase();
 
@@ -60,5 +65,36 @@ describe("resource query invalidation", () => {
     expect(queryKeys.resources(EMPTY_VIEW_STATE, false)[0]).toBe("resources");
     expect(queryKeys.collections).toEqual(["collections"]);
     expect(queryKeys.tags).toEqual(["tags"]);
+  });
+});
+
+describe("collection assignment invalidation", () => {
+  it("invalidates the exact keys shared by both assignment mutations", async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    await invalidateCollectionAssignment(client);
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      ["resources"],
+      ["search"],
+      ["domains"],
+      ["inbox"],
+      queryKeys.inboxCount,
+      queryKeys.collections,
+      queryKeys.collectionSummaries,
+      ["resource-collections"],
+      queryKeys.inboxCount,
+      queryKeys.tags,
+      queryKeys.trashCounts.all,
+    ]);
+  });
+
+  it("keys trash counts by window under one invalidatable prefix", () => {
+    expect(queryKeys.trashCounts.window(7)).toEqual(["trash-counts", 7]);
+    expect(queryKeys.trashCounts.window(0)).toEqual(["trash-counts", 0]);
+    expect(queryKeys.trashCounts.window()).toEqual(["trash-counts", "saved"]);
+    expect(queryKeys.trashCounts.all).toEqual(["trash-counts"]);
+    expect(queryKeys.purgeRetentionDays).toEqual(["purge-retention-days"]);
   });
 });
