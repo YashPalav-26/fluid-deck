@@ -1,7 +1,7 @@
 /** Settings: theme, import/export with backup status, app and storage safety, data health, and danger zone with trash retention. Integrity repair only touches join rows and tag counters, never a resource. */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
+import { DEFAULT_PURGE_RETENTION_DAYS, parsePurgeRetentionDays } from "@fluid-deck/core";
 import { Moon, Sun } from "lucide-react";
 import { LayoutGroup } from "motion/react";
 import * as m from "motion/react-m";
@@ -38,7 +38,7 @@ import { Input } from "../../components/ui/Input.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
-import { useTrashCounts, useLoadSampleLibrary } from "../../hooks/queries.ts";
+import { queryKeys, useTrashCounts, useLoadSampleLibrary } from "../../hooks/queries.ts";
 import { useInstallPrompt } from "../../hooks/useInstallPrompt.ts";
 import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 
@@ -49,6 +49,15 @@ const STORAGE_LABEL: Record<StorageLevel, string> = {
   unknown: "Not reported",
 };
 
+/** `0` is valid; blank, negative and decimal drafts are not. */
+function retentionInputError(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed === "" || !/^\d+$/.test(trimmed) || !Number.isSafeInteger(Number(trimmed))) {
+    return "Retention must be a whole number of days, 0 or more.";
+  }
+  return null;
+}
+
 async function readPrefs() {
   const [theme, days, lastBackupAt, dismissedAt] = await Promise.all([
     getPreference(db, "theme").catch(() => undefined),
@@ -58,7 +67,7 @@ async function readPrefs() {
   ]);
   return {
     theme: theme === "dark" || theme === "light" ? theme : "light",
-    days: Number(days) || DEFAULT_PURGE_RETENTION_DAYS,
+    days: parsePurgeRetentionDays(days),
     lastBackupAt: lastBackupAt ?? "",
     dismissedAt: dismissedAt ?? "",
   };
@@ -137,13 +146,13 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
 
   const mutatePrefs = useMutation({
     mutationFn: async (values: { days: string }) => {
-      await setPreference(db, "purgeRetentionDays", values.days);
+      await setPreference(db, "purgeRetentionDays", String(parsePurgeRetentionDays(values.days)));
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["prefs"] });
-      void queryClient.invalidateQueries({ queryKey: ["purge-retention-days"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.purgeRetentionDays });
       // The saved window feeds the trash counts, so they have to be re-read.
-      void queryClient.invalidateQueries({ queryKey: ["trash-counts"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts.all });
       pushToast("Settings saved");
     },
     onError: () => pushToast("Could not save settings"),
@@ -214,12 +223,11 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     onError: () => pushToast("The integrity check could not finish"),
   });
 
-  // The window the delete path will use: the field the user is looking at,
-  // falling back to the default exactly like the purge call did.
-  const effectiveDays = Number(days) || DEFAULT_PURGE_RETENTION_DAYS;
-  // Both counts come from the same rows and the same boundary rule the delete
-  // path uses, so each button announces what it will actually destroy.
-  const trashCounts = useTrashCounts(effectiveDays);
+  // Counts follow the saved window, not every keystroke; the typed value only drives the purge action.
+  const savedDays = prefs.data?.days ?? DEFAULT_PURGE_RETENTION_DAYS;
+  const retentionError = retentionInputError(days);
+  const typedDays = retentionError === null ? parsePurgeRetentionDays(days) : null;
+  const trashCounts = useTrashCounts(savedDays);
   const totalTrashCount = trashCounts.data?.totalTrashCount ?? 0;
   const expiredTrashCount = trashCounts.data?.expiredTrashCount ?? 0;
 
@@ -583,8 +591,8 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
           title="Danger zone"
           description={
             totalTrashCount === 0
-              ? `Trash is empty — nothing to purge. Items older than ${effectiveDays} days are eligible for purge once trashed.`
-              : `${totalTrashCount} item${totalTrashCount === 1 ? "" : "s"} in trash (${expiredTrashCount} older than ${effectiveDays} days). Items in trash older than the retention window are eligible for purge (explicit confirm required).`
+              ? `Trash is empty — nothing to purge. Items older than ${savedDays} days are eligible for purge once trashed.`
+              : `${totalTrashCount} item${totalTrashCount === 1 ? "" : "s"} in trash (${expiredTrashCount} older than ${savedDays} days). Items in trash older than the retention window are eligible for purge (explicit confirm required).`
           }
         >
           <label className="flex w-fit flex-col gap-1.5">
@@ -592,22 +600,35 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
             <Input
               type="number"
               min={0}
+              step={1}
+              inputMode="numeric"
               value={days}
               onChange={(event) => setDays(event.target.value)}
+              aria-invalid={retentionError !== null}
+              aria-describedby={retentionError !== null ? "retention-days-error" : undefined}
               className="w-32"
             />
           </label>
+          {retentionError !== null ? (
+            <p id="retention-days-error" role="alert" className="mt-1.5 text-xs text-danger">
+              {retentionError}
+            </p>
+          ) : null}
           <Button
             variant="secondary"
             size="sm"
             className="mt-3"
             onClick={() => mutatePrefs.mutate({ days })}
-            disabled={mutatePrefs.isPending}
+            disabled={mutatePrefs.isPending || retentionError !== null}
           >
             Save retention
           </Button>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-            <PurgeExpiredButton expiredCount={expiredTrashCount} retentionDays={effectiveDays} />
+            <PurgeExpiredButton
+              expiredCount={expiredTrashCount}
+              retentionDays={typedDays ?? savedDays}
+              disabled={typedDays === null}
+            />
             <EmptyTrashButton totalCount={totalTrashCount} />
           </div>
         </Section>
