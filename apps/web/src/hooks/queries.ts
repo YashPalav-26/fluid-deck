@@ -1,7 +1,7 @@
 /** Dexie is canonical, TanStack Query is the async cache, URL is view state; mutations invalidate after commit. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ViewState } from "@fluid-deck/core";
-import { DEFAULT_PURGE_RETENTION_DAYS } from "@fluid-deck/core";
+import { parsePurgeRetentionDays } from "@fluid-deck/core";
 import { db } from "../persistence/db.ts";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
@@ -46,8 +46,12 @@ export const queryKeys = {
   collectionSummaries: ["collection-summaries"] as const,
   tags: ["tags"] as const,
   inboxCount: ["inbox-count"] as const,
-  /** Trash counts keyed by retention window; invalidation matches the prefix so every window refreshes together. */
-  trashCounts: ["trash-counts"] as const,
+  purgeRetentionDays: ["purge-retention-days"] as const,
+  /** Every window shares a prefix so invalidation still matches each cached window. */
+  trashCounts: {
+    all: ["trash-counts"] as const,
+    window: (retentionDays?: number) => ["trash-counts", retentionDays ?? "saved"] as const,
+  },
   /** Sorted into the key so the same selection always hits the same cache entry. */
   resourceCollections: (ids: readonly string[]) =>
     ["resource-collections", [...ids].sort().join(",")] as const,
@@ -138,7 +142,7 @@ export function useTrashResource() {
 /** Saved retention window mirrors the settings fallback: blank means the default, never expire everything. */
 async function readSavedRetentionDays(): Promise<number> {
   const raw = await getPreference(db, "purgeRetentionDays").catch(() => undefined);
-  return Number(raw) || DEFAULT_PURGE_RETENTION_DAYS;
+  return parsePurgeRetentionDays(raw);
 }
 
 /** Reads trash once and derives both counts with the shared boundary rule. */
@@ -148,18 +152,20 @@ export async function readTrashCounts(retentionDays?: number): Promise<TrashCoun
 }
 
 /** Saved retention window shared by the trash view and its purge confirm copy. */
-export function useRetentionDays() {
+export function usePurgeRetentionDays() {
   return useQuery({
-    queryKey: ["purge-retention-days"],
+    queryKey: queryKeys.purgeRetentionDays,
     queryFn: readSavedRetentionDays,
   });
 }
 
 /** Counts for the danger zone, trash view and sidebar badge. */
-export function useTrashCounts(retentionDays?: number) {
+export function useTrashCounts(retentionDays?: number, options: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: [...queryKeys.trashCounts, retentionDays ?? "saved"],
+    queryKey: queryKeys.trashCounts.window(retentionDays),
     queryFn: () => readTrashCounts(retentionDays),
+    enabled: options.enabled ?? true,
+    placeholderData: (previous) => previous,
   });
 }
 
@@ -178,7 +184,7 @@ export function useRestoreResource() {
 export async function invalidateTrashQueries(
   queryClient: ReturnType<typeof useQueryClient>,
 ): Promise<void> {
-  await queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts.all });
   await invalidateResourceQueries(queryClient);
 }
 
@@ -239,6 +245,19 @@ export function useResourceCollectionIds(ids: readonly string[]) {
   });
 }
 
+/** Collection assignment touches membership, summaries, tags and trash counts; one list keeps them in sync. */
+export async function invalidateCollectionAssignment(
+  queryClient: ReturnType<typeof useQueryClient>,
+): Promise<void> {
+  await invalidateResourceQueries(queryClient);
+  await queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+  await queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.tags });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts.all });
+}
+
 /** One bulk path for the selection bar and picker; assignResources runs in a single transaction and syncs the search index memberships. */
 export function useAssignCollection() {
   const queryClient = useQueryClient();
@@ -246,11 +265,7 @@ export function useAssignCollection() {
     mutationFn: (vars: { ids: readonly string[]; collectionId: string; mode?: AssignmentMode }) =>
       assignResources(db, vars),
     onSuccess: (results) => {
-      void invalidateResourceQueries(queryClient);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-      void queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+      void invalidateCollectionAssignment(queryClient);
       for (const result of results) void syncResourceMembership(db, result.resourceId);
     },
   });
@@ -272,11 +287,7 @@ export function useCreateCollectionAndAssign() {
     onSuccess: ({ collection, results }) => {
       // The row that just appeared is the thing worth celebrating.
       celebrateCreation(collection.id, "collection");
-      void invalidateResourceQueries(queryClient);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-      void queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+      void invalidateCollectionAssignment(queryClient);
       for (const result of results) void syncResourceMembership(db, result.resourceId);
     },
   });
