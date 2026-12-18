@@ -48,6 +48,7 @@ export function ExportDialog({
   const [kind, setKind] = useState<ScopeKind>(initialScope);
   const [format, setFormat] = useState<Format>("json");
   const [includeThumbnails, setIncludeThumbnails] = useState(false);
+  const [includeCapturedThumbnails, setIncludeCapturedThumbnails] = useState(true);
   const [includeNotes, setIncludeNotes] = useState(true);
   const [flattenCollections, setFlattenCollections] = useState(false);
   const [collectionId, setCollectionId] = useState("");
@@ -86,7 +87,7 @@ export function ExportDialog({
       }
       let file: ExportFile;
       if (format === "json") {
-        file = await exportJson(database, scope);
+        file = await exportJson(database, scope, { includeThumbnails: includeCapturedThumbnails });
       } else {
         const { exportHtml, exportMarkdown, exportCsv } = await import("../../export/formats.ts");
         const options = { includeThumbnails, includeNotes, flattenCollections };
@@ -120,6 +121,7 @@ export function ExportDialog({
       setKind("all");
       setFormat("json");
       setIncludeThumbnails(false);
+      setIncludeCapturedThumbnails(true);
       setIncludeNotes(true);
       setFlattenCollections(false);
       setCollectionId("");
@@ -257,10 +259,21 @@ export function ExportDialog({
         </div>
 
         <div className="space-y-2 text-sm">
+          {format === "json" ? (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeCapturedThumbnails}
+                onChange={(event) => setIncludeCapturedThumbnails(event.target.checked)}
+              />
+              Include captured thumbnails
+            </label>
+          ) : null}
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
               checked={includeThumbnails}
+              disabled={format === "json"}
               onChange={(event) => setIncludeThumbnails(event.target.checked)}
             />
             Include thumbnails
@@ -285,7 +298,8 @@ export function ExportDialog({
           </label>
           {format === "json" ? (
             <span className="ml-6 block text-xs text-ink-3">
-              JSON keeps the collection tree so a re-import restores it.
+              JSON keeps the collection tree and captured thumbnails, so a re-import restores them
+              exactly. HTML, Markdown and CSV cannot embed local screenshots.
             </span>
           ) : null}
         </div>
