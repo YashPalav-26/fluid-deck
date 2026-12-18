@@ -5,6 +5,7 @@ import {
   canonicalizeUrl,
   COLLECTION_WARNING_DEPTH,
   collectionInputSchema,
+  isThumbnailDataUrl,
   MAX_NAME_LENGTH,
   RESOURCE_TYPES,
   resourceArticleSchema,
@@ -417,6 +418,7 @@ export function validateHtmlImport(html: string): ValidatedImport {
 interface PayloadExtras {
   collectionIds: string[];
   faviconUrl?: string;
+  thumbnail?: string;
   article?: ImportedArticle;
 }
 
@@ -457,7 +459,10 @@ function canonicalKey(value: string): string | null {
   }
 }
 
-function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
+function readPayloadExtras(
+  payload: unknown,
+  warnings: ImportWarning[],
+): Map<string, PayloadExtras> {
   const items = Array.isArray(payload)
     ? payload
     : payload &&
@@ -466,11 +471,11 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
       ? ((payload as Record<string, unknown>)["items"] as unknown[])
       : [];
   const extras = new Map<string, PayloadExtras>();
-  for (const raw of items) {
-    if (!raw || typeof raw !== "object") continue;
+  items.forEach((raw, index) => {
+    if (!raw || typeof raw !== "object") return;
     const record = raw as Record<string, unknown>;
     const link = typeof record["link"] === "string" ? record["link"] : record["url"];
-    if (typeof link !== "string") continue;
+    if (typeof link !== "string") return;
     const ids = Array.isArray(record["collectionIds"])
       ? record["collectionIds"].filter(
           (value): value is string => typeof value === "string" && value.trim() !== "",
@@ -478,16 +483,38 @@ function readPayloadExtras(payload: unknown): Map<string, PayloadExtras> {
       : [];
     const faviconUrl = typeof record["faviconUrl"] === "string" ? record["faviconUrl"].trim() : "";
     const usableFavicon = canonicalKey(faviconUrl) !== null ? faviconUrl : undefined;
+    const rawThumbnail = record["thumbnail"];
+    let usableThumbnail: string | undefined;
+    if (typeof rawThumbnail === "string" && rawThumbnail !== "") {
+      // SVG/HTML data URLs and oversized payloads are rejected here, not by the row schema,
+      // so one bad thumbnail warns without dropping the bookmark.
+      if (isThumbnailDataUrl(rawThumbnail)) usableThumbnail = rawThumbnail;
+      else {
+        warnings.push({
+          kind: "resource",
+          index,
+          reason: "thumbnail skipped: invalid or oversized image data",
+        });
+      }
+    }
     const article = parseImportedArticle(record["article"]);
-    if (ids.length === 0 && usableFavicon === undefined && article === undefined) continue;
+    if (
+      ids.length === 0 &&
+      usableFavicon === undefined &&
+      usableThumbnail === undefined &&
+      article === undefined
+    ) {
+      return;
+    }
     const key = canonicalKey(link);
-    if (key === null) continue;
+    if (key === null) return;
     extras.set(key, {
       collectionIds: [...new Set(ids.map((value) => value.trim()))],
       ...(usableFavicon === undefined ? {} : { faviconUrl: usableFavicon }),
+      ...(usableThumbnail === undefined ? {} : { thumbnail: usableThumbnail }),
       ...(article === undefined ? {} : { article }),
     });
-  }
+  });
   return extras;
 }
 
@@ -527,11 +554,12 @@ export function validateRaindropImport(json: string): ValidatedImport {
 
   const resources: ValidatedImportResource[] = [];
   const seen = new Set<string>();
-  const extras = readPayloadExtras(payload);
+  const extras = readPayloadExtras(payload, warnings);
   parsed.resources.forEach((resource, index) => {
     const input = rainDropInput(resource);
     const extra = extras.get(canonicalKey(resource.url) ?? "");
     if (extra?.faviconUrl) input.faviconUrl = extra.faviconUrl;
+    if (extra?.thumbnail) input.thumbnail = extra.thumbnail;
     addResource(resources, seen, warnings, index, input, {
       ...rainDropMeta(resource),
       collectionSourceIds:
