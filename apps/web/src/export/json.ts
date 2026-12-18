@@ -1,5 +1,5 @@
 /** Streaming JSON export in 500-record chunks; Raindrop-compatible envelope with collectionIds preserving all memberships. */
-import type { Resource } from "@fluid-deck/core";
+import { sanitizeThumbnail, type Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { CHECKSUM_FIELD, computeSha256Bytes } from "../services/integrity.ts";
 import type { ExportFile, ExportScope, ExportSource } from "./source.ts";
@@ -17,6 +17,8 @@ interface ExportItem {
   description: string;
   note: string;
   cover: string;
+  /** Captured local thumbnail data URL; optional so older backups still parse. */
+  thumbnail?: string;
   faviconUrl: string;
   canonicalUrl: string;
   domain: string;
@@ -41,10 +43,11 @@ interface ExportItem {
   };
 }
 
-function toItem(resource: Resource, source: ExportSource): ExportItem {
+function toItem(resource: Resource, source: ExportSource, includeThumbnails: boolean): ExportItem {
   const collectionIds = source.collectionIds.get(resource.id) ?? [];
   const primaryCollection = collectionIds[0];
   const article = source.articles.get(resource.id);
+  const thumbnail = includeThumbnails ? sanitizeThumbnail(resource.thumbnail) : undefined;
   return {
     _id: resource.id,
     link: resource.url,
@@ -52,6 +55,7 @@ function toItem(resource: Resource, source: ExportSource): ExportItem {
     description: resource.description,
     note: resource.notes,
     cover: resource.thumbnailUrl,
+    ...(thumbnail === undefined ? {} : { thumbnail }),
     faviconUrl: resource.faviconUrl,
     canonicalUrl: resource.canonicalUrl,
     domain: resource.domain,
@@ -146,13 +150,14 @@ async function serialize(
 export async function exportJson(
   database: FluidDeckDatabase,
   scope: ExportScope,
-  options: { now?: number } = {},
+  options: { now?: number; includeThumbnails?: boolean } = {},
 ): Promise<JsonExport> {
   const source = await loadExportSource(database, scope, {
     now: options.now,
     version: EXPORT_FORMAT_VERSION,
   });
-  const items = source.resources.map((resource) => toItem(resource, source));
+  const includeThumbnails = options.includeThumbnails !== false;
+  const items = source.resources.map((resource) => toItem(resource, source, includeThumbnails));
 
   return {
     blob: await serialize(items, source, source.meta),
