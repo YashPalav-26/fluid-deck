@@ -21,6 +21,7 @@ interface ResourceSnapshot {
   notes: string;
   type: string;
   thumbnailUrl: string;
+  thumbnail: string;
   faviconUrl: string;
   tags: string[];
   collections: string[];
@@ -31,6 +32,9 @@ interface SemanticSnapshot {
   collections: Array<{ name: string; parent: string | null }>;
   tags: string[];
 }
+
+const CAPTURED_WEBP = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+const CAPTURED_JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==";
 
 const fixture = useTestDatabase();
 const opened: FluidDeckDatabase[] = [];
@@ -79,6 +83,7 @@ async function snapshot(database: FluidDeckDatabase): Promise<SemanticSnapshot> 
       notes: row.notes,
       type: row.type,
       thumbnailUrl: row.thumbnailUrl,
+      thumbnail: row.thumbnail ?? "",
       faviconUrl: row.faviconUrl,
       tags: (tagNamesByResource.get(row.id) ?? []).sort(),
       collections: (collectionIdsByResource.get(row.id) ?? [])
@@ -128,12 +133,15 @@ async function seedLibrary(database: FluidDeckDatabase, multiMembership: boolean
     description: 'Line one\nLine "two" & more',
     notes: "Private note",
     thumbnailUrl: "https://cdn.example/alpha.png",
+    thumbnail: CAPTURED_WEBP,
     faviconUrl: "https://alpha.example/favicon.ico",
     type: "article",
   });
   const beta = await createResource(database, {
     url: "https://beta.example/two",
     title: "Beta",
+    thumbnailUrl: "https://cdn.example/beta.png",
+    thumbnail: CAPTURED_JPEG,
     type: "video",
   });
 
@@ -153,7 +161,7 @@ async function seedLibrary(database: FluidDeckDatabase, multiMembership: boolean
 describe("IMPORT-008: JSON round-trip", () => {
   it("preserves resources, text, multi-collection memberships, tags and the tree", async () => {
     const { db } = fixture;
-    await seedLibrary(db, true);
+    const seeded = await seedLibrary(db, true);
 
     const exported = await exportJson(db, { kind: "all" });
     const json = await exported.blob.text();
@@ -173,7 +181,17 @@ describe("IMPORT-008: JSON round-trip", () => {
     expect(result.created).toBe(2);
     expect(result.duplicates).toBe(0);
 
-    expect(await snapshot(target)).toEqual(await snapshot(db));
+    const restored = await snapshot(target);
+    expect(restored).toEqual(await snapshot(db));
+    // Import creates new IDs; thumbnails must follow the re-keyed rows.
+    const targetAlpha = (await target.resources.toArray()).find((row) =>
+      row.url.includes("alpha.example"),
+    );
+    expect(targetAlpha?.id).not.toBe(seeded.alpha.resource.id);
+    expect(targetAlpha?.thumbnail).toBe(CAPTURED_WEBP);
+    expect(restored.resources.find((row) => row.url.includes("beta.example"))?.thumbnail).toBe(
+      CAPTURED_JPEG,
+    );
   });
 
   it("keeps every membership through a repeated export/import cycle", async () => {
