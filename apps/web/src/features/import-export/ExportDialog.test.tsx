@@ -205,4 +205,26 @@ describe("ExportDialog", () => {
     // Thumbnails are opt-in, so the default export stays small.
     expect(text).not.toContain("thumbnailUrl:");
   });
+
+  it("includes captured thumbnails in JSON by default and explains the lossless format", async () => {
+    const database = fixture.db;
+    const captured = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+    await createResource(database, {
+      url: "https://dialog.example/thumb",
+      title: "Thumb",
+      thumbnailUrl: "https://cdn.example/thumb.png",
+      thumbnail: captured,
+    });
+    renderDialog(database);
+
+    const toggle = screen.getByRole("checkbox", { name: "Include captured thumbnails" });
+    expect(toggle).toBeChecked();
+    expect(screen.getByText(/cannot embed local screenshots/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Export file" }));
+    const data = JSON.parse(await (await lastBlob()).text()) as {
+      items: Array<{ thumbnail?: string }>;
+    };
+    expect(data.items[0]?.thumbnail).toBe(captured);
+  });
 });
