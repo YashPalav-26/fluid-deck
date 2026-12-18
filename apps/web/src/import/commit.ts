@@ -280,6 +280,7 @@ export async function computeImportFingerprint(validated: ValidatedImport): Prom
         input.type,
         input.notes,
         input.thumbnailUrl,
+        input.thumbnail,
         input.faviconUrl,
         meta.createdAt ?? null,
         meta.tags,
@@ -620,6 +621,8 @@ function metadataPatch(input: ResourceInput): ResourcePatch {
   if (description) patch.description = input.description;
   const thumbnailUrl = input.thumbnailUrl?.trim();
   if (thumbnailUrl) patch.thumbnailUrl = thumbnailUrl;
+  const thumbnail = input.thumbnail?.trim();
+  if (thumbnail) patch.thumbnail = thumbnail;
   const faviconUrl = input.faviconUrl?.trim();
   if (faviconUrl) patch.faviconUrl = faviconUrl;
   if (input.type !== undefined && input.type !== "other") patch.type = input.type;
