@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { EMPTY_VIEW_STATE, resourceSchema, type Resource } from "@fluid-deck/core";
+import {
+  EMPTY_VIEW_STATE,
+  resourceSchema,
+  THUMBNAIL_MAX_CHARS,
+  type Resource,
+} from "@fluid-deck/core";
 import { FluidDeckDatabase } from "../persistence/db.ts";
 import { validateRaindropImport } from "../import/validate.ts";
 import { commitImport, memoryCheckpointStore } from "../import/commit.ts";
@@ -15,6 +20,7 @@ import { addResourceToCollection, addTagToResource } from "../repositories/relat
 import { createResource, softDeleteResource } from "../repositories/resources.ts";
 import { createTag } from "../repositories/tags.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
+import { verifyExportChecksum } from "../services/integrity.ts";
 import { EXPORT_CHUNK_SIZE, EXPORT_FORMAT_VERSION, exportJson } from "./json.ts";
 import { countExportScope, viewHasCriteria } from "./source.ts";
 import {
@@ -25,6 +31,7 @@ import {
 } from "../services/search.ts";
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);
+const CAPTURED = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
 
 interface ExportedItem {
   _id: string;
@@ -33,6 +40,7 @@ interface ExportedItem {
   description: string;
   note: string;
   cover: string;
+  thumbnail?: string;
   faviconUrl: string;
   canonicalUrl: string;
   domain: string;
@@ -370,6 +378,124 @@ describe("IMPORT-006: JSON export", () => {
       "Nebula Addendum",
       "Nebula Guide",
     ]);
+  });
+
+  it("embeds validated captured thumbnails by default with a valid checksum", async () => {
+    const saved = await createResource(db, {
+      url: "https://thumb.example/page",
+      title: "Thumb page",
+      thumbnailUrl: "https://cdn.example/og.png",
+      thumbnail: CAPTURED,
+    });
+
+    const exported = await exportJson(db, { kind: "all" });
+    const text = await exported.blob.text();
+    const data = await readJson(exported.blob);
+    expect(data.items[0]?.thumbnail).toBe(CAPTURED);
+    expect(data.items[0]?.cover).toBe("https://cdn.example/og.png");
+    expect(await verifyExportChecksum(text)).toBe("valid");
+
+    const without = await readJson(
+      (await exportJson(db, { kind: "all" }, { includeThumbnails: false })).blob,
+    );
+    expect(without.items[0]?.thumbnail).toBeUndefined();
+    expect(without.items[0]?.cover).toBe("https://cdn.example/og.png");
+
+    const validated = validateRaindropImport(text);
+    expect(validated.warnings).toEqual([]);
+    expect(validated.resources[0]?.input.thumbnail).toBe(CAPTURED);
+    expect(validated.resources[0]?.input.thumbnailUrl).toBe("https://cdn.example/og.png");
+    expect(saved.resource.id).toBeTruthy();
+  });
+
+  it("skips malformed, SVG and oversized thumbnails without dropping bookmarks", async () => {
+    const valid = "https://ok.example/";
+    const result = validateRaindropImport(
+      JSON.stringify({
+        items: [
+          { link: "https://bad-base64.example/", thumbnail: "data:image/webp;base64,***" },
+          {
+            link: "https://svg.example/",
+            thumbnail: "data:image/svg+xml;base64,PHN2Zy8+",
+          },
+          {
+            link: "https://big.example/",
+            thumbnail: `data:image/jpeg;base64,${"A".repeat(THUMBNAIL_MAX_CHARS)}`,
+          },
+          { link: valid, thumbnail: CAPTURED },
+        ],
+      }),
+    );
+
+    expect(result.resources).toHaveLength(4);
+    expect(result.resources.find((row) => row.input.url === valid)?.input.thumbnail).toBe(CAPTURED);
+    for (const url of [
+      "https://bad-base64.example/",
+      "https://svg.example/",
+      "https://big.example/",
+    ]) {
+      expect(result.resources.find((row) => row.input.url === url)?.input.thumbnail).toBe("");
+    }
+    expect(
+      result.warnings.filter((warning) => warning.reason.includes("thumbnail skipped")),
+    ).toHaveLength(3);
+  });
+
+  it("imports an older backup without thumbnails and restores one on update", async () => {
+    const older = validateRaindropImport(
+      JSON.stringify({
+        items: [
+          {
+            link: "https://old.example/",
+            title: "Old",
+            cover: "https://cdn.example/old.png",
+          },
+        ],
+      }),
+    );
+    expect(older.warnings).toEqual([]);
+    expect(older.resources[0]?.input.thumbnail).toBe("");
+    expect(older.resources[0]?.input.thumbnailUrl).toBe("https://cdn.example/old.png");
+
+    const fresh = new FluidDeckDatabase(`fluid-deck-old-import-${crypto.randomUUID()}`);
+    await fresh.open();
+    try {
+      await commitImport(fresh, older, { checkpointStore: memoryCheckpointStore() });
+      const row = await fresh.resources
+        .where("canonicalUrl")
+        .equals("https://old.example/")
+        .first();
+      expect(row?.thumbnailUrl).toBe("https://cdn.example/old.png");
+      expect(row?.thumbnail).toBe("");
+    } finally {
+      fresh.close();
+      await fresh.delete();
+    }
+
+    const existing = await createResource(db, {
+      url: "https://update.example/",
+      title: "Existing",
+      thumbnailUrl: "https://cdn.example/existing.png",
+    });
+    const incoming = validateRaindropImport(
+      JSON.stringify({
+        items: [
+          {
+            link: "https://update.example/",
+            title: "Existing",
+            cover: "https://cdn.example/updated.png",
+            thumbnail: CAPTURED,
+          },
+        ],
+      }),
+    );
+    await commitImport(db, incoming, {
+      checkpointStore: memoryCheckpointStore(),
+      defaultResolution: "update",
+    });
+    const updated = await db.resources.get(existing.resource.id);
+    expect(updated?.thumbnail).toBe(CAPTURED);
+    expect(updated?.thumbnailUrl).toBe("https://cdn.example/updated.png");
   });
 
   it("exports and re-imports resourceArticles with highlights", async () => {
