@@ -162,4 +162,51 @@ describe("ResourceCard thumbnail", () => {
 
     expect(screen.getByTestId("resource-thumbnail-image")).toHaveAttribute("src", replacement);
   });
+
+  it("cleans a stored GitHub title prefix and hides a duplicate description", () => {
+    render(
+      <ResourceCard
+        resource={resource({
+          url: "https://github.com/affaan-m/ecc",
+          canonicalUrl: "https://github.com/affaan-m/ecc",
+          domain: "github.com",
+          type: "github",
+          title: "affaan-m/ECC: The agent harness",
+          description: "  the agent   harness ",
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "The agent harness" })).toBeInTheDocument();
+    expect(screen.queryByText("the agent   harness")).not.toBeInTheDocument();
+    expect(screen.getByTitle("https://github.com/affaan-m/ecc")).toHaveTextContent("affaan-m/ecc");
+  });
+
+  it("hides a description line that repeats the title for any card", () => {
+    render(
+      <ResourceCard
+        resource={resource({ title: "Example article", description: "EXAMPLE ARTICLE" })}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Example article" })).toBeInTheDocument();
+    expect(screen.queryByText("EXAMPLE ARTICLE")).not.toBeInTheDocument();
+  });
+
+  it("keeps a distinct GitHub description visible", () => {
+    render(
+      <ResourceCard
+        resource={resource({
+          url: "https://github.com/affaan-m/ecc",
+          canonicalUrl: "https://github.com/affaan-m/ecc",
+          domain: "github.com",
+          type: "github",
+          title: "affaan-m/ECC: The agent harness",
+          description: "The agent harness for coding agents",
+        })}
+      />,
+    );
+
+    expect(screen.getByText("The agent harness for coding agents")).toBeInTheDocument();
+  });
 });
