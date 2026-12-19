@@ -469,6 +469,115 @@ describe("streaming size enforcement", () => {
   });
 });
 
+describe("readMetadata — GitHub repo pages", () => {
+  const REPO_URL = "https://github.com/org/repo";
+
+  it("strips boilerplate, promotes the description, and ignores og:image", () => {
+    const metadata = read(
+      `
+      <html head>
+        <head>
+          <title>GitHub - org/repo: Local-first bookmarks</title>
+          <meta property="og:title" content="GitHub - org/repo: Local-first bookmarks">
+          <meta property="og:description" content="Local-first bookmarks - Contribute to org/repo development by creating an account on GitHub.">
+          <meta property="og:image" content="https://opengraph.githubassets.com/abc/org/repo">
+          <link rel="icon" href="/favicon.svg">
+        </head>
+        <body>
+          <article class="markdown-body">
+            <h1>org/repo</h1>
+            <p><img src="badge.svg"></p>
+            <p>Store every link on your own device and search it in a single keystroke.</p>
+          </article>
+        </body>
+      </html>`,
+      REPO_URL,
+    );
+
+    expect(metadata.title).toBe("Local-first bookmarks");
+    expect(metadata.description).toBe(
+      "Store every link on your own device and search it in a single keystroke.",
+    );
+    expect(metadata.description).not.toBe(metadata.title);
+    expect(metadata.imageUrl).toBeUndefined();
+    expect(metadata.faviconUrl).toBe("https://github.com/favicon.svg");
+    expect(metadata.status).toBe("complete");
+  });
+
+  it("moves a duplicated title to topics or fullName, never the same string", () => {
+    const metadata = read(
+      `
+      <head>
+        <title>GitHub - org/repo: Local-first bookmarks</title>
+        <meta property="og:description" content="Local-first bookmarks - Contribute to org/repo development by creating an account on GitHub.">
+        <meta property="og:image" content="https://opengraph.githubassets.com/abc/org/repo">
+      </head>
+      <body>
+        <a class="topic-tag" data-octo-click="topic_click">bookmarks</a>
+        <a class="topic-tag" data-octo-click="topic_click">local-first</a>
+      </body>`,
+      REPO_URL,
+    );
+
+    expect(metadata.title).toBe("Local-first bookmarks");
+    expect(metadata.description).toBe("bookmarks · local-first");
+    expect(metadata.imageUrl).toBeUndefined();
+  });
+
+  it("does not duplicate a title in the description when nothing else is available", () => {
+    const metadata = read(
+      `
+      <head>
+        <title>GitHub - org/repo: Local-first bookmarks</title>
+        <meta property="og:description" content="Local-first bookmarks - Contribute to org/repo development by creating an account on GitHub.">
+      </head>`,
+      REPO_URL,
+    );
+
+    expect(metadata.title).toBe("Local-first bookmarks");
+    expect(metadata.description).not.toBe(metadata.title);
+    expect(metadata.description).not.toBe("Local-first bookmarks");
+  });
+
+  it("keeps the specific issue and pull request titles", () => {
+    const issue = read(
+      `
+      <head>
+        <title>Crash on empty input · Issue #42 · org/repo · GitHub</title>
+        <meta property="og:title" content="Crash on empty input · Issue #42 · org/repo">
+        <meta property="og:description" content="Local-first bookmarks - Contribute to org/repo development by creating an account on GitHub.">
+        <meta property="og:image" content="https://opengraph.githubassets.com/abc/org/repo">
+      </head>`,
+      `${REPO_URL}/issues/42`,
+    );
+    expect(issue.title).toContain("Crash on empty input");
+    expect(issue.title).not.toBe("Local-first bookmarks");
+
+    const pr = read(
+      `
+      <head>
+        <title>Add keyboard shortcut · Pull Request #7 · org/repo · GitHub</title>
+      </head>`,
+      `${REPO_URL}/pull/7`,
+    );
+    expect(pr.title).toContain("Add keyboard shortcut");
+  });
+
+  it("keeps skill captures off the og:image banner too", () => {
+    const metadata = read(
+      `
+      <head>
+        <title>GitHub - org/skills: Useful agent skills</title>
+        <meta property="og:description" content="Useful agent skills - Contribute to org/skills development by creating an account on GitHub.">
+        <meta property="og:image" content="https://opengraph.githubassets.com/abc/org/skills">
+      </head>`,
+      "https://github.com/org/skills/tree/main/.claude/skills/pdf-tools",
+    );
+    expect(metadata.imageUrl).toBeUndefined();
+    expect(metadata.title).toBe("Useful agent skills");
+  });
+});
+
 describe("capture draft integration", () => {
   it("19. invalid metadata never breaks a valid capture", () => {
     const metadata = read(`
