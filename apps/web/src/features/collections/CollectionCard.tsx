@@ -28,9 +28,11 @@ export function CollectionCard({ summary, onOpen, onRename, onDelete }: Collecti
               layout="tile"
               thumbnail={cover.thumbnail}
               thumbnailUrl={cover.thumbnailUrl}
+              url={cover.url}
               domain={cover.domain}
               title={cover.title}
               faviconUrl={cover.faviconUrl}
+              coverColor={cover.coverColor}
             />
           ) : (
             <div
