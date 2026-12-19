@@ -6,6 +6,7 @@ import {
   parseTagNames,
   previewTypeForUrl,
   resolveCollectionId,
+  suggestGitHubTitleForUrl,
 } from "./manualResource.ts";
 
 describe("parseTagNames", () => {
@@ -52,6 +53,30 @@ describe("buildResourceDraft", () => {
       },
       tagNames: ["AI", "reading"],
     });
+  });
+});
+
+describe("suggestGitHubTitleForUrl", () => {
+  it("suggests the repo name offline for repo and skill links", () => {
+    expect(suggestGitHubTitleForUrl("https://github.com/lxgw/LxgwWenKai")).toBe("lxgw/LxgwWenKai");
+    expect(
+      suggestGitHubTitleForUrl("https://github.com/org/skills/tree/main/.claude/skills/pdf-tools"),
+    ).toBe("Pdf Tools - skills");
+  });
+
+  it("returns nothing for other sites, issues, and spoofed hosts", () => {
+    expect(suggestGitHubTitleForUrl("https://example.com/a")).toBeUndefined();
+    expect(suggestGitHubTitleForUrl("https://github.com/org/repo/issues/1")).toBeUndefined();
+    expect(suggestGitHubTitleForUrl("https://github.com.evil.com/org/repo")).toBeUndefined();
+  });
+
+  it("uses the suggested title when the manual form leaves the title blank", () => {
+    const draft = buildResourceDraft({
+      ...EMPTY_RESOURCE_FORM,
+      url: "https://github.com/org/repo",
+      type: "github",
+    });
+    expect(draft).toMatchObject({ input: { title: "org/repo" } });
   });
 });
 
