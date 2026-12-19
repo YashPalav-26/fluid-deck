@@ -2,6 +2,9 @@
 import {
   detectResourceType,
   httpUrlSchema,
+  isGitHubRepoLike,
+  parseGitHubUrl,
+  suggestGitHubTitle,
   type ResourceInput,
   type ResourceType,
 } from "@fluid-deck/core";
@@ -40,6 +43,13 @@ export function parseTagNames(raw: string): string[] {
 
 export type ResourceDraft = { input: ResourceInput; tagNames: string[] } | { error: string };
 
+/** Offline title suggestion for GitHub repo/skill URLs; never touches non-GitHub links. */
+export function suggestGitHubTitleForUrl(rawUrl: string): string | undefined {
+  const info = parseGitHubUrl(rawUrl);
+  if (!isGitHubRepoLike(info)) return undefined;
+  return suggestGitHubTitle(info);
+}
+
 /** Type shown for a URL: the user's choice when set, otherwise the detected type. */
 export function previewTypeForUrl(
   url: string,
@@ -73,8 +83,8 @@ export function buildResourceDraft(values: ResourceFormValues): ResourceDraft {
   return {
     input: {
       url: parsed.data,
-      // An untitled resource is hard to find again; the URL is the honest fallback.
-      title: title === "" ? parsed.data : title,
+      // An untitled resource is hard to find again; GitHub links get the repo name.
+      title: title === "" ? (suggestGitHubTitleForUrl(parsed.data) ?? parsed.data) : title,
       type: values.type,
       notes: values.notes.trim(),
       source: "other",
