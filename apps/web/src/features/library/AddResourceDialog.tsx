@@ -23,6 +23,7 @@ import {
   NEW_COLLECTION,
   previewTypeForUrl,
   resolveCollectionId,
+  suggestGitHubTitleForUrl,
   type ResourceFormValues,
 } from "./manualResource.ts";
 
@@ -44,6 +45,8 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
   const [pending, setPending] = useState(false);
   // Once the user picks a Type, detection stops touching it for this dialog.
   const [userOverrodeType, setUserOverrodeType] = useState(false);
+  // A typed title stays the user's own; suggestion only fills an untouched field.
+  const [titleEdited, setTitleEdited] = useState(false);
   const fieldId = useId();
 
   const options = collectionOptions(collections.data ?? []);
@@ -72,6 +75,7 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
     setError(null);
     setPending(false);
     setUserOverrodeType(false);
+    setTitleEdited(false);
   }, [open]);
 
   // Live type pre-selection: typing or pasting a URL updates the Type select until the user picks one; their choice then wins.
@@ -84,7 +88,13 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
   }, [detectedType.type, userOverrodeType]);
 
   const update = <K extends keyof ResourceFormValues>(key: K, value: ResourceFormValues[K]) => {
-    setValues((current) => ({ ...current, [key]: value }));
+    setValues((current) => {
+      const next = { ...current, [key]: value };
+      if (key === "url" && !titleEdited) {
+        next.title = suggestGitHubTitleForUrl(String(value)) ?? "";
+      }
+      return next;
+    });
     if (error) setError(null);
   };
 
@@ -186,7 +196,10 @@ export function AddResourceDialog({ open, onOpenChange }: AddResourceDialogProps
             id={`${fieldId}-title`}
             type="text"
             value={values.title}
-            onChange={(event) => update("title", event.target.value)}
+            onChange={(event) => {
+              setTitleEdited(true);
+              update("title", event.target.value);
+            }}
             placeholder="Defaults to the URL"
             disabled={pending}
           />
