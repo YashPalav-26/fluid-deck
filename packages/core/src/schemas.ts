@@ -57,6 +57,8 @@ export const resourceSchema = z
     thumbnailUrl: optionalUrlSchema,
     /** Captured viewport thumbnail; optional so rows written before v2 stay valid. */
     thumbnail: thumbnailSchema.optional(),
+    /** Persisted cover swatch ID for qualifying GitHub resources; optional for older rows. */
+    coverColor: z.string().min(1).max(64).optional(),
     faviconUrl: optionalUrlSchema,
     domain: domainSchema,
     type: z.enum(RESOURCE_TYPES),
@@ -84,6 +86,7 @@ export const resourceInputSchema = z
     description: z.string().max(MAX_TEXT_LENGTH).default(""),
     thumbnailUrl: optionalUrlSchema.default(""),
     thumbnail: thumbnailSchema.default(""),
+    coverColor: z.string().min(1).max(64).optional(),
     faviconUrl: optionalUrlSchema.default(""),
     type: z.enum(RESOURCE_TYPES).default("other"),
     source: z.enum(RESOURCE_SOURCES).default("extension"),
