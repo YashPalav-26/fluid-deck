@@ -198,6 +198,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                     domain={resource.domain}
                     title={resource.title}
                     faviconUrl={resource.faviconUrl}
+                    coverColor={resource.coverColor}
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-ink">{resource.title}</p>
