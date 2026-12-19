@@ -3,6 +3,9 @@ import {
   canonicalizeUrl,
   detectResourceType,
   httpUrlSchema,
+  isGitHubRepoLike,
+  parseGitHubUrl,
+  suggestGitHubTitle,
   type Resource,
 } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
@@ -64,10 +67,19 @@ export function parseSharedPayload(params: RawShareParams): SharedPayload | null
   // not a note, it is just the link again.
   const remainder = text.replace(EMBEDDED_URL, " ").replace(/\s+/g, " ").trim();
   const description = remainder !== "" && remainder !== candidate ? remainder : "";
+  const githubInfo = parseGitHubUrl(canonical);
+  const githubTitle = isGitHubRepoLike(githubInfo) ? suggestGitHubTitle(githubInfo) : "";
 
   return {
     url: canonical,
-    title: title !== "" ? title : remainder !== "" ? remainder : canonical,
+    title:
+      title !== ""
+        ? title
+        : remainder !== ""
+          ? remainder
+          : githubTitle !== ""
+            ? githubTitle
+            : canonical,
     description,
   };
 }
