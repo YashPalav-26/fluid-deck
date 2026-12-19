@@ -128,6 +128,30 @@ describe("ResourceCard thumbnail", () => {
     expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
   });
 
+  it("uses the GitHub repo fallback instead of stored images and keeps domain intact", () => {
+    const item = resource({
+      url: "https://github.com/org/repo",
+      canonicalUrl: "https://github.com/org/repo",
+      domain: "github.com",
+      type: "github",
+      title: "Local-first bookmarks",
+      thumbnail: capturedThumbnail(),
+      thumbnailUrl: remoteUrl(),
+    });
+    render(<ResourceCard resource={item} />);
+
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    const placeholder = screen.getByTestId("thumbnail-placeholder");
+    expect(placeholder).toHaveTextContent("repo");
+    expect(placeholder).toHaveTextContent("org/repo");
+    expect(placeholder).not.toHaveTextContent("github.com");
+    expect(placeholder).not.toHaveTextContent("Github");
+    expect(placeholder.querySelector(".font-semibold")).toHaveTextContent("repo");
+    expect(screen.getByTitle("https://github.com/org/repo")).toHaveTextContent("org/repo");
+    expect(item.domain).toBe("github.com");
+    expect(screen.getByText("github")).toBeInTheDocument();
+  });
+
   it("shows the image again when the resource gets a new thumbnail URL", () => {
     const first = resource({ thumbnailUrl: remoteUrl() });
     const { rerender } = render(<ResourceCard resource={first} />);
