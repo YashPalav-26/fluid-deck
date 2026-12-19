@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { COVER_PALETTE, brandLabelFor, pickCoverColor, siteNameFor } from "./cover.ts";
+import {
+  COVER_FOREGROUND_CHROMA,
+  COVER_FOREGROUND_LIGHTNESS,
+  COVER_SUBLINE_OPACITY,
+  COVER_TEXTURE_ALPHA,
+} from "@fluid-deck/core";
+import { COVER_PALETTE, brandLabelFor, coverStyle, pickCoverColor, siteNameFor } from "./cover.ts";
 
 interface LinearRgb {
   r: number;
@@ -43,29 +49,38 @@ function toLinear(value: number): number {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
+function composite(background: LinearRgb, foreground: LinearRgb, alpha: number): LinearRgb {
+  return {
+    r: toLinear(alpha * toSrgb(foreground.r) + (1 - alpha) * toSrgb(background.r)),
+    g: toLinear(alpha * toSrgb(foreground.g) + (1 - alpha) * toSrgb(background.g)),
+    b: toLinear(alpha * toSrgb(foreground.b) + (1 - alpha) * toSrgb(background.b)),
+  };
+}
+
 describe("COVER_PALETTE", () => {
-  it("has twelve distinct, non-grey swatches", () => {
-    expect(COVER_PALETTE).toHaveLength(12);
-    expect(new Set(COVER_PALETTE.map((swatch) => swatch.hue)).size).toBe(12);
+  it("has sixteen distinct, non-grey swatches", () => {
+    expect(COVER_PALETTE).toHaveLength(16);
+    expect(new Set(COVER_PALETTE.map((swatch) => swatch.hue)).size).toBe(16);
+    expect(new Set(COVER_PALETTE.map((swatch) => swatch.id)).size).toBe(16);
     for (const swatch of COVER_PALETTE) {
-      expect(swatch.chroma).toBeGreaterThanOrEqual(0.12);
+      expect(swatch.chroma).toBeGreaterThanOrEqual(0.11);
     }
   });
 
-  it("keeps white and the 70%-opacity subline at WCAG AA on every swatch", () => {
+  it("keeps white and the subline at WCAG AA on every textured swatch", () => {
+    const white: LinearRgb = { r: 1, g: 1, b: 1 };
     for (const swatch of COVER_PALETTE) {
-      const background = oklchToLinearRgb(swatch.lightness, swatch.chroma, swatch.hue);
-      const foreground = oklchToLinearRgb(0.97, 0.02, swatch.hue);
-      const textLuminance = luminance(foreground);
+      const base = oklchToLinearRgb(swatch.lightness, swatch.chroma, swatch.hue);
+      const background = composite(base, white, COVER_TEXTURE_ALPHA);
+      const foreground = oklchToLinearRgb(
+        COVER_FOREGROUND_LIGHTNESS,
+        COVER_FOREGROUND_CHROMA,
+        swatch.hue,
+      );
+      const subline = composite(background, foreground, COVER_SUBLINE_OPACITY);
       const backgroundLuminance = luminance(background);
-      expect(contrast(textLuminance, backgroundLuminance)).toBeGreaterThanOrEqual(4.5);
-
-      const blended = {
-        r: toLinear(0.7 * toSrgb(foreground.r) + 0.3 * toSrgb(background.r)),
-        g: toLinear(0.7 * toSrgb(foreground.g) + 0.3 * toSrgb(background.g)),
-        b: toLinear(0.7 * toSrgb(foreground.b) + 0.3 * toSrgb(background.b)),
-      };
-      expect(contrast(luminance(blended), backgroundLuminance)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(luminance(foreground), backgroundLuminance)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(luminance(subline), backgroundLuminance)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
@@ -85,7 +100,7 @@ describe("pickCoverColor", () => {
       seed("https://github.com/XiaomiMiMo/MiMo-Code"),
     );
     const hues = new Set(
-      Array.from({ length: 40 }, (_, index) => seed(`https://github.com/org/repo-${index}`).hue),
+      Array.from({ length: 128 }, (_, index) => seed(`https://github.com/org/repo-${index}`).hue),
     );
     expect(hues.size).toBe(COVER_PALETTE.length);
   });
@@ -100,6 +115,45 @@ describe("pickCoverColor", () => {
     expect(pickCoverColor({ domain: "Example.COM", url: "https://example.com/a" })).toEqual(
       pickCoverColor({ domain: "example.com", url: "https://other.example/b" }),
     );
+  });
+
+  it("uses a valid stored coverColor before the identity hash", () => {
+    const stored = pickCoverColor({
+      url: "https://github.com/affaan-m/ecc",
+      domain: "github.com",
+      coverColor: "terracotta",
+    });
+    expect(stored.id).toBe("terracotta");
+    expect(stored.hue).toBe(32);
+  });
+
+  it("falls back to the hash for an invalid stored coverColor", () => {
+    const expected = seed("https://github.com/affaan-m/ecc");
+    expect(
+      pickCoverColor({
+        url: "https://github.com/affaan-m/ecc",
+        domain: "github.com",
+        coverColor: "not-a-swatch",
+      }),
+    ).toEqual(expected);
+  });
+});
+
+describe("coverStyle", () => {
+  it("maps a swatch id to its OKLCH gradient and cover-local subline token", () => {
+    const style = coverStyle({
+      url: "https://github.com/affaan-m/ecc",
+      domain: "github.com",
+      coverColor: "terracotta",
+    });
+    expect(style.backgroundImage).toContain("oklch(0.42 0.15 32)");
+    expect(style.backgroundImage).toContain("oklch(1 0 0 / 7%)");
+    expect(style.color).toBe("oklch(0.97 0.02 32)");
+    expect(style["--cover-subline"]).toBe("oklch(0.97 0.02 32 / 85%)");
+  });
+
+  it("keeps a string seed deterministic for collection mosaics", () => {
+    expect(coverStyle("Reading-0")).toEqual(coverStyle("Reading-0"));
   });
 });
 
