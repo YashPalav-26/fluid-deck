@@ -348,6 +348,7 @@ function rainDropInput(resource: ParsedRaindropResource): z.input<typeof resourc
     title: resource.title,
     description: resource.description,
     thumbnailUrl: resource.thumbnailUrl,
+    ...(resource.coverColor === undefined ? {} : { coverColor: resource.coverColor }),
     faviconUrl: resource.faviconUrl,
     type: resource.type,
     source: "import",
