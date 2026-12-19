@@ -137,4 +137,33 @@ describe("Thumbnail", () => {
     expect(screen.getByTestId("thumbnail-frame")).toHaveClass("h-full", "w-full");
     expect(screen.getByTestId("thumbnail-placeholder").textContent).toBe("");
   });
+
+  it("seeds the cover from the GitHub repo URL and gives two repos different colors", () => {
+    const first = render(<Thumbnail url="https://github.com/affaan-m/ecc" domain="github.com" />);
+    const firstStyle = screen.getByTestId("thumbnail-frame").getAttribute("style");
+    first.unmount();
+
+    const second = render(
+      <Thumbnail url="https://github.com/XiaomiMiMo/MiMo-Code" domain="github.com" />,
+    );
+    expect(screen.getByTestId("thumbnail-frame").getAttribute("style")).not.toBe(firstStyle);
+    second.unmount();
+
+    render(<Thumbnail url="https://github.com/AFFAAN-M/ECC?tab=readme" domain="github.com" />);
+    expect(screen.getByTestId("thumbnail-frame").getAttribute("style")).toBe(firstStyle);
+  });
+
+  it("forces the GitHub fallback from the URL without stored images", () => {
+    render(
+      <Thumbnail
+        url="https://github.com/org/repo"
+        thumbnail={CAPTURED}
+        thumbnailUrl="https://cdn.example.com/banner.jpg"
+        domain="github.com"
+      />,
+    );
+
+    expect(screen.queryByTestId("resource-thumbnail-image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("thumbnail-placeholder")).toHaveTextContent("org/repo");
+  });
 });
