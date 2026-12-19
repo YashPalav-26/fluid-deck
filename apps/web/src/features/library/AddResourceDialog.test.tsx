@@ -116,6 +116,37 @@ describe("AddResourceDialog", () => {
     expect(screen.getByTestId("type-detected-hint")).toBeInTheDocument();
   });
 
+  it("suggests a GitHub title while the user has not typed one", async () => {
+    await openDatabase();
+    renderDialog();
+
+    await screen.findByRole("dialog", { name: "Add resource" });
+    const url = screen.getByLabelText("URL");
+    const title = screen.getByLabelText("Title");
+
+    fireEvent.change(url, { target: { value: "https://github.com/lxgw/LxgwWenKai" } });
+    expect(title).toHaveValue("lxgw/LxgwWenKai");
+
+    fireEvent.change(url, { target: { value: "https://example.com/page" } });
+    expect(title).toHaveValue("");
+  });
+
+  it("never overwrites a title the user typed", async () => {
+    await openDatabase();
+    renderDialog();
+
+    await screen.findByRole("dialog", { name: "Add resource" });
+    const url = screen.getByLabelText("URL");
+    const title = screen.getByLabelText("Title");
+
+    fireEvent.change(title, { target: { value: "My own title" } });
+    fireEvent.change(url, { target: { value: "https://github.com/lxgw/LxgwWenKai" } });
+    expect(title).toHaveValue("My own title");
+
+    fireEvent.change(url, { target: { value: "https://github.com/org/other" } });
+    expect(title).toHaveValue("My own title");
+  });
+
   it("keeps a manual Type pick when the URL changes afterwards", async () => {
     await openDatabase();
     renderDialog();
