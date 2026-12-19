@@ -193,6 +193,22 @@ describe("ResourceCard thumbnail", () => {
     expect(screen.queryByText("EXAMPLE ARTICLE")).not.toBeInTheDocument();
   });
 
+  it("hides a description when a truncated title repeats it", () => {
+    const full =
+      "A local-first bookmark manager that keeps every saved page searchable and editable";
+    render(
+      <ResourceCard
+        resource={resource({
+          title: `${full.slice(0, 52)}...`,
+          description: full,
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: `${full.slice(0, 52)}...` })).toBeInTheDocument();
+    expect(screen.queryByText(full)).not.toBeInTheDocument();
+  });
+
   it("keeps a distinct GitHub description visible", () => {
     render(
       <ResourceCard
@@ -202,11 +218,11 @@ describe("ResourceCard thumbnail", () => {
           domain: "github.com",
           type: "github",
           title: "affaan-m/ECC: The agent harness",
-          description: "The agent harness for coding agents",
+          description: "Runs coding agents locally with a small config",
         })}
       />,
     );
 
-    expect(screen.getByText("The agent harness for coding agents")).toBeInTheDocument();
+    expect(screen.getByText("Runs coding agents locally with a small config")).toBeInTheDocument();
   });
 });
