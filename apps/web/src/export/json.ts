@@ -19,6 +19,8 @@ interface ExportItem {
   cover: string;
   /** Captured local thumbnail data URL; optional so older backups still parse. */
   thumbnail?: string;
+  /** Persisted cover swatch ID; optional so older backups stay clean. */
+  coverColor?: string;
   faviconUrl: string;
   canonicalUrl: string;
   domain: string;
@@ -56,6 +58,7 @@ function toItem(resource: Resource, source: ExportSource, includeThumbnails: boo
     note: resource.notes,
     cover: resource.thumbnailUrl,
     ...(thumbnail === undefined ? {} : { thumbnail }),
+    ...(resource.coverColor === undefined ? {} : { coverColor: resource.coverColor }),
     faviconUrl: resource.faviconUrl,
     canonicalUrl: resource.canonicalUrl,
     domain: resource.domain,
