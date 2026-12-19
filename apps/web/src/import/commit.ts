@@ -25,6 +25,7 @@ import { parseOrThrow } from "../repositories/errors.ts";
 import { updateResource } from "../repositories/resources.ts";
 import { displayTagName, normalizeTagName } from "../repositories/tags.ts";
 import { syncResourcesBatch } from "../services/search.ts";
+import { backfillMissingCoverColors, waitForCoverColorInit } from "../services/cover-colors.ts";
 import type { ImportConflictResolution, ImportResolutionMap } from "./preview.ts";
 import type { ValidatedImport, ValidatedImportCollection } from "./validate.ts";
 
@@ -903,6 +904,7 @@ export async function commitImport(
   options: ImportCommitOptions = {},
 ): Promise<ImportCommitResult> {
   assertValidatedImport(validated);
+  await waitForCoverColorInit(database);
 
   return withImportLock(database, options.lockMode ?? "auto", async (renewLease) => {
     const fingerprint = await computeImportFingerprint(validated);
@@ -1016,6 +1018,9 @@ export async function commitImport(
         await yieldToMain();
       }
     }
+
+    // Older backups and partial resources still missing a color get the next turn.
+    await backfillMissingCoverColors(database).catch(() => undefined);
 
     return {
       fingerprint,
