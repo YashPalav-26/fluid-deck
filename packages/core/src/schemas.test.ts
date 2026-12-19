@@ -102,6 +102,18 @@ describe("resource schema", () => {
     }
   });
 
+  it("accepts an optional cover color and keeps older backups valid without it", () => {
+    expect(resourceSchema.safeParse(resource).success).toBe(true);
+    expect(resourceSchema.safeParse({ ...resource, coverColor: "emerald" }).success).toBe(true);
+    expect(resourceSchema.safeParse({ ...resource, coverColor: "" }).success).toBe(false);
+    expect(resourceInputSchema.parse({ url: "https://example.com/a" })).not.toHaveProperty(
+      "coverColor",
+    );
+    expect(
+      resourceInputSchema.parse({ url: "https://example.com/a", coverColor: "emerald" }).coverColor,
+    ).toBe("emerald");
+  });
+
   it("allows user-editable patches only", () => {
     expect(resourcePatchSchema.safeParse({ title: "New", type: "video" }).success).toBe(true);
     expect(resourcePatchSchema.safeParse({ canonicalUrl: "https://x.test" }).success).toBe(false);
