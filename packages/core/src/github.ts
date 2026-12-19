@@ -70,6 +70,10 @@ const DETAIL_ROUTES = new Set([
 const MAX_TITLE_LENGTH = 120;
 const BOUNDARY_SUFFIX = "development by creating an account on github";
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function safeDecode(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -199,23 +203,43 @@ export function cleanGitHubDescription(raw: string): string {
   return trimSeparators(text);
 }
 
-/** Strips the repo prefix GitHub adds to page titles. */
+/** Strips anchored repo prefixes GitHub adds to titles and descriptions; compare is case-insensitive. */
 export function cleanGitHubPageTitle(raw: string, info: GitHubUrlInfo): string {
   if (typeof raw !== "string") return "";
-  let text = raw.replace(/\s+/g, " ").trim();
-  if (text === "") return "";
+  const stripped = stripGitHubRepoPrefix(raw, info);
+  if (stripped === "") return "";
+  return trimSeparators(stripGitHubSuffix(stripped));
+}
 
-  const lower = text.toLowerCase();
-  const full = info.fullName.toLowerCase();
-  const prefixes = [`github - ${full}:`, `${full}:`];
-  for (const prefix of prefixes) {
-    if (lower.startsWith(prefix)) {
-      text = text.slice(prefix.length).replace(/^\s+/, "").trim();
-      break;
-    }
-  }
-  text = stripGitHubSuffix(text);
-  return trimSeparators(text);
+/** True when a description repeats the title, so cards can hide the second line. */
+export function isDuplicateGitHubText(title: string, description: string): boolean {
+  const left = title.replace(/\s+/g, " ").trim().toLowerCase();
+  const right = description.replace(/\s+/g, " ").trim().toLowerCase();
+  if (left === "" || right === "") return false;
+  if (left === right) return true;
+  if (!right.startsWith(left)) return false;
+  return /^[:|–—·-]/.test(right.slice(left.length).trimStart());
+}
+
+export interface GitHubDisplayMetadata {
+  title: string;
+  description: string;
+  showDescription: boolean;
+}
+
+/** Display-only cleanup from stored title/description; never writes back to the record. */
+export function resolveGitHubDisplayMetadata(
+  info: GitHubUrlInfo,
+  input: { title?: string; description?: string } = {},
+): GitHubDisplayMetadata {
+  const cleanedTitle = cleanGitHubPageTitle(input.title ?? "", info);
+  const title = cleanedTitle !== "" ? cleanedTitle : info.fullName;
+  const description = cleanGitHubPageTitle(cleanGitHubDescription(input.description ?? ""), info);
+  return {
+    title,
+    description,
+    showDescription: description !== "" && !isDuplicateGitHubText(title, description),
+  };
 }
 
 function truncateTitle(text: string): string {
@@ -235,6 +259,59 @@ function humanizeName(raw: string): string {
   return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 }
 
+function normalizeName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+function matchesRepoLabel(label: string, info: GitHubUrlInfo): boolean {
+  const target = normalizeName(label);
+  if (target === "") return false;
+  return (
+    target === normalizeName(info.repo) ||
+    target === normalizeName(humanizeName(info.repo)) ||
+    target === normalizeName(info.fullName)
+  );
+}
+
+/** Strips anchored repo labels only, so mid-sentence mentions stay part of the title. */
+function stripGitHubRepoPrefix(raw: string, info: GitHubUrlInfo): string {
+  let text = raw.replace(/\s+/g, " ").trim();
+  if (text === "") return "";
+  const full = escapeRegExp(info.fullName);
+  const patterns = [
+    new RegExp(`^github\\s*[-–—|:]\\s*${full}\\s*(?:[:|–—-]\\s*)?`, "i"),
+    new RegExp(`^${full}\\s*[:|–—-]\\s*`, "i"),
+  ];
+  // Three passes cover owner/repo:, a repeated repo label, and a duplicated prefix.
+  for (let pass = 0; pass < 3; pass += 1) {
+    let stripped = false;
+    for (const pattern of patterns) {
+      const match = pattern.exec(text);
+      if (match === null) continue;
+      text = text.slice(match[0].length).trim();
+      stripped = true;
+      break;
+    }
+    if (stripped) {
+      if (text === "") return "";
+      continue;
+    }
+    const separator = /[:|]\s*|\s+[-–—]\s+/.exec(text);
+    if (separator !== null && separator.index > 0) {
+      const label = text.slice(0, separator.index).trim();
+      if (matchesRepoLabel(label, info)) {
+        const rest = text.slice(separator.index + separator[0].length).trim();
+        if (rest !== "") {
+          text = rest;
+          continue;
+        }
+      }
+    }
+    break;
+  }
+  return text;
+}
+
 function isMeaningfulGitHubTitle(title: string, info: GitHubUrlInfo): boolean {
   const value = title.trim().toLowerCase();
   if (value === "" || value === "github") return false;
@@ -248,24 +325,20 @@ export function suggestGitHubTitle(info: GitHubUrlInfo, signals: GitHubTitleSign
 
   if (info.kind === "detail") {
     const heading =
-      typeof signals.heading === "string"
-        ? trimSeparators(signals.heading.replace(/\s+/g, " "))
-        : "";
+      typeof signals.heading === "string" ? cleanGitHubPageTitle(signals.heading, info) : "";
     if (heading !== "") return heading;
     if (pageTitle !== "") return pageTitle;
     return info.fullName;
   }
 
-  const description = cleanGitHubDescription(signals.description ?? "");
+  const description = cleanGitHubPageTitle(cleanGitHubDescription(signals.description ?? ""), info);
   if (description !== "" && description.toLowerCase() !== info.fullName.toLowerCase()) {
     return truncateTitle(description);
   }
 
   if (info.kind === "skill") {
     const rawHeading =
-      typeof signals.heading === "string"
-        ? trimSeparators(signals.heading.replace(/\s+/g, " "))
-        : "";
+      typeof signals.heading === "string" ? cleanGitHubPageTitle(signals.heading, info) : "";
     const heading =
       rawHeading !== "" && rawHeading.toLowerCase() !== info.fullName.toLowerCase()
         ? rawHeading
