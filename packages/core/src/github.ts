@@ -211,14 +211,17 @@ export function cleanGitHubPageTitle(raw: string, info: GitHubUrlInfo): string {
   return trimSeparators(stripGitHubSuffix(stripped));
 }
 
-/** True when a description repeats the title, so cards can hide the second line. */
+/** True when a description repeats the title; trailing ellipses are display truncation only. */
 export function isDuplicateGitHubText(title: string, description: string): boolean {
-  const left = title.replace(/\s+/g, " ").trim().toLowerCase();
+  const left = title
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\s*(?:[.]{3}|…)+\s*$/u, "")
+    .trim()
+    .toLowerCase();
   const right = description.replace(/\s+/g, " ").trim().toLowerCase();
   if (left === "" || right === "") return false;
-  if (left === right) return true;
-  if (!right.startsWith(left)) return false;
-  return /^[:|–—·-]/.test(right.slice(left.length).trimStart());
+  return right === left || right.startsWith(left);
 }
 
 export interface GitHubDisplayMetadata {
