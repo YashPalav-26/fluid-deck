@@ -253,6 +253,43 @@ describe("captured viewport thumbnail", () => {
   });
 });
 
+describe("GitHub repo capture", () => {
+  const REPO = "https://github.com/org/repo";
+  const THUMBNAIL = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+  it("skips the viewport screenshot and drops the stored og:image", async () => {
+    const captureThumbnail = vi.fn(async () => THUMBNAIL);
+    const { service, entries } = setup({
+      extract: async () =>
+        metadata({
+          title: "Local-first bookmarks",
+          description: "Own your links",
+          imageUrl: "https://opengraph.githubassets.com/abc/org/repo",
+        }),
+      captureThumbnail,
+    });
+
+    const result = accepted(await service.capture({ url: REPO, tabId: 7, trigger: "command" }));
+
+    expect(result.url).toBe(REPO);
+    expect(captureThumbnail).not.toHaveBeenCalled();
+    expect(entries[0]?.payload.thumbnail).toBeUndefined();
+    expect(entries[0]?.payload.thumbnailUrl).toBeUndefined();
+    expect(entries[0]?.payload.title).toBe("Local-first bookmarks");
+    expect(entries[0]?.payload.description).toBe("Own your links");
+  });
+
+  it("still takes a viewport screenshot for a GitHub issue page", async () => {
+    const captureThumbnail = vi.fn(async () => THUMBNAIL);
+    const { service, entries } = setup({ captureThumbnail });
+
+    await service.capture({ url: `${REPO}/issues/42`, tabId: 7, trigger: "command" });
+
+    expect(captureThumbnail).toHaveBeenCalledOnce();
+    expect(entries[0]?.payload.thumbnail).toBe(THUMBNAIL);
+  });
+});
+
 describe("live metadata response validation", () => {
   it("accepts a structurally valid capture metadata object", () => {
     expect(isCaptureMetadata(metadata())).toBe(true);
