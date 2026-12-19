@@ -91,6 +91,7 @@ export const ResourceRow = memo(function ResourceRow({
           domain={resource.domain}
           title={resource.title}
           faviconUrl={resource.faviconUrl}
+          coverColor={resource.coverColor}
         />
 
         <span className="flex min-w-0 flex-1 items-center gap-2">
