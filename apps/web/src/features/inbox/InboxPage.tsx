@@ -194,6 +194,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                     layout="compact"
                     thumbnail={resource.thumbnail}
                     thumbnailUrl={resource.thumbnailUrl}
+                    url={resource.url}
                     domain={resource.domain}
                     title={resource.title}
                     faviconUrl={resource.faviconUrl}
