@@ -153,6 +153,42 @@ describe("Thumbnail", () => {
     expect(screen.getByTestId("thumbnail-frame").getAttribute("style")).toBe(firstStyle);
   });
 
+  it("paints a stored coverColor for the same repo and ignores an invalid one", () => {
+    const first = render(
+      <Thumbnail
+        url="https://github.com/affaan-m/ecc"
+        domain="github.com"
+        coverColor="terracotta"
+      />,
+    );
+    const style = screen.getByTestId("thumbnail-frame").getAttribute("style");
+    expect(style).toContain("oklch(0.42 0.15 32)");
+    first.unmount();
+
+    const second = render(
+      <Thumbnail
+        url="https://github.com/XiaomiMiMo/MiMo-Code"
+        domain="github.com"
+        coverColor="terracotta"
+      />,
+    );
+    expect(screen.getByTestId("thumbnail-frame").getAttribute("style")).toBe(style);
+    second.unmount();
+
+    const hashed = render(<Thumbnail url="https://github.com/affaan-m/ecc" domain="github.com" />);
+    const hashedStyle = screen.getByTestId("thumbnail-frame").getAttribute("style");
+    hashed.unmount();
+
+    render(
+      <Thumbnail
+        url="https://github.com/affaan-m/ecc"
+        domain="github.com"
+        coverColor="not-a-swatch"
+      />,
+    );
+    expect(screen.getByTestId("thumbnail-frame").getAttribute("style")).toBe(hashedStyle);
+  });
+
   it("forces the GitHub fallback from the URL without stored images", () => {
     render(
       <Thumbnail
