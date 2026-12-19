@@ -87,6 +87,7 @@ export const ResourceRow = memo(function ResourceRow({
           layout="compact"
           thumbnail={resource.thumbnail}
           thumbnailUrl={resource.thumbnailUrl}
+          url={resource.url}
           domain={resource.domain}
           title={resource.title}
           faviconUrl={resource.faviconUrl}
