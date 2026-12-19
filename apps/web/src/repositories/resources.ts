@@ -12,6 +12,7 @@ import {
   type ResourcePatch,
 } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
+import { nextCoverColorForGitHubSave, waitForCoverColorInit } from "../services/cover-colors.ts";
 import { parseOrThrow, parsePersisted, RepositoryError } from "./errors.ts";
 import { addResourceToCollection, addTagToResource } from "./relationships.ts";
 import { ensureTags } from "./tags.ts";
@@ -38,7 +39,7 @@ export interface CreateResourceMembers {
 
 type ValidatedResourceInput = z.output<typeof resourceInputSchema>;
 
-function buildResource(input: ValidatedResourceInput, id: string = crypto.randomUUID()): Resource {
+function buildResource(input: ValidatedResourceInput, id: string, coverColor?: string): Resource {
   const canonicalUrl = canonicalizeUrl(input.url);
   const now = Date.now();
   return parseOrThrow(
@@ -48,6 +49,7 @@ function buildResource(input: ValidatedResourceInput, id: string = crypto.random
       id,
       canonicalUrl,
       domain: extractDomain(canonicalUrl),
+      ...(coverColor === undefined ? {} : { coverColor }),
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: null,
@@ -57,13 +59,11 @@ function buildResource(input: ValidatedResourceInput, id: string = crypto.random
   );
 }
 
-/** Creates a resource or returns the existing canonical URL match, including soft-deleted rows; an explicit capture ID is never rebound to another URL. */
-export async function createResource(
+async function createResourceInStore(
   database: FluidDeckDatabase,
-  input: ResourceInput,
-  options: CreateResourceOptions = {},
+  valid: ValidatedResourceInput,
+  options: CreateResourceOptions,
 ): Promise<CreateResourceResult> {
-  const valid = parseOrThrow(resourceInputSchema, input, "resource");
   const canonicalUrl = canonicalizeUrl(valid.url);
   const id = options.id ?? crypto.randomUUID();
 
@@ -83,7 +83,8 @@ export async function createResource(
   const existing = await database.resources.where("canonicalUrl").equals(canonicalUrl).first();
   if (existing) return { resource: existing, duplicate: true };
 
-  const resource = buildResource(valid, id);
+  const coverColor = await nextCoverColorForGitHubSave(database, valid.url, canonicalUrl);
+  const resource = buildResource(valid, id, coverColor);
   try {
     await database.resources.add(resource);
   } catch (error) {
@@ -104,6 +105,17 @@ export async function createResource(
   return { resource, duplicate: false };
 }
 
+/** Creates a resource or returns the existing canonical URL match, including soft-deleted rows; an explicit capture ID is never rebound to another URL. */
+export async function createResource(
+  database: FluidDeckDatabase,
+  input: ResourceInput,
+  options: CreateResourceOptions = {},
+): Promise<CreateResourceResult> {
+  await waitForCoverColorInit(database);
+  const valid = parseOrThrow(resourceInputSchema, input, "resource");
+  return createResourceInStore(database, valid, options);
+}
+
 /** Resource, memberships and tag counts commit in one transaction. */
 export async function createResourceWithMembers(
   database: FluidDeckDatabase,
@@ -111,6 +123,8 @@ export async function createResourceWithMembers(
   members: CreateResourceMembers = {},
   options: CreateResourceOptions = {},
 ): Promise<CreateResourceResult> {
+  await waitForCoverColorInit(database);
+  const valid = parseOrThrow(resourceInputSchema, input, "resource");
   return database.transaction(
     "rw",
     [
@@ -121,7 +135,7 @@ export async function createResourceWithMembers(
       database.resourceTags,
     ],
     async () => {
-      const result = await createResource(database, input, options);
+      const result = await createResourceInStore(database, valid, options);
       if (result.duplicate) return result;
 
       const collectionIds = options.dropMissingMembers
