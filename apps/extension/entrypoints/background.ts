@@ -21,7 +21,7 @@ import {
   removeSavedCaptures,
   toPopupCaptureResult,
 } from "@fluid-deck/extension-core";
-import { detectResourceType } from "@fluid-deck/core";
+import { detectResourceType, isGitHubRepoLike, parseGitHubUrl } from "@fluid-deck/core";
 import type {
   AlarmApi,
   CaptureMetadata,
@@ -325,6 +325,7 @@ async function captureThumbnailFor(target: {
   tabId?: number;
 }): Promise<string | undefined> {
   if (target.tabId === undefined) return undefined;
+  if (isGitHubRepoLike(parseGitHubUrl(target.url))) return undefined;
   try {
     const tab = await browser.tabs.get(target.tabId);
     return await capturePageThumbnail(
@@ -481,14 +482,19 @@ async function handlePopupPreview(request: {
   if (tabId === undefined) return {};
   try {
     const tab = await browser.tabs.get(tabId);
-    const thumbnail = await capturePageThumbnail(
-      { tabId, windowId: tab.windowId },
-      {
-        captureVisibleTab: (windowId, options) =>
-          browser.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: options.quality }),
-        sendToTab: (id, message) => browser.tabs.sendMessage(id, message),
-      },
-    );
+    const thumbnail = isGitHubRepoLike(parseGitHubUrl(tab.url ?? ""))
+      ? undefined
+      : await capturePageThumbnail(
+          { tabId, windowId: tab.windowId },
+          {
+            captureVisibleTab: (windowId, options) =>
+              browser.tabs.captureVisibleTab(windowId, {
+                format: "jpeg",
+                quality: options.quality,
+              }),
+            sendToTab: (id, message) => browser.tabs.sendMessage(id, message),
+          },
+        );
     // The popup shows the detected type; metadata failure omits the chip but the capture still works.
     let detectedType: string | undefined;
     try {
