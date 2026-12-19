@@ -11,7 +11,13 @@ import {
   useTransform,
 } from "motion/react";
 import * as m from "motion/react-m";
-import { isGitHubRepoLike, parseGitHubUrl, type Resource } from "@fluid-deck/core";
+import {
+  isDuplicateGitHubText,
+  isGitHubRepoLike,
+  parseGitHubUrl,
+  resolveGitHubDisplayMetadata,
+  type Resource,
+} from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
@@ -63,6 +69,18 @@ export const ResourceCard = memo(function ResourceCard({
   const faviconUrl = safeImageUrl(resource.faviconUrl);
   const githubInfo = parseGitHubUrl(resource.url);
   const github = isGitHubRepoLike(githubInfo) ? githubInfo : null;
+  const githubDisplay = github
+    ? resolveGitHubDisplayMetadata(github, {
+        title: resource.title,
+        description: resource.description,
+      })
+    : null;
+  const displayTitle = githubDisplay?.title ?? resource.title;
+  const candidateDescription = snippet || (githubDisplay?.description ?? resource.description);
+  const displayDescription =
+    candidateDescription !== "" && !isDuplicateGitHubText(displayTitle, candidateDescription)
+      ? candidateDescription
+      : "";
 
   const reducedMotion = useReducedMotion();
   // Raw pointer position (0–1) and the springs that soften it. The spotlight
@@ -131,6 +149,7 @@ export const ResourceCard = memo(function ResourceCard({
         <Thumbnail
           thumbnail={resource.thumbnail}
           thumbnailUrl={resource.thumbnailUrl}
+          url={resource.url}
           domain={resource.domain}
           title={resource.title}
           faviconUrl={resource.faviconUrl}
@@ -155,7 +174,7 @@ export const ResourceCard = memo(function ResourceCard({
           >
             <input
               type="checkbox"
-              aria-label={`Select ${resource.title}`}
+              aria-label={`Select ${displayTitle}`}
               checked={selected}
               onChange={(event) => onSelectChange(resource.id, event.target.checked)}
               className="h-3.5 w-3.5 accent-[var(--accent)]"
@@ -173,21 +192,21 @@ export const ResourceCard = memo(function ResourceCard({
         >
           {trashed && onRestore ? (
             <IconButton
-              aria-label={`Restore ${resource.title}`}
+              aria-label={`Restore ${displayTitle}`}
               onClick={() => onRestore(resource.id)}
             >
               <Undo2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             </IconButton>
           ) : null}
-          {!trashed ? <CollectionPopover resourceId={resource.id} title={resource.title} /> : null}
+          {!trashed ? <CollectionPopover resourceId={resource.id} title={displayTitle} /> : null}
           {!trashed && onRead ? (
-            <IconButton aria-label={`Read ${resource.title}`} onClick={() => onRead(resource.id)}>
+            <IconButton aria-label={`Read ${displayTitle}`} onClick={() => onRead(resource.id)}>
               <BookOpen aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             </IconButton>
           ) : null}
           {!trashed && onTrash ? (
             <IconButton
-              aria-label={`Move ${resource.title} to trash`}
+              aria-label={`Move ${displayTitle} to trash`}
               tone="danger"
               onClick={() => onTrash(resource.id)}
             >
@@ -234,13 +253,13 @@ export const ResourceCard = memo(function ResourceCard({
             className="hover:underline"
             onClick={() => onOpen?.(resource.id)}
           >
-            {resource.title}
+            {displayTitle}
           </a>
         </h2>
 
-        {snippet || resource.description ? (
+        {displayDescription !== "" ? (
           <p className="hidden text-xs leading-relaxed text-ink-2 lg:line-clamp-2">
-            {snippet ?? resource.description}
+            {displayDescription}
           </p>
         ) : null}
 
