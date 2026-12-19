@@ -1,6 +1,6 @@
 /** One thumbnail frame with two states: a page image or the deterministic cover. Precedence is captured, remote og:image, cover; failed sources are cached for the session. */
 import { useMemo, useState } from "react";
-import { isThumbnailDataUrl } from "@fluid-deck/core";
+import { isGitHubRepoLike, isThumbnailDataUrl, type GitHubUrlInfo } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { brandLabelFor, coverStyle, safeImageUrl, siteNameFor } from "./cover.ts";
 
@@ -22,6 +22,8 @@ interface ThumbnailProps {
   domain: string;
   title?: string;
   faviconUrl?: string;
+  /** GitHub repo identity forces the styled fallback over stored images. */
+  github?: GitHubUrlInfo | null;
   layout?: ThumbnailLayout;
   className?: string;
   imageClassName?: string;
@@ -38,6 +40,7 @@ export function Thumbnail({
   domain,
   title = "",
   faviconUrl,
+  github,
   layout = "fill",
   className,
   imageClassName,
@@ -50,7 +53,9 @@ export function Thumbnail({
   );
   const remote = useMemo(() => safeImageUrl(thumbnailUrl), [thumbnailUrl]);
   const favicon = useMemo(() => safeImageUrl(faviconUrl), [faviconUrl]);
-  const source = captured ?? remote;
+  const githubRepo = isGitHubRepoLike(github ?? null) ? github : null;
+  // Old records may carry og:image or a screenshot; GitHub cards always use the fallback.
+  const source = githubRepo ? undefined : (captured ?? remote);
 
   const [failed, setFailed] = useState<string | undefined>(undefined);
   const showImage = source !== undefined && source !== failed && !failedSources.has(source);
@@ -116,7 +121,7 @@ export function Thumbnail({
             ) : null
           ) : layout === "compact" ? (
             <span className="w-full truncate text-center font-mono text-[9px] font-medium tracking-[0.08em] uppercase opacity-70">
-              {brandLabelFor(domain)}
+              {githubRepo ? githubRepo.repo : brandLabelFor(domain)}
             </span>
           ) : (
             <>
@@ -130,10 +135,23 @@ export function Thumbnail({
                   className="h-5 w-5 rounded-[3px] shadow-sm ring-1 ring-white/25"
                 />
               ) : null}
-              <span className="line-clamp-2 max-w-full font-sans text-sm leading-tight font-semibold tracking-[-0.01em]">
-                {siteNameFor(title, domain)}
-              </span>
-              <span className="max-w-full truncate font-mono text-xs opacity-70">{domain}</span>
+              {githubRepo ? (
+                <>
+                  <span className="line-clamp-2 max-w-full font-sans text-sm leading-tight font-semibold tracking-[-0.01em]">
+                    {githubRepo.repo}
+                  </span>
+                  <span className="max-w-full truncate font-mono text-xs opacity-70">
+                    {githubRepo.fullName}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="line-clamp-2 max-w-full font-sans text-sm leading-tight font-semibold tracking-[-0.01em]">
+                    {siteNameFor(title, domain)}
+                  </span>
+                  <span className="max-w-full truncate font-mono text-xs opacity-70">{domain}</span>
+                </>
+              )}
             </>
           )}
         </span>
