@@ -154,6 +154,7 @@ export const ResourceCard = memo(function ResourceCard({
           title={resource.title}
           faviconUrl={resource.faviconUrl}
           github={github}
+          coverColor={resource.coverColor}
           imageClassName="transition-transform duration-[180ms] ease-deck group-hover:scale-[1.05]"
         />
 
