@@ -13,6 +13,7 @@ import { checkIntegrity } from "./persistence/integrity.ts";
 import type { IntegrityReport } from "./persistence/integrity.ts";
 import { startInbox } from "./bridge/inbox.ts";
 import { backfillResourceTypes } from "./services/type-backfill.ts";
+import { startCoverColorInit } from "./services/cover-colors.ts";
 import { invalidateResourceQueries } from "./hooks/queries.ts";
 import { startSearch } from "./services/search.ts";
 import "./index.css";
@@ -54,6 +55,8 @@ async function bootstrap(): Promise<void> {
     await backfillResourceTypes(db).catch((error) => {
       console.error("[Fluid Deck] type backfill failed", error);
     });
+    // Cover colors must be settled before any save handler assigns the next color.
+    await startCoverColorInit(db);
     // The capture inbox attaches only after IndexedDB is open, so an
     // inbound deliver can never race a closed database. A bridge failure must
     // not take down the app shell.
