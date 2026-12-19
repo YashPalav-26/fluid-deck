@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   cleanGitHubDescription,
   cleanGitHubPageTitle,
+  isDuplicateGitHubText,
   isGitHubRepoLike,
   parseGitHubUrl,
+  resolveGitHubDisplayMetadata,
   suggestGitHubTitle,
   type GitHubUrlInfo,
 } from "./github.ts";
@@ -167,6 +169,45 @@ describe("cleanGitHubPageTitle", () => {
     expect(cleanGitHubPageTitle("org/repo: Fast tool · GitHub", info)).toBe("Fast tool");
     expect(cleanGitHubPageTitle("org/repo", info)).toBe("org/repo");
   });
+
+  it("strips mixed-case owner/repo prefixes from every title source", () => {
+    const ecc: GitHubUrlInfo = {
+      owner: "affaan-m",
+      repo: "ecc",
+      fullName: "affaan-m/ecc",
+      kind: "repo",
+    };
+    expect(cleanGitHubPageTitle("affaan-m/ECC: The agent harness", ecc)).toBe("The agent harness");
+    expect(cleanGitHubPageTitle("GitHub - AFFAAN-M/ecc: The agent harness", ecc)).toBe(
+      "The agent harness",
+    );
+  });
+
+  it("strips a repeated repo name after the owner/repo prefix", () => {
+    const mimo: GitHubUrlInfo = {
+      owner: "XiaomiMiMo",
+      repo: "MiMo-Code",
+      fullName: "XiaomiMiMo/MiMo-Code",
+      kind: "repo",
+    };
+    expect(cleanGitHubPageTitle("XiaomiMiMo/MiMo-Code: MiMo Code: Fast coding agent", mimo)).toBe(
+      "Fast coding agent",
+    );
+    expect(
+      cleanGitHubPageTitle("GitHub - XiaomiMiMo/MiMo-Code: MiMo-Code - Fast coding agent", mimo),
+    ).toBe("Fast coding agent");
+  });
+
+  it("leaves mid-sentence owner/repo mentions alone", () => {
+    expect(
+      cleanGitHubPageTitle("A review of affaan-m/ECC: The agent harness", {
+        ...info,
+        owner: "affaan-m",
+        repo: "ecc",
+        fullName: "affaan-m/ecc",
+      }),
+    ).toBe("A review of affaan-m/ECC: The agent harness");
+  });
 });
 
 describe("suggestGitHubTitle", () => {
@@ -230,5 +271,77 @@ describe("suggestGitHubTitle", () => {
     ).toBe("Crash on empty input · Issue #42 · org/repo");
     expect(suggestGitHubTitle(detail, { heading: "Fix the crash" })).toBe("Fix the crash");
     expect(suggestGitHubTitle(detail)).toBe("org/repo");
+  });
+
+  it("cleans affaan-m/ECC from description and page title sources", () => {
+    const ecc: GitHubUrlInfo = {
+      owner: "affaan-m",
+      repo: "ecc",
+      fullName: "affaan-m/ecc",
+      kind: "repo",
+    };
+    expect(suggestGitHubTitle(ecc, { description: "affaan-m/ECC: The agent harness" })).toBe(
+      "The agent harness",
+    );
+    expect(suggestGitHubTitle(ecc, { pageTitle: "affaan-m/ECC: The agent harness" })).toBe(
+      "The agent harness",
+    );
+    expect(suggestGitHubTitle(ecc, { pageTitle: "GitHub - affaan-m/ecc: The agent harness" })).toBe(
+      "The agent harness",
+    );
+  });
+});
+
+describe("resolveGitHubDisplayMetadata", () => {
+  const ecc: GitHubUrlInfo = {
+    owner: "affaan-m",
+    repo: "ecc",
+    fullName: "affaan-m/ecc",
+    kind: "repo",
+  };
+  const mimo: GitHubUrlInfo = {
+    owner: "XiaomiMiMo",
+    repo: "MiMo-Code",
+    fullName: "XiaomiMiMo/MiMo-Code",
+    kind: "repo",
+  };
+
+  it("cleans prefixed stored titles from the extension path", () => {
+    expect(
+      resolveGitHubDisplayMetadata(ecc, {
+        title: "affaan-m/ECC: The agent harness",
+        description: "The agent harness for coding agents",
+      }),
+    ).toEqual({
+      title: "The agent harness",
+      description: "The agent harness for coding agents",
+      showDescription: true,
+    });
+    expect(
+      resolveGitHubDisplayMetadata(mimo, {
+        title: "XiaomiMiMo/MiMo-Code: MiMo Code: Fast coding agent",
+        description: "",
+      }).title,
+    ).toBe("Fast coding agent");
+  });
+
+  it("honours a typed title and never writes back to the record", () => {
+    const input = { title: "My own title", description: "My own title" };
+    expect(resolveGitHubDisplayMetadata(ecc, input)).toEqual({
+      title: "My own title",
+      description: "My own title",
+      showDescription: false,
+    });
+    expect(input).toEqual({ title: "My own title", description: "My own title" });
+  });
+});
+
+describe("isDuplicateGitHubText", () => {
+  it("detects equal and prefixed duplicates after trim and case-fold", () => {
+    expect(isDuplicateGitHubText("Local-first bookmarks", "  local-first   BOOKMARKS ")).toBe(true);
+    expect(isDuplicateGitHubText("Fast tool", "Fast tool - A local tool")).toBe(true);
+    expect(isDuplicateGitHubText("Fast tool", "Fast tool: details")).toBe(true);
+    expect(isDuplicateGitHubText("Fast tool", "Fast tools are different")).toBe(false);
+    expect(isDuplicateGitHubText("", "")).toBe(false);
   });
 });
