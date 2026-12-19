@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   canonicalizeUrl,
+  isValidCoverColor,
   RESOURCE_TYPES,
   resourceInputSchema,
   type ResourceType,
@@ -84,6 +85,7 @@ const itemSchema = z
     note: optString,
     image: optImage,
     cover: optImage,
+    coverColor: optString,
     ext: optString,
     type: optString,
     created: optTimestamp,
@@ -274,11 +276,13 @@ export function parseRaindropPayload(payload: unknown): RaindropParseResult {
     const description = uniqueNames([item.description, item.excerpt]).join("\n\n");
     const createdAt = toEpochMs(item.created_at ?? item.created);
 
+    const coverColor = isValidCoverColor(item.coverColor) ? item.coverColor : undefined;
     const core = resourceInputSchema.safeParse({
       url: link,
       title: item.title ?? "",
       description,
       thumbnailUrl: readImageUrl(item.image) || readImageUrl(item.cover),
+      ...(coverColor === undefined ? {} : { coverColor }),
       faviconUrl: "",
       type: toResourceType(item.ext, item.type),
       source: "import",
