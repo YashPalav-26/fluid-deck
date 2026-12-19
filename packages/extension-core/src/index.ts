@@ -5,6 +5,8 @@ import {
   RESOURCE_TYPES,
   detectResourceType,
   httpUrlSchema,
+  isGitHubRepoLike,
+  parseGitHubUrl,
   sanitizeThumbnail,
   thumbnailSchema,
 } from "@fluid-deck/core";
@@ -248,7 +250,10 @@ export function createCaptureDraft(input: {
     // by accident more often than they meant to save a nameless bookmark.
     title: overrides.title || input.metadata.title,
     description: input.metadata.description,
-    thumbnailUrl: input.metadata.imageUrl,
+    // GitHub repo pages use the styled card fallback, never an og:image banner.
+    ...(isGitHubRepoLike(parseGitHubUrl(input.url)) || input.metadata.imageUrl === undefined
+      ? {}
+      : { thumbnailUrl: input.metadata.imageUrl }),
     faviconUrl: input.metadata.faviconUrl,
     canonicalUrlHint: input.metadata.canonicalUrl,
     ...(thumbnail === undefined ? {} : { thumbnail }),
