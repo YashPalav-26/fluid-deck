@@ -11,7 +11,7 @@ import {
   useTransform,
 } from "motion/react";
 import * as m from "motion/react-m";
-import type { Resource } from "@fluid-deck/core";
+import { isGitHubRepoLike, parseGitHubUrl, type Resource } from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
@@ -61,6 +61,8 @@ export const ResourceCard = memo(function ResourceCard({
   snippet,
 }: ResourceCardProps) {
   const faviconUrl = safeImageUrl(resource.faviconUrl);
+  const githubInfo = parseGitHubUrl(resource.url);
+  const github = isGitHubRepoLike(githubInfo) ? githubInfo : null;
 
   const reducedMotion = useReducedMotion();
   // Raw pointer position (0–1) and the springs that soften it. The spotlight
@@ -132,6 +134,7 @@ export const ResourceCard = memo(function ResourceCard({
           domain={resource.domain}
           title={resource.title}
           faviconUrl={resource.faviconUrl}
+          github={github}
           imageClassName="transition-transform duration-[180ms] ease-deck group-hover:scale-[1.05]"
         />
 
@@ -213,7 +216,13 @@ export const ResourceCard = memo(function ResourceCard({
               className="h-3.5 w-3.5 shrink-0 rounded-[2px] bg-raised ring-1 ring-line"
             />
           )}
-          <span className="truncate font-mono text-xs text-ink-3">{resource.domain}</span>
+          {github ? (
+            <span className="truncate font-mono text-xs text-ink-3" title={resource.url}>
+              {github.fullName}
+            </span>
+          ) : (
+            <span className="truncate font-mono text-xs text-ink-3">{resource.domain}</span>
+          )}
           <Badge className="ml-auto shrink-0">{resource.type}</Badge>
         </div>
 
