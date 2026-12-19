@@ -30,6 +30,8 @@ interface ThumbnailProps {
   faviconUrl?: string;
   /** GitHub repo identity forces the styled fallback over stored images. */
   github?: GitHubUrlInfo | null;
+  /** Stored cover swatch; invalid or missing values hash at render time. */
+  coverColor?: string;
   layout?: ThumbnailLayout;
   className?: string;
   imageClassName?: string;
@@ -48,6 +50,7 @@ export function Thumbnail({
   title = "",
   faviconUrl,
   github,
+  coverColor,
   layout = "fill",
   className,
   imageClassName,
@@ -72,7 +75,7 @@ export function Thumbnail({
     <div
       data-testid="thumbnail-frame"
       aria-hidden={showImage ? undefined : true}
-      style={coverStyle({ url, domain, github: githubRepo })}
+      style={coverStyle({ url, domain, github: githubRepo, coverColor })}
       className={cn(
         // The hairline keeps a dark page from bleeding into a dark card, and
         // reads as a frame on a light surface too.
@@ -128,7 +131,10 @@ export function Thumbnail({
               />
             ) : null
           ) : layout === "compact" ? (
-            <span className="w-full truncate text-center font-mono text-[9px] font-medium tracking-[0.08em] uppercase opacity-70">
+            <span
+              style={{ color: "var(--cover-subline)" }}
+              className="w-full truncate text-center font-mono text-[9px] font-medium tracking-[0.08em] uppercase"
+            >
               {githubRepo ? githubRepo.repo : brandLabelFor(domain)}
             </span>
           ) : (
@@ -148,7 +154,10 @@ export function Thumbnail({
                   <span className="line-clamp-2 max-w-full font-sans text-sm leading-tight font-semibold tracking-[-0.01em]">
                     {githubRepo.repo}
                   </span>
-                  <span className="max-w-full truncate font-mono text-xs opacity-70">
+                  <span
+                    style={{ color: "var(--cover-subline)" }}
+                    className="max-w-full truncate font-mono text-xs"
+                  >
                     {githubRepo.fullName}
                   </span>
                 </>
@@ -157,7 +166,12 @@ export function Thumbnail({
                   <span className="line-clamp-2 max-w-full font-sans text-sm leading-tight font-semibold tracking-[-0.01em]">
                     {siteNameFor(title, domain)}
                   </span>
-                  <span className="max-w-full truncate font-mono text-xs opacity-70">{domain}</span>
+                  <span
+                    style={{ color: "var(--cover-subline)" }}
+                    className="max-w-full truncate font-mono text-xs"
+                  >
+                    {domain}
+                  </span>
                 </>
               )}
             </>
