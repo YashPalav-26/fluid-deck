@@ -133,9 +133,11 @@ export interface CollectionSummary {
 export interface CollectionCover {
   thumbnail?: string;
   thumbnailUrl?: string;
+  url?: string;
   domain: string;
   title: string;
   faviconUrl?: string;
+  coverColor?: string;
 }
 
 /** 0 = captured, 1 = remote, 2 = gradient cover only. */
@@ -154,9 +156,11 @@ function toCovers(list: readonly Resource[]): CollectionCover[] {
     .map((resource) => ({
       thumbnail: resource.thumbnail ? resource.thumbnail : undefined,
       thumbnailUrl: validUrl(resource.thumbnailUrl),
+      url: resource.url,
       domain: resource.domain,
       title: resource.title,
       faviconUrl: validUrl(resource.faviconUrl),
+      ...(resource.coverColor === undefined ? {} : { coverColor: resource.coverColor }),
     }))
     .sort((a, b) => coverRank(a) - coverRank(b))
     .slice(0, 4);
