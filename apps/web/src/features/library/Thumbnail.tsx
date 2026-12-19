@@ -1,6 +1,11 @@
 /** One thumbnail frame with two states: a page image or the deterministic cover. Precedence is captured, remote og:image, cover; failed sources are cached for the session. */
 import { useMemo, useState } from "react";
-import { isGitHubRepoLike, isThumbnailDataUrl, type GitHubUrlInfo } from "@fluid-deck/core";
+import {
+  isGitHubRepoLike,
+  isThumbnailDataUrl,
+  parseGitHubUrl,
+  type GitHubUrlInfo,
+} from "@fluid-deck/core";
 import { cn } from "@fluid-deck/ui";
 import { brandLabelFor, coverStyle, safeImageUrl, siteNameFor } from "./cover.ts";
 
@@ -19,6 +24,7 @@ export type ThumbnailLayout = "fill" | "compact" | "tile";
 interface ThumbnailProps {
   thumbnail?: string;
   thumbnailUrl?: string;
+  url?: string;
   domain: string;
   title?: string;
   faviconUrl?: string;
@@ -37,6 +43,7 @@ function hideBrokenFavicon(event: { currentTarget: HTMLImageElement }): void {
 export function Thumbnail({
   thumbnail,
   thumbnailUrl,
+  url,
   domain,
   title = "",
   faviconUrl,
@@ -53,7 +60,8 @@ export function Thumbnail({
   );
   const remote = useMemo(() => safeImageUrl(thumbnailUrl), [thumbnailUrl]);
   const favicon = useMemo(() => safeImageUrl(faviconUrl), [faviconUrl]);
-  const githubRepo = isGitHubRepoLike(github ?? null) ? github : null;
+  const githubInfo = github ?? (url ? parseGitHubUrl(url) : null);
+  const githubRepo = isGitHubRepoLike(githubInfo) ? githubInfo : null;
   // Old records may carry og:image or a screenshot; GitHub cards always use the fallback.
   const source = githubRepo ? undefined : (captured ?? remote);
 
@@ -64,7 +72,7 @@ export function Thumbnail({
     <div
       data-testid="thumbnail-frame"
       aria-hidden={showImage ? undefined : true}
-      style={coverStyle(domain)}
+      style={coverStyle({ url, domain, github: githubRepo })}
       className={cn(
         // The hairline keeps a dark page from bleeding into a dark card, and
         // reads as a frame on a light surface too.
