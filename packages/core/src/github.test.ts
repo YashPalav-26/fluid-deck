@@ -310,11 +310,11 @@ describe("resolveGitHubDisplayMetadata", () => {
     expect(
       resolveGitHubDisplayMetadata(ecc, {
         title: "affaan-m/ECC: The agent harness",
-        description: "The agent harness for coding agents",
+        description: "Runs coding agents locally with a small config",
       }),
     ).toEqual({
       title: "The agent harness",
-      description: "The agent harness for coding agents",
+      description: "Runs coding agents locally with a small config",
       showDescription: true,
     });
     expect(
@@ -341,7 +341,23 @@ describe("isDuplicateGitHubText", () => {
     expect(isDuplicateGitHubText("Local-first bookmarks", "  local-first   BOOKMARKS ")).toBe(true);
     expect(isDuplicateGitHubText("Fast tool", "Fast tool - A local tool")).toBe(true);
     expect(isDuplicateGitHubText("Fast tool", "Fast tool: details")).toBe(true);
-    expect(isDuplicateGitHubText("Fast tool", "Fast tools are different")).toBe(false);
+    expect(isDuplicateGitHubText("Fast tool", "Tools that are different")).toBe(false);
     expect(isDuplicateGitHubText("", "")).toBe(false);
+  });
+
+  it("strips a trailing ellipsis before comparing a truncated title", () => {
+    expect(
+      isDuplicateGitHubText(
+        "A very long repository description that was cut off...",
+        "A very long repository description that was cut off at the end",
+      ),
+    ).toBe(true);
+    expect(
+      isDuplicateGitHubText(
+        "A very long repository description that was cut…",
+        "A very long repository description that was cut off at the end",
+      ),
+    ).toBe(true);
+    expect(isDuplicateGitHubText("…", "Anything at all")).toBe(false);
   });
 });
