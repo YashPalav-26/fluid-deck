@@ -10,3 +10,4 @@ export * from "./purge-retention.ts";
 export * from "./tokenizer.ts";
 export * from "./type-detection.ts";
 export * from "./github.ts";
+export * from "./cover-colors.ts";
