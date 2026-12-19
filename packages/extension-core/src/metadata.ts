@@ -5,8 +5,14 @@ import {
   MAX_EXTRACTION_NOTES,
   MAX_TEXT_LENGTH,
   canonicalizeUrl,
+  cleanGitHubDescription,
+  cleanGitHubPageTitle,
   httpUrlSchema,
+  isGitHubRepoLike,
+  parseGitHubUrl,
+  suggestGitHubTitle,
   type ExtractionStatus,
+  type GitHubUrlInfo,
 } from "@fluid-deck/core";
 
 export interface CaptureMetadata {
@@ -182,6 +188,117 @@ function pageDescription(document: Document): string | undefined {
   return undefined;
 }
 
+function textFromFirst(document: Document, selectors: readonly string[]): string | undefined {
+  for (const selector of selectors) {
+    let elements: NodeListOf<Element>;
+    try {
+      elements = document.querySelectorAll(selector);
+    } catch {
+      continue;
+    }
+    for (const element of elements) {
+      const text = clean(element.textContent?.slice(0, MAX_COPY_SCAN_LENGTH));
+      if (text) return text;
+    }
+  }
+  return undefined;
+}
+
+function repeatsRepoName(text: string, info: GitHubUrlInfo): boolean {
+  const value = text.trim().toLowerCase();
+  return value === info.fullName.toLowerCase() || value === info.repo.toLowerCase();
+}
+
+function readGitHubAbout(document: Document): string | undefined {
+  return textFromFirst(document, [
+    'p[itemprop="description"]',
+    '[data-testid="repo-about"] p',
+    'section[aria-label="About"] p',
+  ]);
+}
+
+function readGitHubReadmeParagraph(document: Document): string | undefined {
+  for (const selector of [
+    "article.markdown-body p",
+    '[data-testid="readme"] p',
+    ".markdown-body p",
+  ]) {
+    let elements: NodeListOf<Element>;
+    try {
+      elements = document.querySelectorAll(selector);
+    } catch {
+      continue;
+    }
+    for (const element of elements) {
+      const text = clean(element.textContent?.slice(0, MAX_COPY_SCAN_LENGTH));
+      if (!text || text.length < MIN_PARAGRAPH_LENGTH || text.length > MAX_DESCRIPTION_LENGTH * 2) {
+        continue;
+      }
+      // Badge rows are images with a few words, not a summary paragraph.
+      if (element.querySelector("img") !== null && text.length < 120) continue;
+      return text.slice(0, MAX_DESCRIPTION_LENGTH);
+    }
+  }
+  return undefined;
+}
+
+function readGitHubTopics(document: Document): string[] {
+  const topics: string[] = [];
+  const seen = new Set<string>();
+  let elements: NodeListOf<Element>;
+  try {
+    elements = document.querySelectorAll('[data-octo-click="topic_click"], a.topic-tag');
+  } catch {
+    return topics;
+  }
+  for (const element of elements) {
+    const text = clean(element.textContent)?.replace(/^#\s*/, "");
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    topics.push(text);
+    if (topics.length >= 12) break;
+  }
+  return topics;
+}
+
+const DESCRIPTION_SEPARATORS = [
+  " - ",
+  " – ",
+  " — ",
+  " | ",
+  " · ",
+  ": ",
+  ":",
+  " -",
+  " –",
+  " —",
+  " |",
+  " ·",
+];
+
+function descriptionCollides(description: string, title: string): boolean {
+  const value = description.trim().toLowerCase();
+  const titleValue = title.trim().toLowerCase();
+  if (value === "" || titleValue === "") return false;
+  if (value === titleValue) return true;
+  return DESCRIPTION_SEPARATORS.some((separator) => value.startsWith(`${titleValue}${separator}`));
+}
+
+function pickGitHubDescription(
+  title: string,
+  candidates: readonly (string | undefined)[],
+): string | undefined {
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const text = clean(candidate);
+    if (!text || descriptionCollides(text, title)) continue;
+    return text.slice(0, MAX_DESCRIPTION_LENGTH);
+  }
+  return undefined;
+}
+
 export function readMetadata(document: Document, pageUrl: string): CaptureMetadata {
   const metas = collectMeta(document);
   const links = collectLinks(document);
@@ -194,21 +311,65 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     return undefined;
   };
 
-  // A URL-ish <title> ("api.empero.org — models") is a placeholder, not a name.
-  const pageTitle = clean(document.title);
-  const usablePageTitle =
-    pageTitle !== undefined && !isUrlLikeTitle(pageTitle, pageUrl) ? pageTitle : undefined;
-  const ogTitle = pick("og:title");
-  const twitterTitle = pick("twitter:title");
-  const heading = firstHeading(document);
-  const title = ogTitle ?? twitterTitle ?? usablePageTitle ?? heading ?? deriveTitle(pageUrl);
-  const titleFromUrl = title === deriveTitle(pageUrl);
+  const githubInfo = parseGitHubUrl(pageUrl);
+  const github = isGitHubRepoLike(githubInfo) ? githubInfo : null;
+  let title: string;
+  let description: string | undefined;
+  let imageUrl: string | undefined;
+  let titleFromUrl: boolean;
+  let githubHasDescription = false;
 
-  const description =
-    pick("og:description", "twitter:description", "description") ?? pageDescription(document);
-  const imageUrl =
-    resolveUrl(pick("og:image", "og:image:url"), pageUrl) ??
-    resolveUrl(pick("twitter:image", "twitter:image:src"), pageUrl);
+  if (github) {
+    // Repo pages ignore og:image banners and use repo text instead of page boilerplate.
+    const metaDescription = cleanGitHubDescription(
+      pick("og:description", "twitter:description", "description") ?? "",
+    );
+    const rawPageTitle = pick("og:title") ?? clean(document.title) ?? "";
+    const pageTitle = cleanGitHubPageTitle(rawPageTitle, github);
+    const headingText = textFromFirst(document, [
+      "article.markdown-body h1",
+      '[data-testid="readme"] h1',
+      "article h1",
+      "main h1",
+    ]);
+    const heading = headingText && !repeatsRepoName(headingText, github) ? headingText : undefined;
+    const about = readGitHubAbout(document);
+    const readmeParagraph = readGitHubReadmeParagraph(document);
+    const topics = readGitHubTopics(document);
+
+    title = suggestGitHubTitle(github, {
+      description: metaDescription || about || "",
+      pageTitle,
+      heading,
+      topics,
+    });
+    const topicsText = topics.length > 0 ? topics.join(" · ") : undefined;
+    const context =
+      metaDescription !== "" && metaDescription.toLowerCase() !== title.toLowerCase()
+        ? metaDescription
+        : about;
+    description =
+      pickGitHubDescription(title, [readmeParagraph, topicsText, context, github.fullName]) ?? "";
+    githubHasDescription = description !== "";
+    imageUrl = undefined;
+    titleFromUrl = false;
+  } else {
+    // A URL-ish <title> ("api.empero.org — models") is a placeholder, not a name.
+    const pageTitle = clean(document.title);
+    const usablePageTitle =
+      pageTitle !== undefined && !isUrlLikeTitle(pageTitle, pageUrl) ? pageTitle : undefined;
+    const ogTitle = pick("og:title");
+    const twitterTitle = pick("twitter:title");
+    const heading = firstHeading(document);
+    title = ogTitle ?? twitterTitle ?? usablePageTitle ?? heading ?? deriveTitle(pageUrl);
+    titleFromUrl = title === deriveTitle(pageUrl);
+
+    description =
+      pick("og:description", "twitter:description", "description") ?? pageDescription(document);
+    imageUrl =
+      resolveUrl(pick("og:image", "og:image:url"), pageUrl) ??
+      resolveUrl(pick("twitter:image", "twitter:image:src"), pageUrl);
+  }
   const siteName = pick("og:site_name") ?? hostOf(pageUrl);
   const ogType = pick("og:type");
   const twitterCard = pick("twitter:card");
@@ -240,7 +401,13 @@ export function readMetadata(document: Document, pageUrl: string): CaptureMetada
     imageUrl,
     ...(ogType === undefined ? {} : { ogType }),
     ...(twitterCard === undefined ? {} : { twitterCard }),
-    status: !titleFromUrl && description && imageUrl ? "complete" : "partial",
+    status: github
+      ? githubHasDescription
+        ? "complete"
+        : "partial"
+      : !titleFromUrl && description && imageUrl
+        ? "complete"
+        : "partial",
     notes: notes.slice(0, MAX_EXTRACTION_NOTES),
   };
 }
@@ -277,6 +444,15 @@ export async function readMetadataWhenReady(
 }
 
 export function fallbackMetadata(pageUrl: string): CaptureMetadata {
+  const githubInfo = parseGitHubUrl(pageUrl);
+  if (isGitHubRepoLike(githubInfo)) {
+    return {
+      title: suggestGitHubTitle(githubInfo),
+      siteName: hostOf(pageUrl),
+      status: "failed",
+      notes: [],
+    };
+  }
   return {
     title: deriveTitle(pageUrl),
     siteName: hostOf(pageUrl),
