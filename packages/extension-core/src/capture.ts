@@ -1,7 +1,7 @@
 /**
  * Single capture path; a worker has no DOMParser, so metadata comes from the content script. Accepted means durable, never saved.
  */
-import { httpUrlSchema } from "@fluid-deck/core";
+import { httpUrlSchema, isGitHubRepoLike, parseGitHubUrl } from "@fluid-deck/core";
 import { createCaptureDraft, type CaptureOverrides } from "./index.ts";
 import { fallbackMetadata, type CaptureMetadata } from "./metadata.ts";
 import type { OutboxEntry } from "./outbox.ts";
@@ -98,9 +98,11 @@ export function createCaptureService(options: CaptureServiceOptions): CaptureSer
       }
 
       // Started alongside extraction: the viewport has to be screenshotted
-      // while this tab is still the active one.
+      // while this tab is still the active one. GitHub repo cards use the
+      // styled fallback instead, so they skip the screenshot.
+      const skipThumbnail = isGitHubRepoLike(parseGitHubUrl(candidate));
       const thumbnailPromise =
-        captureThumbnail === undefined
+        captureThumbnail === undefined || skipThumbnail
           ? Promise.resolve(undefined)
           : captureThumbnail({ url: candidate, tabId }).catch(() => undefined);
 
