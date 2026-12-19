@@ -1,54 +1,38 @@
-/** Deterministic cover art for resources without a thumbnail; hue comes from the repo or domain only, no network. */
+/** Deterministic cover art for resources without a thumbnail; stored coverColor wins, otherwise the identity hashes to a swatch. */
 import type { CSSProperties } from "react";
 import {
+  COVER_FOREGROUND_CHROMA,
+  COVER_FOREGROUND_LIGHTNESS,
+  COVER_PALETTE,
+  COVER_PALETTE_IDS,
+  COVER_SUBLINE_OPACITY,
+  COVER_TEXTURE_ALPHA,
+  COVER_TEXTURE_STEP,
+  hashKeyToCoverColor,
   httpUrlSchema,
   isGitHubRepoLike,
+  isValidCoverColor,
   parseGitHubUrl,
+  type CoverSwatch,
   type GitHubUrlInfo,
 } from "@fluid-deck/core";
 
-export interface CoverSwatch {
-  hue: number;
-  lightness: number;
-  chroma: number;
-}
-
-/**
- * Twelve OKLCH swatches for the dark UI; each top lightness is tuned so the
- * white foreground and 70%-opacity subline clear 4.5:1 on the cover gradient.
- */
-export const COVER_PALETTE: readonly CoverSwatch[] = [
-  { hue: 164, lightness: 0.39, chroma: 0.12 }, // emerald
-  { hue: 190, lightness: 0.39, chroma: 0.12 }, // cyan
-  { hue: 214, lightness: 0.395, chroma: 0.13 }, // sapphire
-  { hue: 240, lightness: 0.405, chroma: 0.15 }, // cobalt
-  { hue: 268, lightness: 0.43, chroma: 0.15 }, // indigo
-  { hue: 296, lightness: 0.43, chroma: 0.15 }, // violet
-  { hue: 326, lightness: 0.43, chroma: 0.15 }, // plum
-  { hue: 352, lightness: 0.42, chroma: 0.15 }, // rose
-  { hue: 22, lightness: 0.42, chroma: 0.15 }, // coral
-  { hue: 52, lightness: 0.42, chroma: 0.14 }, // amber
-  { hue: 86, lightness: 0.42, chroma: 0.13 }, // ochre
-  { hue: 128, lightness: 0.4, chroma: 0.13 }, // forest
-];
+export type { CoverSwatch } from "@fluid-deck/core";
+export { COVER_PALETTE } from "@fluid-deck/core";
 
 export interface CoverResource {
   url?: string;
   domain: string;
   github?: GitHubUrlInfo | null;
+  coverColor?: string;
 }
 
-const FNV_OFFSET = 0x811c9dc5;
-const FNV_PRIME = 0x01000193;
+const SWATCHES_BY_ID = new Map<string, CoverSwatch>(
+  COVER_PALETTE.map((swatch) => [swatch.id, swatch]),
+);
 
-/** FNV-1a is synchronous and stable across browsers, so cards never flicker or drift. */
-function hashString(value: string): number {
-  let hash = FNV_OFFSET;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, FNV_PRIME);
-  }
-  return hash >>> 0;
+function swatchById(id: string): CoverSwatch {
+  return SWATCHES_BY_ID.get(id) ?? COVER_PALETTE[0];
 }
 
 function coverIdentity(resource: CoverResource): string {
@@ -64,8 +48,8 @@ function coverIdentity(resource: CoverResource): string {
 }
 
 export function pickCoverColor(resource: CoverResource): CoverSwatch {
-  const identity = coverIdentity(resource);
-  return COVER_PALETTE[hashString(identity) % COVER_PALETTE.length]!;
+  if (isValidCoverColor(resource.coverColor)) return swatchById(resource.coverColor);
+  return swatchById(hashKeyToCoverColor(coverIdentity(resource), COVER_PALETTE_IDS));
 }
 
 /** First letter of the registrable label (www.figma.com -> F), for compact frames. */
@@ -130,18 +114,27 @@ export function siteNameFor(title: string, domain: string): string {
   return isUrlLike(candidate, domain) ? fallback : candidate;
 }
 
-export function coverStyle(source: string | CoverResource): CSSProperties {
+export interface CoverStyle extends CSSProperties {
+  "--cover-subline": string;
+}
+
+export function coverStyle(source: string | CoverResource): CoverStyle {
   const swatch =
-    typeof source === "string" ? pickCoverColor({ domain: source }) : pickCoverColor(source);
+    typeof source === "string"
+      ? swatchById(hashKeyToCoverColor(source, COVER_PALETTE_IDS))
+      : pickCoverColor(source);
   const hue = swatch.hue;
   const bottomLightness = Math.round((swatch.lightness - 0.11) * 1000) / 1000;
   const bottomChroma = Math.round(swatch.chroma * 0.8 * 1000) / 1000;
+  const textureAlpha = Math.round(COVER_TEXTURE_ALPHA * 100);
+  const sublineAlpha = Math.round(COVER_SUBLINE_OPACITY * 100);
   return {
     backgroundImage: [
-      `repeating-linear-gradient(135deg, oklch(1 0 0 / 7%) 0 1px, transparent 1px 9px)`,
+      `repeating-linear-gradient(135deg, oklch(1 0 0 / ${textureAlpha}%) 0 1px, transparent 1px ${COVER_TEXTURE_STEP}px)`,
       `linear-gradient(155deg, oklch(${swatch.lightness} ${swatch.chroma} ${hue}) 0%, oklch(${bottomLightness} ${bottomChroma} ${hue}) 100%)`,
     ].join(", "),
-    color: `oklch(0.97 0.02 ${hue})`,
+    color: `oklch(${COVER_FOREGROUND_LIGHTNESS} ${COVER_FOREGROUND_CHROMA} ${hue})`,
+    "--cover-subline": `oklch(${COVER_FOREGROUND_LIGHTNESS} ${COVER_FOREGROUND_CHROMA} ${hue} / ${sublineAlpha}%)`,
   };
 }
 
