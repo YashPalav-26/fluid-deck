@@ -41,6 +41,12 @@ describe("parseSharedPayload", () => {
     expect(payload?.description).toBe("worth a second look");
   });
 
+  it("suggests the GitHub repo name when the share sheet has no title", () => {
+    const payload = parseSharedPayload({ url: "https://github.com/org/repo", title: "", text: "" });
+    expect(payload?.title).toBe("org/repo");
+    expect(payload?.description).toBe("");
+  });
+
   it("rejects a payload with no http(s) URL", () => {
     expect(parseSharedPayload({ url: "", title: "x", text: "no link here" })).toBeNull();
     expect(parseSharedPayload({ url: "ftp://example.com/a", text: "" })).toBeNull();
