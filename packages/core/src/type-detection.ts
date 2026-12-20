@@ -12,11 +12,9 @@ export interface TypeSignals {
 
 export interface TypeDetectionResult {
   type: ResourceType;
-  /** e.g. `url:github` or `fallback:other`. */
   reason: string;
 }
 
-/** Code hosts. A GitHub skill path is `skill`; the rest of GitHub is `github`. */
 const GITHUB_HOSTS = ["github.com", "gist.github.com"];
 const REPO_HOSTS = [
   "gitlab.com",
