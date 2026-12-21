@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { db as defaultDatabase } from "../../persistence/db.ts";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
+import { invalidateImportedQueries } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { ImportCommitError, commitImport, peekImportCheckpoint } from "../../import/commit.ts";
 import type {
@@ -130,10 +131,7 @@ export function ImportDialog({
       setResumeCheckpoint(null);
       setStage("done");
       // Invalidate only after the Dexie commit resolved.
-      void queryClient.invalidateQueries({ queryKey: ["resources"] });
-      void queryClient.invalidateQueries({ queryKey: ["domains"] });
-      void queryClient.invalidateQueries({ queryKey: ["collections"] });
-      void queryClient.invalidateQueries({ queryKey: ["tags"] });
+      void invalidateImportedQueries(queryClient);
       pushToast(`Imported ${outcome.created} resources`);
     },
     onError: (cause) => {
