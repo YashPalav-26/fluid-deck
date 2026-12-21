@@ -105,9 +105,9 @@ pnpm install
 pnpm dev:web
 ```
 
-Vite serves the app on **http://localhost:5199** (port is strict, so a second
+Vite serves the app on **http://127.0.0.1:5199** (port is strict, so a second
 instance fails instead of drifting to another port). The extension bridge accepts
-only `http://localhost:5199` and `http://127.0.0.1:5199`; any other host or port is
+only `http://127.0.0.1:5199` and `http://localhost:5199`; any other host or port is
 ignored on purpose.
 
 **First run?** The empty library offers a one-click **Load sample library** button
