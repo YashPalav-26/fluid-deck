@@ -1,5 +1,12 @@
 /** Library browse service; filters come from ViewState and keyword search is handled by services/search.ts. */
-import { httpUrlSchema, type Collection, type Resource, type ViewState } from "@fluid-deck/core";
+import {
+  httpUrlSchema,
+  isGitHubRepoLike,
+  parseGitHubUrl,
+  type Collection,
+  type Resource,
+  type ViewState,
+} from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources, listTrashedResources } from "../repositories/resources.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
@@ -150,18 +157,26 @@ function validUrl(raw: string): string | undefined {
   return httpUrlSchema.safeParse(raw).success ? raw : undefined;
 }
 
+/** GitHub repo/skill tiles always render the styled cover, so legacy images must not rank them as images. */
+function legacyImageAllowed(resource: Resource): boolean {
+  return !isGitHubRepoLike(parseGitHubUrl(resource.url));
+}
+
 /** Real screenshots fill the mosaic before gradients, newest first within each rank. */
 function toCovers(list: readonly Resource[]): CollectionCover[] {
   return list
-    .map((resource) => ({
-      thumbnail: resource.thumbnail ? resource.thumbnail : undefined,
-      thumbnailUrl: validUrl(resource.thumbnailUrl),
-      url: resource.url,
-      domain: resource.domain,
-      title: resource.title,
-      faviconUrl: validUrl(resource.faviconUrl),
-      ...(resource.coverColor === undefined ? {} : { coverColor: resource.coverColor }),
-    }))
+    .map((resource) => {
+      const keepImages = legacyImageAllowed(resource);
+      return {
+        thumbnail: keepImages && resource.thumbnail ? resource.thumbnail : undefined,
+        thumbnailUrl: keepImages ? validUrl(resource.thumbnailUrl) : undefined,
+        url: resource.url,
+        domain: resource.domain,
+        title: resource.title,
+        faviconUrl: validUrl(resource.faviconUrl),
+        ...(resource.coverColor === undefined ? {} : { coverColor: resource.coverColor }),
+      };
+    })
     .sort((a, b) => coverRank(a) - coverRank(b))
     .slice(0, 4);
 }
