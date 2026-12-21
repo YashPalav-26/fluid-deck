@@ -11,7 +11,6 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources, listTrashedResources } from "../repositories/resources.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
 import { listCollections } from "../repositories/collections.ts";
-import { getDatedResources, getLinkedResources } from "./inbox.ts";
 
 /** Grid never renders more than this many cards. */
 export const RESOURCE_GRID_CAP = 500;
@@ -128,6 +127,13 @@ export async function getLibraryResources(
   return resources.slice(0, RESOURCE_GRID_CAP);
 }
 
+/** Collection sidebar data: counts from joins plus live ids, without loading resource rows. */
+export interface CollectionCount {
+  collection: Collection;
+  count: number;
+  childCount: number;
+}
+
 /** Collection card data derived at read time from membership rows; collections store no counts. */
 export interface CollectionSummary {
   collection: Collection;
@@ -181,6 +187,45 @@ function toCovers(list: readonly Resource[]): CollectionCover[] {
     .slice(0, 4);
 }
 
+async function liveResourceIds(database: FluidDeckDatabase): Promise<Set<string>> {
+  const [ids, trashedIds] = await Promise.all([
+    database.resources.orderBy("createdAt").primaryKeys(),
+    database.resources
+      .where("[deletedAt+createdAt]")
+      .between([0, 0], [Infinity, Infinity])
+      .primaryKeys(),
+  ]);
+  const trashed = new Set(trashedIds.map(String));
+  return new Set(ids.map(String).filter((id) => !trashed.has(id)));
+}
+
+/** Count-only collection summary: collections, join rows and live resource ids; no full-row reads. */
+export async function getCollectionCounts(database: FluidDeckDatabase): Promise<CollectionCount[]> {
+  const [collections, joins, liveIds] = await Promise.all([
+    listCollections(database),
+    database.resourceCollections.toArray(),
+    liveResourceIds(database),
+  ]);
+
+  const counts = new Map<string, number>();
+  for (const join of joins) {
+    if (!liveIds.has(join.resourceId)) continue;
+    counts.set(join.collectionId, (counts.get(join.collectionId) ?? 0) + 1);
+  }
+
+  const children = new Map<string, number>();
+  for (const collection of collections) {
+    if (!collection.parentId) continue;
+    children.set(collection.parentId, (children.get(collection.parentId) ?? 0) + 1);
+  }
+
+  return collections.map((collection) => ({
+    collection,
+    count: counts.get(collection.id) ?? 0,
+    childCount: children.get(collection.id) ?? 0,
+  }));
+}
+
 export async function getCollectionSummaries(
   database: FluidDeckDatabase,
 ): Promise<CollectionSummary[]> {
@@ -223,9 +268,10 @@ export async function getCollectionSummaries(
 }
 
 export async function getInboxCount(database: FluidDeckDatabase): Promise<number> {
-  const [dated, linked] = await Promise.all([
-    getDatedResources(database),
-    getLinkedResources(database),
+  // Dated covers every live resource and Linked is a subset, so the union is the live count.
+  const [total, trashed] = await Promise.all([
+    database.resources.count(),
+    database.resources.where("[deletedAt+createdAt]").between([0, 0], [Infinity, Infinity]).count(),
   ]);
-  return new Set([...dated, ...linked].map((resource) => resource.id)).size;
+  return Math.max(0, total - trashed);
 }
