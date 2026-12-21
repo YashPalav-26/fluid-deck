@@ -45,7 +45,8 @@ import { useShell } from "./contexts/shell.tsx";
 import { Button } from "./components/ui/Button.tsx";
 import { db, getDbLifecycle, subscribeDbLifecycle } from "./persistence/db.ts";
 import type { DbLifecycle } from "./persistence/db.ts";
-import type { IntegrityReport } from "./persistence/integrity.ts";
+import { startDeferredBootWork } from "./services/boot.ts";
+import { useBootIntegrityReport } from "./hooks/useBootIntegrity.ts";
 import { getPreference } from "./repositories/preferences.ts";
 import {
   BACKUP_REMINDER_SESSION_KEY,
@@ -58,8 +59,9 @@ import { isShareLanding, parseSharedPayload, saveSharedResource } from "./servic
 import { syncResource } from "./services/search.ts";
 import { invalidateResourceQueries } from "./hooks/queries.ts";
 
-export function App({ integrity }: { integrity: IntegrityReport | null }) {
+export function App() {
   const route = useViewState();
+  const integrity = useBootIntegrityReport();
   const { viewMode, setViewMode } = useShell();
   const query = route.view.q;
   const searching = query.trim() !== "" && !route.trash;
@@ -95,6 +97,9 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => subscribeDbLifecycle(setLifecycle), []);
+
+  // Integrity, backfill and cover-color init run idle after first paint, not before render.
+  useEffect(() => startDeferredBootWork(db, { queryClient }), [queryClient]);
 
   // Durability: one gentle reminder per session when no backup exists or the last
   // one is old. A toast, never a modal, and never on the first paint's critical path.
@@ -464,6 +469,7 @@ export function App({ integrity }: { integrity: IntegrityReport | null }) {
           )}
           <ResourceGrid
             resources={gridResources}
+            resetKey={JSON.stringify([route.trash, route.view])}
             totalCount={totalCount}
             selectedIds={selectedIds}
             onSelectChange={route.trash ? undefined : toggleSelection}
