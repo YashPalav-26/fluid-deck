@@ -2,7 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { useTestDatabase } from "../testing/database-fixture.ts";
 import { createResource, getResource } from "../repositories/resources.ts";
-import { backfillResourceTypes, planTypeBackfill } from "./type-backfill.ts";
+import { getPreference, setPreference } from "../repositories/preferences.ts";
+import {
+  TYPE_BACKFILL_PREFERENCE_KEY,
+  TYPE_CLASSIFIER_VERSION,
+  backfillResourceTypes,
+  backfillResourceTypesOnce,
+  planTypeBackfill,
+} from "./type-backfill.ts";
 
 const fixture = useTestDatabase();
 let db: FluidDeckDatabase;
@@ -116,5 +123,33 @@ describe("backfillResourceTypes", () => {
 
     await backfillResourceTypes(db);
     expect((await getResource(db, created.resource.id))?.type).toBe("github");
+  });
+});
+
+describe("backfillResourceTypesOnce", () => {
+  it("runs once per classifier version and skips later boots", async () => {
+    const github = await createResource(db, {
+      url: "https://github.com/org/repo",
+      type: "other",
+      extractionNotes: [],
+    });
+
+    const first = await backfillResourceTypesOnce(db);
+    expect(first.updated).toBe(1);
+    expect((await getResource(db, github.resource.id))?.type).toBe("github");
+    expect(await getPreference(db, TYPE_BACKFILL_PREFERENCE_KEY)).toBe(TYPE_CLASSIFIER_VERSION);
+
+    await createResource(db, {
+      url: "https://chatgpt.com/c/abc",
+      type: "other",
+      extractionNotes: [],
+    });
+    const second = await backfillResourceTypesOnce(db);
+    expect(second).toEqual({ updated: 0, ids: [] });
+
+    await setPreference(db, TYPE_BACKFILL_PREFERENCE_KEY, "older-ruleset");
+    const rerun = await backfillResourceTypesOnce(db);
+    expect(rerun.updated).toBe(1);
+    expect(await getPreference(db, TYPE_BACKFILL_PREFERENCE_KEY)).toBe(TYPE_CLASSIFIER_VERSION);
   });
 });
