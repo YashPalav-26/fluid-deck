@@ -1,10 +1,11 @@
 /** Dexie is canonical, TanStack Query is the async cache, URL is view state; mutations invalidate after commit. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ViewState } from "@fluid-deck/core";
+import type { Resource, ViewState } from "@fluid-deck/core";
 import { parsePurgeRetentionDays } from "@fluid-deck/core";
 import { db } from "../persistence/db.ts";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import {
+  getCollectionCounts,
   getCollectionSummaries,
   getInboxCount,
   getLibraryResources,
@@ -44,6 +45,8 @@ export const queryKeys = {
   domains: ["domains"] as const,
   collections: ["collections"] as const,
   collectionSummaries: ["collection-summaries"] as const,
+  /** Sits under the summary prefix so every existing invalidation also refreshes counts. */
+  collectionCounts: ["collection-summaries", "counts"] as const,
   tags: ["tags"] as const,
   inboxCount: ["inbox-count"] as const,
   purgeRetentionDays: ["purge-retention-days"] as const,
@@ -97,7 +100,15 @@ export function useCollections() {
   return useQuery({ queryKey: queryKeys.collections, queryFn: () => listCollections(db) });
 }
 
-/** Collection cards need counts and covers; both are derived from the join table. */
+/** Sidebar badges only need counts; no resource rows are loaded. */
+export function useCollectionCounts() {
+  return useQuery({
+    queryKey: queryKeys.collectionCounts,
+    queryFn: () => getCollectionCounts(db),
+  });
+}
+
+/** Collection cards need counts and covers; only the Collections page calls this. */
 export function useCollectionSummaries() {
   return useQuery({
     queryKey: queryKeys.collectionSummaries,
@@ -231,13 +242,59 @@ export function useEmptyTrash() {
   });
 }
 
+function patchLastOpened(
+  list: Resource[] | undefined,
+  id: string,
+  at: number,
+): Resource[] | undefined {
+  if (!list) return list;
+  let changed = false;
+  const next = list.map((resource) => {
+    if (resource.id !== id) return resource;
+    changed = true;
+    return { ...resource, lastOpenedAt: at };
+  });
+  return changed ? next : list;
+}
+
+/** lastOpenedAt is not searchable: patch cached rows, never refetch the grid or re-sync search. */
 export function useMarkOpened() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => markResourceOpened(db, id),
-    onSuccess: (_data, id) => {
-      void invalidateResourceQueries(queryClient);
-      void syncResource(db, id);
+    mutationFn: async (id: string) => {
+      const at = Date.now();
+      await markResourceOpened(db, id, at);
+      return { id, at };
+    },
+    onSuccess: ({ id, at }) => {
+      queryClient.setQueriesData<Resource[]>({ queryKey: ["resources"] }, (current) =>
+        patchLastOpened(current, id, at),
+      );
+      queryClient.setQueriesData<Resource[]>({ queryKey: ["inbox"] }, (current) =>
+        patchLastOpened(current, id, at),
+      );
+      const recentlyOpened = (query: { queryKey: readonly unknown[] }) =>
+        (query.queryKey[1] as ViewState | undefined)?.sort === "recently-opened";
+      // Re-sort only when such a view is cached, never on ordinary newest browsing.
+      if (
+        queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["resources"] })
+          .some(recentlyOpened)
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: ["resources"],
+          predicate: recentlyOpened,
+        });
+      }
+      if (
+        queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["search"] })
+          .some(recentlyOpened)
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["search"], predicate: recentlyOpened });
+      }
     },
   });
 }
