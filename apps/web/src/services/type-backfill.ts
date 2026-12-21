@@ -6,6 +6,13 @@ import {
   type ResourceType,
 } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
+import { getPreference, setPreference } from "../repositories/preferences.ts";
+
+/** Bump when the classifier rules change so stored rows get reclassified once. */
+export const TYPE_CLASSIFIER_VERSION = "1";
+export const TYPE_BACKFILL_PREFERENCE_KEY = "typeBackfillVersion";
+
+const onceInFlight = new WeakMap<FluidDeckDatabase, Promise<TypeBackfillResult>>();
 
 export interface TypeBackfillPlan {
   type: ResourceType;
@@ -70,4 +77,27 @@ export async function backfillResourceTypes(
     }
   });
   return { updated: plans.length, ids: plans.map((entry) => entry.id) };
+}
+
+/** Versioned boot gate: the classifier runs at most once per ruleset version. */
+export function backfillResourceTypesOnce(
+  database: FluidDeckDatabase,
+): Promise<TypeBackfillResult> {
+  const existing = onceInFlight.get(database);
+  if (existing) return existing;
+  const run = (async (): Promise<TypeBackfillResult> => {
+    const current = await getPreference(database, TYPE_BACKFILL_PREFERENCE_KEY).catch(
+      () => undefined,
+    );
+    if (current === TYPE_CLASSIFIER_VERSION) return { updated: 0, ids: [] };
+    const result = await backfillResourceTypes(database);
+    await setPreference(database, TYPE_BACKFILL_PREFERENCE_KEY, TYPE_CLASSIFIER_VERSION).catch(
+      () => undefined,
+    );
+    return result;
+  })().finally(() => {
+    onceInFlight.delete(database);
+  });
+  onceInFlight.set(database, run);
+  return run;
 }
