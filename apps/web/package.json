@@ -30,7 +30,6 @@
     "motion": "^15.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "sonner": "^2.0.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {
