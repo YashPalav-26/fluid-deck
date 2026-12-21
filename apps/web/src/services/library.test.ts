@@ -189,7 +189,7 @@ describe("getCollectionSummaries GitHub covers", () => {
   it("carries the persisted coverColor into each mosaic cover", async () => {
     const { collection } = await createCollection(fixture.db, { name: "Colors", parentId: null });
     const created = await Promise.all(
-      ["Repo", "Site"].map((title, index) =>
+      ["Repo", "Site"].map((title) =>
         createResource(fixture.db, input(`https://github.com/org/${title.toLowerCase()}`, title)),
       ),
     );
