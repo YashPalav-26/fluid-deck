@@ -15,8 +15,10 @@ playwright-report/
 .DS_Store
 Thumbs.db
 *.log
-docs/
-docs/
+docs/*
+!docs/demo.gif
+!docs/screenshots/
+!docs/screenshots/*.png
 .brand-work/
 .hallmark/
 CLAUDE.md
