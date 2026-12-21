@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
 import { createResource } from "../../repositories/resources.ts";
 import { useTestDatabase } from "../../testing/database-fixture.ts";
+import { queryKeys } from "../../hooks/queries.ts";
+import { getSearchIndexState, rebuildSearchIndex } from "../../services/search.ts";
 import { ToastProvider } from "../../contexts/toast.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 
@@ -36,13 +38,14 @@ const IMPORT_JSON = JSON.stringify({
 
 function renderDialog(database: FluidDeckDatabase, onOpenChange = vi.fn()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <ImportDialog open={true} onOpenChange={onOpenChange} database={database} />
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return { queryClient, ...view };
 }
 
 function upload(contents: string) {
@@ -84,6 +87,34 @@ describe("ImportDialog", () => {
     expect(
       await database.resources.where("canonicalUrl").equals("https://dialog.example/new").count(),
     ).toBe(1);
+  });
+
+  it("refreshes every derived query key and the search index after import", async () => {
+    const database = fixture.db;
+    await rebuildSearchIndex(database);
+    const { queryClient } = renderDialog(database);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    upload(IMPORT_JSON);
+    await waitFor(() => expect(count("New resources")).toBe("2"));
+    fireEvent.click(screen.getByRole("button", { name: "Import now" }));
+
+    expect(await screen.findByText(/Imported 2 new resources/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+        ["resources"],
+        ["search"],
+        ["domains"],
+        ["inbox"],
+        queryKeys.inboxCount,
+        queryKeys.collections,
+        queryKeys.collectionSummaries,
+        queryKeys.tags,
+        queryKeys.trashCounts.all,
+        ["resource-collections"],
+      ]),
+    );
+    expect(getSearchIndexState().index?.mini.documentCount).toBe(2);
   });
 
   it("moves focus to the error heading when the file cannot be parsed", async () => {
