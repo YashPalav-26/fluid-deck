@@ -125,6 +125,18 @@ export async function invalidateResourceQueries(
   await queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
 }
 
+/** Import can add rows and memberships, so refresh every derived view and count. */
+export async function invalidateImportedQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+): Promise<void> {
+  await invalidateResourceQueries(queryClient);
+  await queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.tags });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts.all });
+  await queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
+}
+
 export function useTrashResource() {
   const queryClient = useQueryClient();
   return useMutation({
