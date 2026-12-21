@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_VIEW_STATE } from "@fluid-deck/core";
-import { openDatabase } from "../persistence/db.ts";
+import { db, openDatabase } from "../persistence/db.ts";
+import { createCollection } from "../repositories/collections.ts";
+import { createResource } from "../repositories/resources.ts";
+import { addResourceToCollection } from "../repositories/relationships.ts";
 import { ShellProvider } from "../contexts/shell.tsx";
 import { ToastProvider } from "../contexts/toast.tsx";
 import { TooltipProvider } from "./ui/Tooltip.tsx";
@@ -29,8 +32,9 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
-function renderSidebar() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderSidebar(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -57,6 +61,29 @@ function renderSidebar() {
 function revealWrappers(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-blur-motion]"));
 }
+
+describe("Sidebar collection badges", () => {
+  it("renders collection counts from the count-only query", async () => {
+    const { collection } = await createCollection(db, { name: "Reading", parentId: null });
+    const created = await createResource(db, {
+      url: "https://example.com/sidebar-count",
+      title: "Sidebar count",
+    });
+    await addResourceToCollection(db, created.resource.id, collection.id);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    renderSidebar(client);
+
+    const button = await screen.findByRole("button", { name: "Collection Reading" });
+    await waitFor(() => expect(button.parentElement?.textContent).toContain("1"));
+    expect(
+      client.getQueryCache().find({ queryKey: ["collection-summaries", "counts"], exact: true }),
+    ).toBeDefined();
+    expect(
+      client.getQueryCache().find({ queryKey: ["collection-summaries"], exact: true }),
+    ).toBeUndefined();
+  });
+});
 
 describe("Sidebar reveal", () => {
   it("blurs brand, nav, panels and footer in order", () => {
