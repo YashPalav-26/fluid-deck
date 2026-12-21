@@ -19,12 +19,12 @@ pnpm install
 The root has no `dev` script. Start a surface directly:
 
 ```bash
-pnpm dev:web   # Vite on http://localhost:5199
+pnpm dev:web   # Vite on http://127.0.0.1:5199
 pnpm dev:ext   # WXT watch mode for the extension
 ```
 
 The port is strict on purpose: the extension bridge accepts only
-`http://localhost:5199` and `http://127.0.0.1:5199`, so a second instance fails
+`http://127.0.0.1:5199` and `http://localhost:5199`, so a second instance fails
 instead of drifting to another port.
 
 To load the extension in Chromium:
