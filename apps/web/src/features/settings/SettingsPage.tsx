@@ -188,6 +188,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
       void queryClient.invalidateQueries({ queryKey: ["quarantine"] });
       void queryClient.invalidateQueries({ queryKey: ["resources"] });
       void queryClient.invalidateQueries({ queryKey: ["resource-count"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
       pushToast(
         result.repaired
           ? "Record repaired and restored to the capture inbox"
@@ -214,6 +215,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
       void queryClient.invalidateQueries({ queryKey: ["resources"] });
       void queryClient.invalidateQueries({ queryKey: ["tags"] });
       void queryClient.invalidateQueries({ queryKey: ["collections"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
       pushToast(
         outcome.report.ok
           ? "Integrity check passed"
