@@ -148,6 +148,66 @@ describe("getCollectionSummaries covers", () => {
   });
 });
 
+describe("getCollectionSummaries GitHub covers", () => {
+  const captured = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoAAQA";
+
+  it("skips legacy images for GitHub repo and skill matches but keeps profiles and other sites", async () => {
+    const { collection } = await createCollection(fixture.db, { name: "GitHub", parentId: null });
+    const repo = await createResource(fixture.db, {
+      ...input("https://github.com/org/repo", "Repo"),
+      thumbnail: captured,
+      thumbnailUrl: "https://cdn.example.com/repo.png",
+    });
+    const skill = await createResource(fixture.db, {
+      ...input("https://github.com/org/skills/tree/main/.claude/skills/pdf", "Skill"),
+      thumbnailUrl: "https://cdn.example.com/skill.png",
+    });
+    const profile = await createResource(fixture.db, {
+      ...input("https://github.com/org", "Profile"),
+      thumbnail: captured,
+    });
+    const site = await createResource(fixture.db, {
+      ...input("https://example.com/article", "Site"),
+      thumbnailUrl: "https://cdn.example.com/site.png",
+    });
+
+    for (const created of [repo, skill, profile, site]) {
+      await addResourceToCollection(fixture.db, created.resource.id, collection.id);
+    }
+
+    const summary = (await getCollectionSummaries(fixture.db)).find(
+      (entry) => entry.collection.id === collection.id,
+    );
+    const byTitle = new Map(summary?.covers.map((cover) => [cover.title, cover]));
+    expect(byTitle.get("Repo")?.thumbnail).toBeUndefined();
+    expect(byTitle.get("Repo")?.thumbnailUrl).toBeUndefined();
+    expect(byTitle.get("Skill")?.thumbnailUrl).toBeUndefined();
+    expect(byTitle.get("Profile")?.thumbnail).toBe(captured);
+    expect(byTitle.get("Site")?.thumbnailUrl).toBe("https://cdn.example.com/site.png");
+  });
+
+  it("carries the persisted coverColor into each mosaic cover", async () => {
+    const { collection } = await createCollection(fixture.db, { name: "Colors", parentId: null });
+    const created = await Promise.all(
+      ["Repo", "Site"].map((title, index) =>
+        createResource(fixture.db, input(`https://github.com/org/${title.toLowerCase()}`, title)),
+      ),
+    );
+    await fixture.db.resources.update(created[0]!.resource.id, { coverColor: "terracotta" });
+    await fixture.db.resources.update(created[1]!.resource.id, { coverColor: "emerald" });
+    for (const item of created) {
+      await addResourceToCollection(fixture.db, item.resource.id, collection.id);
+    }
+
+    const summary = (await getCollectionSummaries(fixture.db)).find(
+      (entry) => entry.collection.id === collection.id,
+    );
+    const byTitle = new Map(summary?.covers.map((cover) => [cover.title, cover]));
+    expect(byTitle.get("Repo")?.coverColor).toBe("terracotta");
+    expect(byTitle.get("Site")?.coverColor).toBe("emerald");
+  });
+});
+
 describe("viewDateBounds", () => {
   it("maps presets to open-ended lower bounds and parses custom ranges", () => {
     const week = viewDateBounds("week");
