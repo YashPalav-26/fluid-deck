@@ -68,6 +68,8 @@ interface ResourceGridProps {
   onGoInbox?: () => void;
   /** Entrance blur is disabled for live search results, which remount on every keystroke. */
   entrance?: boolean;
+  /** Serialized view, search, filter and sort key; only a change resets the card window. */
+  resetKey?: string;
 }
 
 export function ResourceGrid({
@@ -94,13 +96,14 @@ export function ResourceGrid({
   isSampleLoading = false,
   onGoInbox,
   entrance = true,
+  resetKey = "",
 }: ResourceGridProps) {
   const [visibleCount, setVisibleCount] = useState(GRID_WINDOW_SIZE);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setVisibleCount(GRID_WINDOW_SIZE);
-  }, [resources]);
+  }, [resetKey]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
