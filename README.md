@@ -88,6 +88,51 @@ only presentation helpers. Neither package touches `chrome.*` or the DOM.
 
 ---
 
+## Demo
+
+<div align="center">
+
+<img src="docs/demo.gif" width="800" alt="Fluid Deck demo: a seeded library, saving a GitHub repository by hand with automatic type detection, and the collection mosaic" />
+
+<sub>Seeded deck → saving a GitHub repo by hand → the collection mosaic. Recorded from the running app.</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/deck-overview.png" width="860" alt="Fluid Deck library overview in the dark theme: sidebar, filters and two rows of resource cards" />
+
+<sub>Deck overview</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/collections-mosaic.png" width="860" alt="Fluid Deck collections page: Design Systems, Local-First and Web, and Developer Tools mosaic covers" />
+
+<sub>Collections</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/settings-export.png" width="860" alt="Fluid Deck settings page: Appearance, Import and Export with the backup reminder and export buttons" />
+
+<sub>Settings and export</sub>
+
+</div>
+
+The GIF and screenshots are generated from `scripts/demo/`, which lives outside
+`apps/` and never ships in the production bundle. With `pnpm dev:web` running on
+port 5199, regenerate them from the repository root:
+
+```bash
+node scripts/demo/record.mjs       # docs/demo.gif — 800px, 10 fps, 15s loop
+node scripts/demo/screenshots.mjs  # docs/screenshots/*.png — 1440px, dark theme
+```
+
+Both scripts seed a deterministic 11-resource library before capturing. `record.mjs`
+uses `ffmpeg` from `PATH` or falls back to Python's `imageio-ffmpeg` package.
+
+---
+
 ## Quick Start
 
 Requirements: **Node.js 26** (`>=26.0.0 <27`) and **pnpm 11.13.0**.
