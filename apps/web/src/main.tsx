@@ -9,11 +9,7 @@ import { ToastProvider } from "./contexts/toast.tsx";
 import { MotionRoot } from "./motion/MotionRoot.tsx";
 import { db, openDatabase } from "./persistence/db.ts";
 import { requestPersistentStorage } from "./services/storage.ts";
-import { checkIntegrity } from "./persistence/integrity.ts";
-import type { IntegrityReport } from "./persistence/integrity.ts";
 import { startInbox } from "./bridge/inbox.ts";
-import { backfillResourceTypes } from "./services/type-backfill.ts";
-import { startCoverColorInit } from "./services/cover-colors.ts";
 import { invalidateResourceQueries } from "./hooks/queries.ts";
 import { startSearch } from "./services/search.ts";
 import "./index.css";
@@ -42,21 +38,13 @@ function render(app: React.ReactNode) {
   );
 }
 
-/** Opens Dexie, runs the read-only integrity check, then renders; a database failure shows an error screen, never a blank page. */
+/** Opens Dexie and mounts React at once; scans, backfill and cover colors run idle after first paint. */
 async function bootstrap(): Promise<void> {
   try {
     await openDatabase();
     // Durability: ask the browser once to keep this origin's data under disk
     // pressure. Unsupported browsers and private mode resolve false, never throw.
     void requestPersistentStorage();
-    const integrity: IntegrityReport = await checkIntegrity(db);
-    // Older bookmarks saved before type detection carry `other`; classify them
-    // from their URL before the UI reads the library. A failure never blocks boot.
-    await backfillResourceTypes(db).catch((error) => {
-      console.error("[Fluid Deck] type backfill failed", error);
-    });
-    // Cover colors must be settled before any save handler assigns the next color.
-    await startCoverColorInit(db);
     // The capture inbox attaches only after IndexedDB is open, so an
     // inbound deliver can never race a closed database. A bridge failure must
     // not take down the app shell.
@@ -68,7 +56,7 @@ async function bootstrap(): Promise<void> {
     } catch (error) {
       console.error("[Fluid Deck] capture bridge unavailable", error);
     }
-    render(<App integrity={integrity} />);
+    render(<App />);
     // Build the index in a lazy module worker after first paint,
     // with a bounded main-thread fallback. Never blocks DB boot or browse.
     void startSearch(db).catch((error) => {
