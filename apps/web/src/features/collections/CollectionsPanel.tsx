@@ -13,7 +13,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@fluid-deck/ui";
 import { db } from "../../persistence/db.ts";
-import { useCollectionSummaries, useCollections } from "../../hooks/queries.ts";
+import { useCollectionCounts, useCollections } from "../../hooks/queries.ts";
 import { listSiblings, reorderCollection } from "../../repositories/collections.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../../hooks/queries.ts";
@@ -204,7 +204,7 @@ export function CollectionsPanel({
   onSelect: (id: string | null) => void;
 }) {
   const collections = useCollections();
-  const summaries = useCollectionSummaries();
+  const summaries = useCollectionCounts();
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
   const dialogs = useCollectionDialogs();
