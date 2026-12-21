@@ -7,6 +7,7 @@ import { getLibraryResources } from "../services/library.ts";
 import { getSearchIndexState, rebuildSearchIndex } from "../services/search.ts";
 import {
   invalidateCollectionAssignment,
+  invalidateImportedQueries,
   invalidateResourceQueries,
   queryKeys,
   removeFromSearchIndex,
@@ -65,6 +66,28 @@ describe("resource query invalidation", () => {
     expect(queryKeys.resources(EMPTY_VIEW_STATE, false)[0]).toBe("resources");
     expect(queryKeys.collections).toEqual(["collections"]);
     expect(queryKeys.tags).toEqual(["tags"]);
+  });
+});
+
+describe("import invalidation", () => {
+  it("invalidates every derived view and count key", async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    await invalidateImportedQueries(client);
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      ["resources"],
+      ["search"],
+      ["domains"],
+      ["inbox"],
+      queryKeys.inboxCount,
+      queryKeys.collections,
+      queryKeys.collectionSummaries,
+      queryKeys.tags,
+      queryKeys.trashCounts.all,
+      ["resource-collections"],
+    ]);
   });
 });
 
