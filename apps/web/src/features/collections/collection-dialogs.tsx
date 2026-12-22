@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isDepthWarning, type Collection } from "@fluid-deck/core";
 import { db } from "../../persistence/db.ts";
-import { queryKeys } from "../../hooks/queries.ts";
+import { invalidateCollectionAssignment } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { listCollectionMembers } from "../../repositories/relationships.ts";
 import { syncCollectionRename, syncResourcesBatch } from "../../services/search.ts";
@@ -41,11 +41,7 @@ export function useCollectionDialogs(): CollectionDialogsController {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-    void queryClient.invalidateQueries({ queryKey: ["resources"] });
-  };
+  const invalidate = () => void invalidateCollectionAssignment(queryClient);
 
   const submit = async (value: string) => {
     if (!state || state.kind === "delete") return;
