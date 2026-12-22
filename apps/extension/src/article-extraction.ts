@@ -1,14 +1,9 @@
 /** Readability extraction in the content script on a cloned document; bounds output and strips executable markup. */
 import { Readability } from "@mozilla/readability";
 import { MAX_ARTICLE_LENGTH } from "@fluid-deck/core";
+import type { ExtractedArticle } from "./article-payload.ts";
 
-export interface ExtractedArticle {
-  articleText: string;
-  articleHtml: string;
-  byline?: string;
-  siteName?: string;
-  wordCount: number;
-}
+export type { ExtractedArticle } from "./article-payload.ts";
 
 /** Shorter extractions are usually navigation chrome, not an article. */
 export const MIN_ARTICLE_CHARS = 200;
