@@ -6,10 +6,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../contexts/toast.tsx";
 import { useTestDatabase } from "../../testing/database-fixture.ts";
+import type * as ExportJsonModule from "../../export/json.ts";
 import { ExportDialog } from "./ExportDialog.tsx";
 
 vi.mock("../../export/json.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../export/json.ts")>();
+  const actual = await importOriginal<typeof ExportJsonModule>();
   return { ...actual, estimateExportBytes: vi.fn() };
 });
 
