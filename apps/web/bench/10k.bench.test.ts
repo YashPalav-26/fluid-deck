@@ -13,6 +13,30 @@ import {
   getInboxCount,
 } from "../src/services/library.ts";
 import { seedBenchDatabase } from "./10k.fixture.ts";
+import { estimateExportBytes, exportJson } from "../src/export/json.ts";
+import {
+  cancelSearchIndexBuild,
+  startSearchWorker,
+  type SearchWorkerLike,
+} from "../src/services/search.ts";
+import { SearchWorkerCore } from "../src/services/search-worker-core.ts";
+
+class InlineCoreWorker implements SearchWorkerLike {
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+  private readonly core = new SearchWorkerCore();
+
+  postMessage(message: Parameters<SearchWorkerLike["postMessage"]>[0]): void {
+    const responses = this.core.handle(message);
+    queueMicrotask(() => {
+      for (const response of responses)
+        this.onmessage?.({ data: response } as MessageEvent<unknown>);
+    });
+  }
+
+  terminate(): void {}
+}
 
 const runBench = process.env.FLUID_DECK_BENCH === "1";
 
@@ -55,6 +79,33 @@ describe.skipIf(!runBench)("10k benchmark", () => {
       const backfill = await timed("boot type backfill", () => backfillResourceTypes(database));
       console.log(`[bench] type backfill updated: ${backfill.value.updated}`);
       await timed("boot cover color init", () => startCoverColorInit(database));
+    } finally {
+      database.close();
+      await database.delete();
+    }
+  }, 600_000);
+
+  it("measures search worker build and export preparation on a seeded 10k library", async () => {
+    const database = await freshDatabase("worker-export");
+    try {
+      await seedBenchDatabase(database);
+      const workerBuild = await timed("worker search index build", () =>
+        startSearchWorker(database, { workerFactory: () => new InlineCoreWorker() }),
+      );
+      expect(workerBuild.value).toBeUndefined();
+      cancelSearchIndexBuild();
+
+      const estimate = await timed("export size estimate (thumbnails on)", () =>
+        estimateExportBytes(database, { kind: "all" }),
+      );
+      console.log(`[bench] export estimate: ${JSON.stringify(estimate.value)}`);
+      expect(estimate.value.resourceCount).toBe(10_000);
+
+      const exported = await timed("export json (metadata-only)", () =>
+        exportJson(database, { kind: "all" }, { includeThumbnails: false }),
+      );
+      console.log(`[bench] export metadata-only blob bytes: ${exported.value.blob.size}`);
+      expect(exported.value.blob.size).toBeGreaterThan(0);
     } finally {
       database.close();
       await database.delete();
