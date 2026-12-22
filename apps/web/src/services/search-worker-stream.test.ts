@@ -6,11 +6,7 @@ import { FluidDeckDatabase } from "../persistence/db.ts";
 import { saveResourceArticle } from "../repositories/articles.ts";
 import { SEARCH_WORKER_BATCH_SIZE, streamBuildDocuments } from "./search-build-stream.ts";
 import { SearchWorkerCore } from "./search-worker-core.ts";
-import type {
-  WorkerSearchDocument,
-  WorkerSearchRequest,
-  WorkerSearchResponse,
-} from "./search-worker-protocol.ts";
+import type { WorkerSearchDocument, WorkerSearchRequest } from "./search-worker-protocol.ts";
 import {
   getSearchIndexState,
   rebuildSearchIndex,
