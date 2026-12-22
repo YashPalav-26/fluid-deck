@@ -1,9 +1,9 @@
 /** Shared export source; filter mirrors the library browse chain without the 500-card grid cap. */
 import type { Collection, Resource, ResourceArticle, ViewState } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
-import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
+import { listCollectionMembers } from "../repositories/relationships.ts";
 import { listResources } from "../repositories/resources.ts";
-import { sortResources, viewDateBounds } from "../services/library.ts";
+import { filterAndSortResources } from "../services/library.ts";
 import { searchAllMatchingIds } from "../services/search.ts";
 
 export function viewHasCriteria(view: ViewState): boolean {
@@ -74,87 +74,8 @@ async function selectResources(
       return (await listResources(database)).filter((resource) => wanted.has(resource.id));
     }
     case "filter":
-      return filterByView(database, await listResources(database), scope.view, searchIds);
+      return filterAndSortResources(database, scope.view, { searchIds });
   }
-}
-
-/** shortcut: filter rules duplicated from services/library.ts; unify once the grid cap is separated from the query. */
-async function filterByView(
-  database: FluidDeckDatabase,
-  resources: Resource[],
-  view: ViewState,
-  searchIds?: readonly string[],
-): Promise<Resource[]> {
-  let next = resources;
-  // `q` is served by the search index (the grid does the same through `searchFaceted`).
-  // An absent index must fail loudly rather than fall back to exporting everything.
-  let rank: Map<string, number> | null = null;
-  const query = view.q.trim();
-  if (query !== "") {
-    const ids = searchIds ?? (await searchAllMatchingIds(query, database));
-    if (ids === null) {
-      throw new Error("The search index is still building. Try the export again in a moment.");
-    }
-    const ranked = new Map(ids.map((id, position) => [id, position]));
-    rank = ranked;
-    next = next.filter((resource) => ranked.has(resource.id));
-  }
-  if (view.type) next = next.filter((resource) => resource.type === view.type);
-  if (view.source) next = next.filter((resource) => resource.source === view.source);
-  if (view.date) {
-    const bounds = viewDateBounds(view.date);
-    if (bounds) {
-      next = next.filter(
-        (resource) => resource.createdAt >= bounds.from && resource.createdAt <= bounds.to,
-      );
-    }
-  }
-  if (view.domain) next = next.filter((resource) => resource.domain === view.domain);
-
-  if (view.unorganized) {
-    const organized = new Set(
-      (await database.resourceCollections.toArray()).map((join) => join.resourceId),
-    );
-    next = next.filter((resource) => !organized.has(resource.id));
-  }
-
-  if (view.collection) {
-    const members = new Set(
-      (await listCollectionMembers(database, view.collection)).map((resource) => resource.id),
-    );
-    next = next.filter((resource) => members.has(resource.id));
-  }
-
-  if (view.tags.length > 0) {
-    const byName = new Map(
-      (await database.tags.toArray()).map((tag) => [tag.normalizedName, tag.id]),
-    );
-    const tagIds = view.tags
-      .map((name) => byName.get(name.normalize("NFC").trim().toLowerCase()))
-      .filter((id): id is string => Boolean(id));
-    if (tagIds.length === 0) return [];
-    const tagged = new Set<string>();
-    for (const tagId of tagIds) {
-      for (const resource of await listTaggedResources(database, tagId)) tagged.add(resource.id);
-    }
-    next = next.filter((resource) => tagged.has(resource.id));
-  }
-
-  // Match the grid's ordering: relevance only means something with a query.
-  if (view.sort === "relevance" && rank !== null) {
-    const order = rank;
-    return next.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-  }
-  if (view.sort === "most-tagged") {
-    const counts = new Map<string, number>();
-    for (const join of await database.resourceTags.toArray()) {
-      counts.set(join.resourceId, (counts.get(join.resourceId) ?? 0) + 1);
-    }
-    return next.sort(
-      (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || b.createdAt - a.createdAt,
-    );
-  }
-  return sortResources(next, view.sort);
 }
 
 /** shortcut: join tables are scanned whole; fine for a personal library, switch to indexed anyOf past ~1e5 join rows. */
