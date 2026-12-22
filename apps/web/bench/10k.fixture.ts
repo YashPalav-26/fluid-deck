@@ -26,6 +26,7 @@ export interface BenchSeed {
   trashedCount: number;
   githubCount: number;
   collectionCount: number;
+  unorganizedLiveCount: number;
 }
 
 /** Raw bulk writes skip repository transactions so seeding stays fast and deterministic. */
@@ -57,6 +58,7 @@ export async function seedBenchDatabase(
   const tagUsage = new Map<string, number>();
   let trashedCount = 0;
   let githubCount = 0;
+  let unorganizedLiveCount = 0;
 
   for (let index = 0; index < count; index += 1) {
     const id = uuid(index + 1);
@@ -67,6 +69,7 @@ export async function seedBenchDatabase(
     const createdAt = BASE_TIME + index * 1000;
     const trashed = index % 50 === 0;
     if (trashed) trashedCount += 1;
+    if (!trashed && index % 3 === 0) unorganizedLiveCount += 1;
     if (github) githubCount += 1;
 
     resources.push({
@@ -151,5 +154,6 @@ export async function seedBenchDatabase(
     trashedCount,
     githubCount,
     collectionCount: collections.length,
+    unorganizedLiveCount,
   };
 }
