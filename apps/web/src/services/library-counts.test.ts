@@ -78,23 +78,34 @@ describe("getCollectionCounts", () => {
 });
 
 describe("getInboxCount", () => {
-  it("equals the union of dated and linked live resources", async () => {
-    await seed();
-    const dated = await getDatedResources(fixture.db);
-    const linked = await getLinkedResources(fixture.db);
-    const expected = new Set([...dated, ...linked].map((resource) => resource.id)).size;
+  it("counts only live unorganized resources and drops after filing", async () => {
+    const { collection } = await createCollection(fixture.db, { name: "Reading", parentId: null });
+    const inbox = await createResource(fixture.db, input("https://example.com/4", "Four"));
+    const trashed = await createResource(fixture.db, input("https://example.com/5", "Five"));
+    await softDeleteResource(fixture.db, trashed.resource.id);
 
-    expect(await getInboxCount(fixture.db)).toBe(expected);
-    expect(await getInboxCount(fixture.db)).toBe(2);
+    const dated = await getDatedResources(fixture.db);
+    expect(await getInboxCount(fixture.db)).toBe(dated.length);
+    expect(await getInboxCount(fixture.db)).toBe(1);
+    expect(await getLinkedResources(fixture.db)).toEqual([]);
+
+    await addResourceToCollection(fixture.db, inbox.resource.id, collection.id);
+    expect(await getInboxCount(fixture.db)).toBe(0);
+    expect((await getLinkedResources(fixture.db)).map((resource) => resource.id)).toEqual([
+      inbox.resource.id,
+    ]);
   });
 
   it("counts without loading full resource rows more than once", async () => {
     await seed();
+    await createResource(fixture.db, input("https://example.com/4", "Four"));
     const toArray = vi.spyOn(fixture.db.resources, "toArray");
     const bulkGet = vi.spyOn(fixture.db.resources, "bulkGet");
+    const get = vi.spyOn(fixture.db.resources, "get");
 
-    expect(await getInboxCount(fixture.db)).toBe(2);
+    expect(await getInboxCount(fixture.db)).toBe(1);
     expect(toArray).not.toHaveBeenCalled();
     expect(bulkGet).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
   });
 });
