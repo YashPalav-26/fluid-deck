@@ -3,10 +3,16 @@ import { sanitizeThumbnail, type Resource } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { CHECKSUM_FIELD, computeSha256Bytes } from "../services/integrity.ts";
 import type { ExportFile, ExportScope, ExportSource } from "./source.ts";
-import { exportFilename, loadExportSource } from "./source.ts";
+import { exportFilename, loadExportSource, selectExportResources } from "./source.ts";
 
 export const EXPORT_FORMAT_VERSION = 1;
 export const EXPORT_CHUNK_SIZE = 500;
+/** Above this estimated size the dialog warns that the backup is large. */
+export const EXPORT_LARGE_WARNING_BYTES = 50 * 1024 * 1024;
+/** Above this size the checksum is omitted instead of materializing a second full copy. */
+export const EXPORT_CHECKSUM_MAX_BYTES = 100 * 1024 * 1024;
+/** Explicit envelope value for very large backups where the checksum is skipped. */
+export const EXPORT_CHECKSUM_OMITTED = "omitted (size limit)";
 
 export type JsonExport = ExportFile;
 
@@ -100,23 +106,33 @@ async function checksumOf(parts: readonly BlobPart[]): Promise<string | null> {
   }
 }
 
+const encoder = new TextEncoder();
+
+function utf8ByteLength(text: string): number {
+  return encoder.encode(text).length;
+}
+
 /** Checksum is SHA-256 of the file text with an empty checksum field, so import verifies bytes without re-serializing. */
 async function serialize(
-  items: readonly ExportItem[],
   source: ExportSource,
-  meta: ExportSource["meta"],
+  includeThumbnails: boolean,
+  checksumMaxBytes: number,
 ): Promise<Blob> {
-  const parts: string[] = [];
   const header = {
     result: true,
-    version: meta.version,
-    exportedAt: meta.exportedAt,
-    resourceCount: meta.resourceCount,
-    truncated: meta.truncated,
+    version: source.meta.version,
+    exportedAt: source.meta.exportedAt,
+    resourceCount: source.meta.resourceCount,
+    truncated: source.meta.truncated,
   };
   const headerOpen = `${JSON.stringify(header).slice(0, -1)},"${CHECKSUM_FIELD}":"`;
-  parts.push(headerOpen);
-  parts.push(
+  const parts: string[] = [];
+  let totalBytes = utf8ByteLength(headerOpen) + 1;
+  const push = (part: string) => {
+    parts.push(part);
+    totalBytes += utf8ByteLength(part);
+  };
+  push(
     `,"collections":${JSON.stringify(
       source.collections.map((collection) => ({
         _id: collection.id,
@@ -126,45 +142,124 @@ async function serialize(
       })),
     )}`,
   );
-  parts.push(
+  push(
     `,"tags":${JSON.stringify(
       source.tags.map((tag) => ({ _id: tag.id, tag: tag.name, count: tag.count })),
     )}`,
   );
-  parts.push(`,"items":[`);
+  push(`,"items":[`);
 
   let first = true;
-  for (let index = 0; index < items.length; index += EXPORT_CHUNK_SIZE) {
-    const chunk = items.slice(index, index + EXPORT_CHUNK_SIZE);
+  for (let index = 0; index < source.resources.length; index += EXPORT_CHUNK_SIZE) {
+    const chunk = source.resources.slice(index, index + EXPORT_CHUNK_SIZE);
+    const items = chunk.map((resource) => toItem(resource, source, includeThumbnails));
     // `JSON.stringify` of the chunk, minus its brackets.
-    const body = JSON.stringify(chunk).slice(1, -1);
-    if (body.length > 0) parts.push(first ? body : `,${body}`);
+    const body = JSON.stringify(items).slice(1, -1);
+    if (body.length > 0) push(first ? body : `,${body}`);
     first = false;
+    // Drop the mapped chunk and its rows before building the next one.
+    items.length = 0;
+    chunk.length = 0;
   }
-  parts.push(`]}`);
+  push(`]}`);
 
+  // Release loaded rows and article bodies before hashing so only the parts stay alive.
+  source.resources.length = 0;
+  source.articles.clear();
+  source.collectionIds.clear();
+  source.tagNames.clear();
+  source.collections.length = 0;
+  source.tags.length = 0;
+
+  if (totalBytes > checksumMaxBytes) {
+    // Very large backup: skip the second full copy and say so in the envelope.
+    return new Blob([headerOpen, EXPORT_CHECKSUM_OMITTED, '"', ...parts], {
+      type: "application/json",
+    });
+  }
   // Hash the exact text with the value empty, then fill the value in.
-  const tail = parts.slice(1);
-  const checksum = await checksumOf([headerOpen, '"', ...tail]);
-  if (checksum === null) return new Blob([headerOpen, '"', ...tail], { type: "application/json" });
-  return new Blob([headerOpen, checksum, '"', ...tail], { type: "application/json" });
+  const payloadParts = [headerOpen, '"', ...parts];
+  const checksum = await checksumOf(payloadParts);
+  if (checksum === null) return new Blob(payloadParts, { type: "application/json" });
+  return new Blob([headerOpen, checksum, '"', ...parts], { type: "application/json" });
 }
 
 export async function exportJson(
   database: FluidDeckDatabase,
   scope: ExportScope,
-  options: { now?: number; includeThumbnails?: boolean } = {},
+  options: { now?: number; includeThumbnails?: boolean; checksumMaxBytes?: number } = {},
 ): Promise<JsonExport> {
   const source = await loadExportSource(database, scope, {
     now: options.now,
     version: EXPORT_FORMAT_VERSION,
   });
   const includeThumbnails = options.includeThumbnails !== false;
-  const items = source.resources.map((resource) => toItem(resource, source, includeThumbnails));
 
   return {
-    blob: await serialize(items, source, source.meta),
+    blob: await serialize(
+      source,
+      includeThumbnails,
+      options.checksumMaxBytes ?? EXPORT_CHECKSUM_MAX_BYTES,
+    ),
     filename: exportFilename(source.meta, "json"),
     meta: source.meta,
   };
+}
+
+export interface ExportSizeEstimate {
+  bytes: number;
+  resourceCount: number;
+}
+
+const ITEM_OVERHEAD_BYTES = 420;
+const ARTICLE_OVERHEAD_BYTES = 110;
+const HIGHLIGHT_OVERHEAD_BYTES = 70;
+const ENVELOPE_OVERHEAD_BYTES = 260;
+
+/** Sums stored string lengths without materializing JSON; articles stream so bodies are never arrayed. */
+export async function estimateExportBytes(
+  database: FluidDeckDatabase,
+  scope: ExportScope,
+  options: { includeThumbnails?: boolean } = {},
+): Promise<ExportSizeEstimate> {
+  const includeThumbnails = options.includeThumbnails !== false;
+  const resources = await selectExportResources(database, scope);
+  const resourceCount = resources.length;
+  const resourceIds = new Set<string>();
+  let bytes = ENVELOPE_OVERHEAD_BYTES;
+  for (const resource of resources) {
+    resourceIds.add(resource.id);
+    bytes +=
+      ITEM_OVERHEAD_BYTES +
+      resource.id.length +
+      resource.url.length +
+      resource.title.length +
+      resource.description.length +
+      resource.notes.length +
+      resource.thumbnailUrl.length +
+      resource.faviconUrl.length +
+      resource.canonicalUrl.length +
+      resource.domain.length +
+      resource.type.length +
+      resource.source.length +
+      resource.extractionStatus.length +
+      resource.extractionNotes.join("").length +
+      (resource.coverColor === undefined ? 0 : resource.coverColor.length + 16) +
+      (includeThumbnails ? (sanitizeThumbnail(resource.thumbnail)?.length ?? 0) : 0);
+  }
+  resources.length = 0;
+  await database.resourceArticles.each((article) => {
+    if (!resourceIds.has(article.resourceId)) return;
+    bytes +=
+      ARTICLE_OVERHEAD_BYTES +
+      article.articleText.length +
+      article.articleHtml.length +
+      article.byline.length +
+      article.siteName.length;
+    for (const highlight of article.highlights) {
+      bytes += HIGHLIGHT_OVERHEAD_BYTES + highlight.text.length + (highlight.note?.length ?? 0);
+    }
+  });
+  resourceIds.clear();
+  return { bytes: Math.ceil(bytes), resourceCount };
 }
