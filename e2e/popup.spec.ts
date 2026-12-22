@@ -138,7 +138,8 @@ test("popup journeys: not captured → queued → saved, with accurate wording t
       .poll(() => popup.locator("#status-region").getAttribute("data-kind"), { timeout: 30_000 })
       .toBe("retrying");
     await expect(popup.locator("#status-text")).toContainText("retry");
-    await expect(popup.locator("#save-button")).toBeDisabled();
+    await expect(popup.locator("#save-label")).toHaveText("Open Fluid Deck");
+    await expect(popup.locator("#save-button")).toBeEnabled();
 
     await popup.close();
     const reopened = await openPopup(
