@@ -7,6 +7,7 @@ import { getLibraryResources } from "../services/library.ts";
 import { getSearchIndexState, rebuildSearchIndex } from "../services/search.ts";
 import {
   invalidateCollectionAssignment,
+  invalidateCollectionQueries,
   invalidateImportedQueries,
   invalidateResourceQueries,
   queryKeys,
@@ -87,6 +88,20 @@ describe("import invalidation", () => {
       queryKeys.tags,
       queryKeys.trashCounts.all,
       ["resource-collections"],
+    ]);
+  });
+});
+
+describe("collection metadata invalidation", () => {
+  it("refreshes the tree and counts without touching resource rows", async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    await invalidateCollectionQueries(client);
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      queryKeys.collections,
+      queryKeys.collectionSummaries,
     ]);
   });
 });
