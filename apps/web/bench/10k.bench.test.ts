@@ -88,7 +88,7 @@ describe.skipIf(!runBench)("10k benchmark", () => {
   it("measures search worker build and export preparation on a seeded 10k library", async () => {
     const database = await freshDatabase("worker-export");
     try {
-      await seedBenchDatabase(database);
+      const seed = await seedBenchDatabase(database);
       const workerBuild = await timed("worker search index build", () =>
         startSearchWorker(database, { workerFactory: () => new InlineCoreWorker() }),
       );
@@ -99,7 +99,7 @@ describe.skipIf(!runBench)("10k benchmark", () => {
         estimateExportBytes(database, { kind: "all" }),
       );
       console.log(`[bench] export estimate: ${JSON.stringify(estimate.value)}`);
-      expect(estimate.value.resourceCount).toBe(10_000);
+      expect(estimate.value.resourceCount).toBe(seed.liveCount);
 
       const exported = await timed("export json (metadata-only)", () =>
         exportJson(database, { kind: "all" }, { includeThumbnails: false }),
