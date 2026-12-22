@@ -10,6 +10,7 @@ import { addResourceToCollection } from "../../repositories/relationships.ts";
 import { createResource } from "../../repositories/resources.ts";
 import { ToastProvider } from "../../contexts/toast.tsx";
 import { InboxPage } from "./InboxPage.tsx";
+import { GRID_WINDOW_SIZE } from "../../services/library.ts";
 
 beforeAll(async () => {
   if (!window.matchMedia) {
@@ -49,31 +50,31 @@ async function seedInbox() {
   await addResourceToCollection(db, first.resource.id, folder.collection.id);
 }
 
-function renderInbox() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <InboxPage />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+function renderInbox(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <InboxPage />
+        </ToastProvider>
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 describe("InboxPage tabs", () => {
-  it("switches between Dated and Linked and clears the selection on tab switch", async () => {
+  it("shows only live unorganized in Dated and switches to filed resources in Linked", async () => {
     await seedInbox();
     renderInbox();
 
-    const firstBox = await screen.findByLabelText("Select First capture");
-    const secondBox = screen.getByLabelText("Select Second capture");
-    fireEvent.click(firstBox);
+    const secondBox = await screen.findByLabelText("Select Second capture");
+    expect(screen.queryByLabelText("Select First capture")).not.toBeInTheDocument();
     fireEvent.click(secondBox);
-    expect(firstBox).toBeChecked();
     expect(secondBox).toBeChecked();
 
     const bar = await screen.findByRole("group", { name: "Selected resources" });
-    expect(bar).toHaveTextContent("2 resources selected");
+    expect(bar).toHaveTextContent("1 resource selected");
 
     fireEvent.click(screen.getByRole("tab", { name: "Linked" }));
 
@@ -89,8 +90,53 @@ describe("InboxPage tabs", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Select Second capture")).toBeInTheDocument());
     expect(screen.getByRole("tab", { name: "Dated" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText("Select First capture")).not.toBeChecked();
+    expect(screen.queryByLabelText("Select First capture")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Select Second capture")).not.toBeChecked();
     expect(screen.queryByRole("group", { name: "Selected resources" })).not.toBeInTheDocument();
+  });
+});
+
+describe("InboxPage window", () => {
+  it("windows at 50 items and reveals the rest on Show more", async () => {
+    for (let index = 0; index < GRID_WINDOW_SIZE + 5; index += 1) {
+      const label = index.toString().padStart(2, "0");
+      await createResource(db, {
+        url: `https://inbox.example/${label}`,
+        title: `Capture ${label}`,
+      });
+    }
+    renderInbox();
+
+    await screen.findByLabelText("Select Capture 54");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(GRID_WINDOW_SIZE);
+    expect(screen.queryByLabelText("Select Capture 00")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(55));
+    expect(screen.getByLabelText("Select Capture 00")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the expanded window across reference updates", async () => {
+    for (let index = 0; index < GRID_WINDOW_SIZE + 5; index += 1) {
+      const label = index.toString().padStart(2, "0");
+      await createResource(db, {
+        url: `https://inbox.example/${label}`,
+        title: `Capture ${label}`,
+      });
+    }
+    const { client } = renderInbox();
+    await screen.findByLabelText("Select Capture 54");
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(55));
+
+    await createResource(db, { url: "https://inbox.example/new", title: "Newest capture" });
+    await client.invalidateQueries({ queryKey: ["inbox"] });
+
+    await screen.findByLabelText("Select Newest capture");
+    // Expanded to 100, so the 56th resource is visible without another click.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(56);
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 });
