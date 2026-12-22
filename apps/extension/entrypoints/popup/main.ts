@@ -211,9 +211,11 @@ function renderStatus(status: PageCaptureStatus, now: number): void {
   els.status.dataset.kind = status.kind;
   els.icon.dataset.icon = ICON_FOR_KIND[status.kind];
   els.icon.innerHTML = ICONS[ICON_FOR_KIND[status.kind]] ?? "";
-  // The ACK (saved) or a permanent failure is the truth; a notice never
-  // outlives it.
-  if (status.kind === "saved" || status.kind === "failed") state.notice = undefined;
+  // The ACK (saved), a permanent failure or a retry state is the truth; a
+  // queued notice must not mask it.
+  if (status.kind === "saved" || status.kind === "failed" || status.kind === "retrying") {
+    state.notice = undefined;
+  }
   els.text.textContent = state.notice ?? describeStatus(status, now);
 
   const decision = duplicateDecision(status);
