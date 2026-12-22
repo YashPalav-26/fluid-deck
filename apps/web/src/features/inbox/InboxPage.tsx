@@ -1,10 +1,11 @@
-/** Capture inbox view (Dated and Linked) over live resources; the inbox is a view, not a separate queue. */
-import { useCallback, useState } from "react";
+/** Capture inbox view: Dated is live unorganized resources; Linked is filed resources. */
+import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Plus, Trash2, Upload } from "lucide-react";
 import { cn } from "@fluid-deck/ui";
 import { db } from "../../persistence/db.ts";
 import { getDatedResources, getLinkedResources } from "../../services/inbox.ts";
+import { GRID_WINDOW_SIZE } from "../../services/library.ts";
 import { useAssignTag, useMarkOpened, useTags, useTrashResource } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { EmptyState } from "../dialogs/EmptyState.tsx";
@@ -31,6 +32,7 @@ interface InboxPageProps {
 
 export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
   const [tab, setTab] = useState<InboxTab>("dated");
+  const [visibleCount, setVisibleCount] = useState(GRID_WINDOW_SIZE);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const markOpened = useMarkOpened();
   const trashResource = useTrashResource();
@@ -43,6 +45,12 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
   });
 
   const resources = query.data ?? [];
+  const visible = resources.slice(0, visibleCount);
+
+  // Only a tab change resets the window; refetches keep what the reader expanded.
+  useEffect(() => {
+    setVisibleCount(GRID_WINDOW_SIZE);
+  }, [tab]);
 
   // Switching tabs changes the result set, so a selection of rows that are no
   // longer on screen is dropped: a bulk action must never hit invisible items.
@@ -78,7 +86,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
               document outline and the name the e2e suite asks for, not the eye. */}
           <h2 className="sr-only">Capture inbox</h2>
           <p className="mt-0.5 text-sm text-ink-2">
-            Newly captured resources land here before they are organized.
+            New captures land here until you file them into a collection.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -126,8 +134,12 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
         </div>
       ) : resources.length === 0 ? (
         <EmptyState
-          title="Inbox is empty"
-          description="Save a page with the Fluid Deck extension, add one by hand, or import your bookmarks."
+          title={tab === "dated" ? "Inbox is empty" : "No linked resources"}
+          description={
+            tab === "dated"
+              ? "Save a page with the Fluid Deck extension, add one by hand, or import your bookmarks."
+              : "Resources filed into a collection appear here."
+          }
           action={
             <>
               {onAddResource ? (
@@ -150,7 +162,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
           {/* Each row is its own `li` and its own blur: Animate UI's `as="li"`
               keeps the `ul > li` shape the e2e suite selects on. */}
           <ul className="divide-y divide-line">
-            {resources.map((resource, index) => {
+            {visible.map((resource, index) => {
               const selected = selectedIds.has(resource.id);
               return (
                 <Blur
@@ -232,6 +244,18 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
               );
             })}
           </ul>
+
+          {visible.length < resources.length ? (
+            <div className="mt-3 flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setVisibleCount((current) => current + GRID_WINDOW_SIZE)}
+              >
+                Show more
+              </Button>
+            </div>
+          ) : null}
 
           <SelectionBar
             open={selectedIds.size > 0}
