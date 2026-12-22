@@ -9,22 +9,9 @@ import {
   sanitizeThumbnail,
 } from "@fluid-deck/extension-core";
 import { COMPOSE_THUMBNAIL_MESSAGE } from "../src/capture-screenshot.ts";
-import { extractReadableArticle } from "../src/article-extraction.ts";
 
 /** Live-page helper: reads metadata and composes thumbnails on a DOM canvas because the MV3 worker has no DOM. */
 const MAX_STEPS = 16;
-
-/** Readability runs on a cloned document and returns null for non-articles. */
-async function readCaptureMetadata() {
-  const metadata = await readMetadataWhenReady(document, location.href);
-  const article = extractReadableArticle(document);
-  if (article === null) return metadata;
-  return {
-    ...metadata,
-    ...article,
-    siteName: metadata.siteName ?? article.siteName,
-  };
-}
 
 async function composeThumbnail(dataUrl: unknown): Promise<string | undefined> {
   if (typeof dataUrl !== "string" || dataUrl === "") return undefined;
@@ -73,9 +60,8 @@ export default defineContentScript({
       const type = (message as { type?: unknown } | null)?.type;
       try {
         if (type === READ_METADATA_MESSAGE) {
-          // A brief hydration wait covers SPAs that set their title after load;
-          // thumbnail composition stays a separate message and never gates this.
-          return readCaptureMetadata();
+          // Metadata only: Readability is injected on demand for a full capture, never on preview.
+          return readMetadataWhenReady(document, location.href);
         }
         if (type === COMPOSE_THUMBNAIL_MESSAGE) {
           return composeThumbnail((message as { dataUrl?: unknown }).dataUrl);
