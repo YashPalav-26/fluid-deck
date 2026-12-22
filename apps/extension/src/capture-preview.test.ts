@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { READ_METADATA_MESSAGE } from "@fluid-deck/extension-core";
+import type * as ExtensionCore from "@fluid-deck/extension-core";
 
 const extractReadableArticle = vi.hoisted(() =>
   vi.fn(() => ({
@@ -22,7 +23,7 @@ const metadata = {
 };
 
 vi.mock("@fluid-deck/extension-core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@fluid-deck/extension-core")>();
+  const actual = await importOriginal<typeof ExtensionCore>();
   return { ...actual, readMetadataWhenReady: vi.fn(async () => metadata) };
 });
 
