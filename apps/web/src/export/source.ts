@@ -57,7 +57,8 @@ export interface ExportSource {
   meta: ExportFileMeta;
 }
 
-async function selectResources(
+/** Resolves the full resource set for an export scope; export and the size estimate share it. */
+export async function selectExportResources(
   database: FluidDeckDatabase,
   scope: ExportScope,
   searchIds?: readonly string[],
@@ -163,7 +164,7 @@ export async function countExportScope(
   database: FluidDeckDatabase,
   scope: ExportScope,
 ): Promise<number> {
-  return (await selectResources(database, scope)).length;
+  return (await selectExportResources(database, scope)).length;
 }
 
 export async function loadExportSource(
@@ -195,7 +196,7 @@ export async function loadExportSource(
       database.resourceArticles,
     ],
     async () => {
-      const resources = await selectResources(database, scope, searchIds);
+      const resources = await selectExportResources(database, scope, searchIds);
       const { collectionIds, tagNames, tags } = await readRelations(database, resources);
       const exportedIds = new Set(resources.map((resource) => resource.id));
       const articles = new Map<string, ResourceArticle>();
