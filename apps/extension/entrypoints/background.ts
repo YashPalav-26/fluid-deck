@@ -43,6 +43,7 @@ import {
 } from "../src/bridge-config.ts";
 import { capturePageThumbnail } from "../src/capture-screenshot.ts";
 import { extractMetadataFromTab } from "../src/capture-metadata.ts";
+import { extractArticleFromTab } from "../src/article-injection.ts";
 import type { ScriptPublicPath } from "wxt/utils/inject-script";
 
 /** MV3 worker: reconciles the durable outbox and delivers through the bridge transport; triggers share captureTab(). */
@@ -365,12 +366,15 @@ function captureContentScriptFiles(): string[] {
   return [];
 }
 
-/** Live metadata with inject-and-retry for tabs opened before this extension load; degrades to fallbackMetadata. */
-async function extractForCapture(target: {
-  url: string;
-  tabId?: number;
-}): Promise<CaptureMetadata> {
-  return extractMetadataFromTab(target, {
+/** Live metadata with inject-and-retry for tabs opened before this extension load; article text only on full capture. */
+async function extractForCapture(
+  target: {
+    url: string;
+    tabId?: number;
+  },
+  options: { includeArticle?: boolean } = {},
+): Promise<CaptureMetadata> {
+  const metadata = await extractMetadataFromTab(target, {
     sendMessage: (tabId, message) => browser.tabs.sendMessage(tabId, message),
     contentScriptFiles: captureContentScriptFiles,
     injectContentScript: async (tabId, files) => {
@@ -382,6 +386,20 @@ async function extractForCapture(target: {
       });
     },
   });
+  if (options.includeArticle === false || target.tabId === undefined) return metadata;
+  const article = await extractArticleFromTab(target.tabId, {
+    executeScript: (details) =>
+      browser.scripting.executeScript({
+        target: details.target,
+        files: details.files as ScriptPublicPath[],
+      }) as Promise<Array<{ result?: unknown }>>,
+  });
+  if (article === null) return metadata;
+  return {
+    ...metadata,
+    ...article,
+    siteName: metadata.siteName ?? article.siteName,
+  };
 }
 
 let lastCapture: CaptureResult | undefined;
@@ -498,7 +516,10 @@ async function handlePopupPreview(request: {
     // The popup shows the detected type; metadata failure omits the chip but the capture still works.
     let detectedType: string | undefined;
     try {
-      const metadata = await extractForCapture({ url: tab.url ?? "", tabId });
+      const metadata = await extractForCapture(
+        { url: tab.url ?? "", tabId },
+        { includeArticle: false },
+      );
       detectedType = detectResourceType({
         url: tab.url ?? "",
         ogType: metadata.ogType,
