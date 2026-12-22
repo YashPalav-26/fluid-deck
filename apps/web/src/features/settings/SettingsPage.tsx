@@ -38,7 +38,12 @@ import { Input } from "../../components/ui/Input.tsx";
 import { ImportDialog } from "../import-export/ImportDialog.tsx";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog.tsx";
 import { EmptyTrashButton, PurgeExpiredButton } from "../trash/TrashActions.tsx";
-import { queryKeys, useTrashCounts, useLoadSampleLibrary } from "../../hooks/queries.ts";
+import {
+  invalidateImportedQueries,
+  queryKeys,
+  useTrashCounts,
+  useLoadSampleLibrary,
+} from "../../hooks/queries.ts";
 import { useInstallPrompt } from "../../hooks/useInstallPrompt.ts";
 import { Blur, blurStaggerDelay } from "../../components/ui/animate/blur.tsx";
 
@@ -186,9 +191,8 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     mutationFn: (record: QuarantinedRecord) => repairQuarantinedResource(db, record),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["quarantine"] });
-      void queryClient.invalidateQueries({ queryKey: ["resources"] });
+      void invalidateImportedQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["resource-count"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
       pushToast(
         result.repaired
           ? "Record repaired and restored to the capture inbox"
@@ -212,10 +216,7 @@ export function SettingsPage({ onExport }: SettingsPageProps) {
     mutationFn: () => repairLibraryOrphans(db),
     onSuccess: (outcome) => {
       void queryClient.invalidateQueries({ queryKey: ["quarantine"] });
-      void queryClient.invalidateQueries({ queryKey: ["resources"] });
-      void queryClient.invalidateQueries({ queryKey: ["tags"] });
-      void queryClient.invalidateQueries({ queryKey: ["collections"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void invalidateImportedQueries(queryClient);
       pushToast(
         outcome.report.ok
           ? "Integrity check passed"
