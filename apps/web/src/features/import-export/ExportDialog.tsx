@@ -5,13 +5,19 @@ import type { ViewState } from "@fluid-deck/core";
 import { db as defaultDatabase } from "../../persistence/db.ts";
 import type { FluidDeckDatabase } from "../../persistence/db.ts";
 import { useToast } from "../../contexts/toast.tsx";
-import { exportJson } from "../../export/json.ts";
+import {
+  EXPORT_CHECKSUM_MAX_BYTES,
+  EXPORT_LARGE_WARNING_BYTES,
+  estimateExportBytes,
+  exportJson,
+} from "../../export/json.ts";
 import { countExportScope, viewHasCriteria } from "../../export/source.ts";
 import type { ExportFile, ExportScope } from "../../export/source.ts";
 import { downloadExport } from "../../export/source.ts";
 import { listCollections } from "../../repositories/collections.ts";
 import { setPreference } from "../../repositories/preferences.ts";
 import { LAST_BACKUP_PREFERENCE } from "../../services/backup.ts";
+import { formatBytes } from "../../services/storage.ts";
 import { DialogShell } from "../dialogs/DialogShell.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { AnimatedSelect } from "../../components/ui/Select.tsx";
@@ -73,18 +79,37 @@ export function ExportDialog({
     enabled: open && filterCriteria,
   });
 
+  // Null means the current scope is incomplete; the export button is disabled too.
+  const previewScope: ExportScope | null =
+    kind === "all"
+      ? { kind: "all" }
+      : kind === "collection"
+        ? collectionId === ""
+          ? null
+          : { kind: "collection", collectionId }
+        : kind === "selected"
+          ? selectedCount === 0
+            ? null
+            : { kind: "selected", resourceIds: selectedIds ?? [] }
+          : view && viewHasCriteria(view)
+            ? { kind: "filter", view }
+            : null;
+  const sizeEstimate = useQuery({
+    queryKey: ["export-size", format, previewScope, includeCapturedThumbnails],
+    queryFn: () =>
+      estimateExportBytes(database, previewScope!, {
+        includeThumbnails: includeCapturedThumbnails,
+      }),
+    enabled: open && format === "json" && previewScope !== null,
+    staleTime: 0,
+  });
+
   const run = useMutation({
     mutationFn: async () => {
-      let scope: ExportScope;
-      if (kind === "all") scope = { kind: "all" };
-      else if (kind === "collection") scope = { kind: "collection", collectionId };
-      else if (kind === "selected") scope = { kind: "selected", resourceIds: selectedIds ?? [] };
-      else {
-        if (!view || !viewHasCriteria(view)) {
-          throw new Error("No search or filters are active, so there is nothing to narrow.");
-        }
-        scope = { kind: "filter", view };
+      if (previewScope === null) {
+        throw new Error("No search or filters are active, so there is nothing to narrow.");
       }
+      const scope = previewScope;
       let file: ExportFile;
       if (format === "json") {
         file = await exportJson(database, scope, { includeThumbnails: includeCapturedThumbnails });
@@ -303,6 +328,25 @@ export function ExportDialog({
             </span>
           ) : null}
         </div>
+
+        {format === "json" && sizeEstimate.data ? (
+          <div className="space-y-1 text-xs text-ink-3" data-testid="export-size">
+            <p role="status" aria-live="polite">
+              Estimated backup size: ~{formatBytes(sizeEstimate.data.bytes)}
+            </p>
+            {sizeEstimate.data.bytes > EXPORT_LARGE_WARNING_BYTES ? (
+              <p className="rounded-control border border-line bg-raised p-2 text-ink-2">
+                This backup is large (~{formatBytes(sizeEstimate.data.bytes)}). Uncheck “Include
+                captured thumbnails” for a smaller metadata-only backup.
+              </p>
+            ) : null}
+            {sizeEstimate.data.bytes > EXPORT_CHECKSUM_MAX_BYTES ? (
+              <p className="text-ink-2">
+                The SHA-256 checksum will be omitted for this very large file (size limit).
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex justify-end gap-2">
           <Button
