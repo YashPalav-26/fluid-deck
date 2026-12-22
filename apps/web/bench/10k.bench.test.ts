@@ -48,7 +48,7 @@ describe.skipIf(!runBench)("10k benchmark", () => {
       ).toEqual(summaries.value.map((entry) => ({ id: entry.collection.id, count: entry.count })));
 
       const inbox = await timed("inbox count", () => getInboxCount(database));
-      expect(inbox.value).toBe(seed.value.liveCount);
+      expect(inbox.value).toBe(seed.value.unorganizedLiveCount);
 
       const integrity = await timed("boot integrity check", () => checkIntegrity(database));
       expect(integrity.value.counts.resources).toBe(10_000);
