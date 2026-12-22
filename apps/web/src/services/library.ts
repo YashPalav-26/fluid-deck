@@ -300,10 +300,15 @@ export async function getCollectionSummaries(
 }
 
 export async function getInboxCount(database: FluidDeckDatabase): Promise<number> {
-  // Dated covers every live resource and Linked is a subset, so the union is the live count.
-  const [total, trashed] = await Promise.all([
-    database.resources.count(),
-    database.resources.where("[deletedAt+createdAt]").between([0, 0], [Infinity, Infinity]).count(),
+  // Badge matches the Dated inbox base: live resources with no collection membership.
+  const [liveIds, joins] = await Promise.all([
+    liveResourceIds(database),
+    database.resourceCollections.toArray(),
   ]);
-  return Math.max(0, total - trashed);
+  const organized = new Set(joins.map((join) => join.resourceId));
+  let count = 0;
+  for (const id of liveIds) {
+    if (!organized.has(id)) count += 1;
+  }
+  return Math.max(0, count);
 }
