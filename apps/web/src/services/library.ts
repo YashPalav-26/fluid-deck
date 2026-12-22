@@ -11,6 +11,7 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources, listTrashedResources } from "../repositories/resources.ts";
 import { listCollectionMembers, listTaggedResources } from "../repositories/relationships.ts";
 import { listCollections } from "../repositories/collections.ts";
+import { searchAllMatchingIds } from "./search.ts";
 
 /** Grid never renders more than this many cards. */
 export const RESOURCE_GRID_CAP = 500;
@@ -62,15 +63,34 @@ export function sortResources(resources: Resource[], sort: ViewState["sort"]): R
   }
 }
 
-/** Collection and tag filters AND; multiple tags OR together; most-tagged reads counts from the join store. */
-export async function getLibraryResources(
+/** Shown when a keyword query has no usable index, so export can fail loudly instead of widening. */
+export const SEARCH_INDEX_UNAVAILABLE_MESSAGE =
+  "The search index is still building. Try the export again in a moment.";
+
+export interface ResourceQueryOptions {
+  trash?: boolean;
+  /** Ranked ids from the search worker, pre-resolved to avoid async work inside a Dexie transaction. */
+  searchIds?: readonly string[];
+}
+
+/** Single filter + sort chain shared by browse and export; returns every match with no presentation cap. */
+export async function filterAndSortResources(
   database: FluidDeckDatabase,
   view: ViewState,
-  options: { trash?: boolean } = {},
+  options: ResourceQueryOptions = {},
 ): Promise<Resource[]> {
   let resources = options.trash
     ? await listTrashedResources(database)
     : await listResources(database);
+
+  let rank: Map<string, number> | null = null;
+  const query = view.q.trim();
+  if (query !== "") {
+    const ids = options.searchIds ?? (await searchAllMatchingIds(query, database));
+    if (ids === null) throw new Error(SEARCH_INDEX_UNAVAILABLE_MESSAGE);
+    rank = new Map(ids.map((id, position) => [id, position]));
+    resources = resources.filter((resource) => rank!.has(resource.id));
+  }
 
   if (view.type) resources = resources.filter((r) => r.type === view.type);
   if (view.source) resources = resources.filter((r) => r.source === view.source);
@@ -112,18 +132,30 @@ export async function getLibraryResources(
     resources = resources.filter((r) => tagged.has(r.id));
   }
 
+  // Relevance only means something with a query; otherwise fall through to the chosen sort.
+  if (view.sort === "relevance" && rank !== null) {
+    const order = rank;
+    return resources.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  }
   if (view.sort === "most-tagged") {
     const counts = new Map<string, number>();
     for (const join of await database.resourceTags.toArray()) {
       counts.set(join.resourceId, (counts.get(join.resourceId) ?? 0) + 1);
     }
-    resources.sort(
+    return resources.sort(
       (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || b.createdAt - a.createdAt,
     );
-  } else {
-    resources = sortResources(resources, view.sort);
   }
+  return sortResources(resources, view.sort);
+}
 
+/** Collection and tag filters AND; multiple tags OR together; grid cap applies after filtering. */
+export async function getLibraryResources(
+  database: FluidDeckDatabase,
+  view: ViewState,
+  options: { trash?: boolean } = {},
+): Promise<Resource[]> {
+  const resources = await filterAndSortResources(database, view, { trash: options.trash });
   return resources.slice(0, RESOURCE_GRID_CAP);
 }
 
