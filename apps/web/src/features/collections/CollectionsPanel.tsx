@@ -13,10 +13,13 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@fluid-deck/ui";
 import { db } from "../../persistence/db.ts";
-import { useCollectionCounts, useCollections } from "../../hooks/queries.ts";
+import {
+  invalidateCollectionQueries,
+  useCollectionCounts,
+  useCollections,
+} from "../../hooks/queries.ts";
 import { listSiblings, reorderCollection } from "../../repositories/collections.ts";
 import { useQueryClient } from "@tanstack/react-query";
-import { queryKeys } from "../../hooks/queries.ts";
 import { useToast } from "../../contexts/toast.tsx";
 import { PopoverContent, PopoverRoot, PopoverTrigger } from "../../components/ui/Popover.tsx";
 import { CreationParticles } from "../../components/ui/animate/creation-particles.tsx";
@@ -241,8 +244,7 @@ export function CollectionsPanel({
         previousId: newIndex > 0 ? ids[newIndex - 1]! : null,
         nextId: newIndex < ids.length - 1 ? ids[newIndex + 1]! : null,
       });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void invalidateCollectionQueries(queryClient);
     } catch {
       pushToast("Could not reorder collection");
     }
