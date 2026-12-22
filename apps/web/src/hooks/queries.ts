@@ -136,6 +136,14 @@ export async function invalidateResourceQueries(
   await queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
 }
 
+/** Collection metadata changes (create, rename, reorder) touch the tree and counts, never resource rows. */
+export async function invalidateCollectionQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+}
+
 /** Import can add rows and memberships, so refresh every derived view and count. */
 export async function invalidateImportedQueries(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -370,8 +378,7 @@ export function useCreateCollection() {
       createCollection(db, { name: vars.name, parentId: vars.parentId ?? null }),
     onSuccess: ({ collection }) => {
       celebrateCreation(collection.id, "collection");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
+      void invalidateCollectionQueries(queryClient);
     },
   });
 }
@@ -394,11 +401,7 @@ export function useCreateResource() {
     },
     onSuccess: (result) => {
       celebrateCreation(result.resource.id, "resource");
-      void invalidateResourceQueries(queryClient);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxCount });
+      void invalidateImportedQueries(queryClient);
     },
   });
 }
@@ -414,10 +417,7 @@ export function useLoadSampleLibrary() {
       return result;
     },
     onSuccess: () => {
-      void invalidateResourceQueries(queryClient);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tags });
+      void invalidateImportedQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["resource-count"] });
     },
   });
