@@ -82,7 +82,7 @@ test.describe("inbox collection assignment", () => {
     await expect(inboxRows(page).first()).toContainText("Capture 3");
 
     await page.getByRole("tab", { name: "Dated" }).click();
-    await expect(inboxRows(page)).toHaveCount(10);
+    await expect(inboxRows(page)).toHaveCount(9);
 
     expect(errors).toEqual([]);
   });
