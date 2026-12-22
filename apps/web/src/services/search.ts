@@ -5,6 +5,7 @@ import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources } from "../repositories/resources.ts";
 import { normalizeTagName } from "../repositories/tags.ts";
 import { buildSearchDocument, createMiniSearch, queryMiniSearch } from "./search-engine.ts";
+import { streamBuildDocuments } from "./search-build-stream.ts";
 import type { SearchContext, SearchDocument, SearchDocumentMeta } from "./search-engine.ts";
 import {
   SEARCH_WORKER_PROTOCOL_VERSION,
@@ -362,6 +363,7 @@ interface SearchSnapshot {
 async function loadSearchSnapshot(
   database: FluidDeckDatabase,
   checkCurrent: () => void = () => {},
+  includeResourceLookup = true,
 ): Promise<SearchSnapshot> {
   const resources = await listResources(database);
   checkCurrent();
@@ -411,7 +413,10 @@ async function loadSearchSnapshot(
   return {
     resources,
     context: { tagNamesByResourceId, collectionNamesByResourceId, articleTextByResourceId },
-    resourcesById: new Map(resources.map((resource) => [resource.id, resource])),
+    // The worker path never queries from the main thread, so it skips this duplicate map.
+    resourcesById: includeResourceLookup
+      ? new Map(resources.map((resource) => [resource.id, resource]))
+      : new Map(),
   };
 }
 
@@ -852,19 +857,21 @@ async function runWorkerBuild(
   };
   workerBuild = build;
 
-  const snapshot = await loadSearchSnapshot(database, () => {
-    if (token !== currentToken) throw new Error("search index build cancelled (stale)");
-  });
+  const snapshot = await loadSearchSnapshot(
+    database,
+    () => {
+      if (token !== currentToken) throw new Error("search index build cancelled (stale)");
+    },
+    false,
+  );
   if (token !== currentToken) throw new Error("search index build cancelled (stale)");
   if (build.invalidated || mutationCounter !== startMutations) {
     throw new Error("Search snapshot became stale during worker build");
   }
   build.snapshotLoaded = true;
 
-  const documents = snapshot.resources.map((resource) =>
-    buildSearchDocument(resource, snapshot.context),
-  );
-  setState(makeState("indexing", null, null, { done: 0, total: documents.length }, "worker"));
+  const total = snapshot.resources.length;
+  setState(makeState("indexing", null, null, { done: 0, total }, "worker"));
 
   const done = new Promise<Extract<WorkerSearchResponse, { type: "build:done" }>>(
     (resolve, reject) => {
@@ -883,18 +890,12 @@ async function runWorkerBuild(
     type: "build:start",
     buildId: build.id,
     baseVersion: workerVersion,
-    total: documents.length,
+    total,
   });
-  const chunkSize = 200;
-  for (let i = 0; i < documents.length; i += chunkSize) {
+  streamBuildDocuments(snapshot, (documents, seq) => {
     if (token !== currentToken) throw new Error("search index build cancelled (stale)");
-    worker.postMessage({
-      type: "build:chunk",
-      buildId: build.id,
-      seq: i / chunkSize,
-      documents: documents.slice(i, i + chunkSize),
-    });
-  }
+    worker.postMessage({ type: "build:chunk", buildId: build.id, seq, documents });
+  });
   worker.postMessage({ type: "build:commit", buildId: build.id, baseVersion: workerVersion });
 
   const result = await done;
@@ -903,9 +904,7 @@ async function runWorkerBuild(
   workerIndexReady = true;
   workerBuild = null;
   activeIndexDbName = database.name;
-  setState(
-    makeState("ready", null, null, { done: documents.length, total: documents.length }, "worker"),
-  );
+  setState(makeState("ready", null, null, { done: total, total }, "worker"));
   prunePendingUpToSeq(database, startMutations);
 
   if (build.queued.length > 0) {
