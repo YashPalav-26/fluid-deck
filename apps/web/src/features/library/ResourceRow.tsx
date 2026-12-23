@@ -70,6 +70,8 @@ export const ResourceRow = memo(function ResourceRow({
             className={cn(
               "flex h-6 w-6 shrink-0 items-center justify-center",
               "opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100 has-[:checked]:opacity-100",
+              "max-sm:h-11 max-sm:w-11 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11",
+              "max-sm:opacity-100 [@media(hover:none)]:opacity-100",
               selectionActive && "opacity-100",
             )}
           >
@@ -143,7 +145,7 @@ export const ResourceRow = memo(function ResourceRow({
             <IconButton
               aria-label={`Move ${resource.title} to trash`}
               tone="danger"
-              className="opacity-0 transition-opacity duration-[120ms] ease-deck group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100"
+              className="opacity-0 transition-opacity duration-[120ms] ease-deck group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100"
               onClick={() => onTrash(resource.id)}
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
