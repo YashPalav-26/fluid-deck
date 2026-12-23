@@ -9,6 +9,7 @@ import {
   resourceInputSchema,
   resourceSchema,
   resourceTagSchema,
+  savedSearchSchema,
   tagSchema,
   type Collection,
   type Resource,
@@ -27,7 +28,11 @@ import { displayTagName, normalizeTagName } from "../repositories/tags.ts";
 import { syncResourcesBatch } from "../services/search.ts";
 import { backfillMissingCoverColors, waitForCoverColorInit } from "../services/cover-colors.ts";
 import type { ImportConflictResolution, ImportResolutionMap } from "./preview.ts";
-import type { ValidatedImport, ValidatedImportCollection } from "./validate.ts";
+import type {
+  ValidatedImport,
+  ValidatedImportCollection,
+  ValidatedImportSavedSearch,
+} from "./validate.ts";
 
 export const IMPORT_BATCH_SIZE = 500;
 
@@ -601,6 +606,39 @@ function usableTimestamp(value: number | undefined): value is number {
   return value !== undefined && Number.isInteger(value) && value >= 0 && value <= Date.now();
 }
 
+/** Restores saved views once; repeated or resumed runs skip identical name + view pairs. */
+async function persistSavedSearches(
+  database: FluidDeckDatabase,
+  entries: readonly ValidatedImportSavedSearch[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  await database.transaction("rw", [database.savedSearches], async () => {
+    const existing = await database.savedSearches.toArray();
+    const seen = new Set(existing.map((row) => `${row.name}\u0000${row.filterStateJson}`));
+    const now = Date.now();
+    const rows = [];
+    for (const entry of entries) {
+      const key = `${entry.name}\u0000${entry.filterStateJson}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(
+        parseOrThrow(
+          savedSearchSchema,
+          {
+            id: crypto.randomUUID(),
+            name: entry.name,
+            filterStateJson: entry.filterStateJson,
+            createdAt: usableTimestamp(entry.createdAt) ? entry.createdAt : now,
+            alertEnabled: entry.alertEnabled,
+          },
+          "saved view",
+        ),
+      );
+    }
+    if (rows.length > 0) await database.savedSearches.bulkAdd(rows);
+  });
+}
+
 type ResolutionResolver = (canonicalUrl: string) => ImportConflictResolution;
 
 /** Unknown conflict resolutions fall back to skip, the conservative choice. */
@@ -944,6 +982,7 @@ export async function commitImport(
     }
 
     const collections = await persistCollections(database, validated.collections);
+    await persistSavedSearches(database, validated.savedSearches ?? []);
     const resolve = makeResolver(options);
 
     let index = startIndex;
