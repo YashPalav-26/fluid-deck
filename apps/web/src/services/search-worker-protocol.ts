@@ -1,12 +1,12 @@
-/** Internal same-origin Search Worker message contract, version 1 only. */
+/** Internal same-origin Search Worker message contract; version 2 adds notes and highlights fields. */
 import type { SearchDocument } from "./search-engine.ts";
 
-export const SEARCH_WORKER_PROTOCOL_VERSION = 1 as const;
+export const SEARCH_WORKER_PROTOCOL_VERSION = 2 as const;
 
 export type WorkerSearchDocument = SearchDocument;
 
 export type WorkerSearchRequest =
-  | { type: "init"; requestId: number; protocolVersion: 1 }
+  | { type: "init"; requestId: number; protocolVersion: 2 }
   | { type: "build:start"; buildId: string; baseVersion: number; total: number }
   | { type: "build:chunk"; buildId: string; seq: number; documents: WorkerSearchDocument[] }
   | { type: "build:commit"; buildId: string; baseVersion: number }
@@ -55,7 +55,7 @@ export interface WorkerSearchHit {
 }
 
 export type WorkerSearchResponse =
-  | { type: "ready"; protocolVersion: 1 }
+  | { type: "ready"; protocolVersion: 2 }
   | { type: "build:progress"; buildId: string; done: number; total: number }
   | { type: "build:done"; buildId: string; indexVersion: number; documentCount: number }
   | {
@@ -83,6 +83,8 @@ export function isWorkerSearchDocument(value: unknown): value is WorkerSearchDoc
     typeof doc.title === "string" &&
     typeof doc.tagsText === "string" &&
     typeof doc.description === "string" &&
+    typeof doc.notesText === "string" &&
+    typeof doc.highlightsText === "string" &&
     typeof doc.articleText === "string" &&
     typeof doc.urlText === "string" &&
     typeof doc.collectionsText === "string" &&
