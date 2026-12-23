@@ -1,5 +1,6 @@
 /** Single-route app: `view` picks the surface; non-empty `q` takes the faceted Search Service because browsing must stay light at 10k. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ViewState } from "@fluid-deck/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "./components/AppShell.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -16,6 +17,7 @@ import { ImportDialog } from "./features/import-export/ImportDialog.tsx";
 import { AddResourceDialog } from "./features/library/AddResourceDialog.tsx";
 import { TrashViewActions } from "./features/trash/TrashActions.tsx";
 import { ReaderView } from "./features/reader/ReaderView.tsx";
+import { FormDialog } from "./features/dialogs/FormDialog.tsx";
 import {
   CollectionDialogs,
   useCollectionDialogs,
@@ -30,6 +32,7 @@ import { useInstallPrompt } from "./hooks/useInstallPrompt.ts";
 import {
   useAssignTag,
   useCollections,
+  useCreateSavedView,
   useDomains,
   useLoadSampleLibrary,
   useMarkOpened,
@@ -58,6 +61,8 @@ import {
 import { isShareLanding, parseSharedPayload, saveSharedResource } from "./services/share-target.ts";
 import { syncResource } from "./services/search.ts";
 import { invalidateResourceQueries } from "./hooks/queries.ts";
+import { viewHasCriteria } from "./export/source.ts";
+import { sanitizeSavedView, validateSavedViewName } from "./services/saved-views.ts";
 
 export function App() {
   const route = useViewState();
@@ -78,6 +83,7 @@ export function App() {
   const restoreResource = useRestoreResource();
   const markOpened = useMarkOpened();
   const assignTag = useAssignTag();
+  const createSavedView = useCreateSavedView();
   const loadSample = useLoadSampleLibrary();
   const install = useInstallPrompt();
   const collectionDialogs = useCollectionDialogs();
@@ -90,6 +96,9 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [addResourceOpen, setAddResourceOpen] = useState(false);
+  const [saveViewOpen, setSaveViewOpen] = useState(false);
+  const [saveViewError, setSaveViewError] = useState<string | null>(null);
+  const [saveViewPending, setSaveViewPending] = useState(false);
   const [readerResourceId, setReaderResourceId] = useState<string | null>(null);
   const [exportScope, setExportScope] = useState<"all" | "selected">("all");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -265,6 +274,41 @@ export function App() {
 
   const atLibrary = route.page === null;
   const selectionActive = selectedIds.size > 0 && !route.trash && atLibrary;
+  const canSaveView = !route.trash && viewHasCriteria(route.view);
+
+  const openSaveView = () => {
+    setSaveViewError(null);
+    setSaveViewOpen(true);
+  };
+
+  const handleSaveView = async (raw: string) => {
+    const valid = validateSavedViewName(raw);
+    if (!valid.ok) {
+      setSaveViewError(valid.error);
+      return;
+    }
+    setSaveViewPending(true);
+    setSaveViewError(null);
+    try {
+      await createSavedView.mutateAsync({ name: valid.name, view: route.view });
+      setSaveViewOpen(false);
+      pushToast("View saved");
+    } catch {
+      setSaveViewError("Could not save this view.");
+    } finally {
+      setSaveViewPending(false);
+    }
+  };
+
+  // Applying a saved view replaces the whole ViewState, so stale bulk selection
+  // must never stay armed against rows the new view may hide.
+  const applySavedView = useCallback(
+    (next: ViewState) => {
+      setSelectedIds(new Set());
+      route.applyView(sanitizeSavedView(next, collections.data, tags.data));
+    },
+    [collections.data, tags.data, route],
+  );
   const filtersActive =
     route.view.type !== undefined ||
     route.view.source !== undefined ||
@@ -361,6 +405,7 @@ export function App() {
           goInbox={route.goInbox}
           goSettings={route.goSettings}
           goCollections={route.goCollections}
+          onApplySavedView={applySavedView}
         />
       }
     >
@@ -377,6 +422,9 @@ export function App() {
           newCollection: () => route.goCollections(),
           newTag: () => route.goAll(),
           toggleTheme,
+          openSavedView: applySavedView,
+          saveCurrentView: openSaveView,
+          canSaveView,
         }}
       />
 
@@ -411,6 +459,19 @@ export function App() {
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <AddResourceDialog open={addResourceOpen} onOpenChange={setAddResourceOpen} />
+      <FormDialog
+        open={saveViewOpen}
+        onOpenChange={(open) => {
+          setSaveViewOpen(open);
+          if (!open) setSaveViewError(null);
+        }}
+        title="Save view"
+        description="Save the current search and filters as a saved view."
+        inputLabel="View name"
+        error={saveViewError}
+        isPending={saveViewPending}
+        onSubmit={(value) => void handleSaveView(value)}
+      />
       <ReaderView
         resource={readerResource}
         open={readerResourceId !== null}
@@ -450,7 +511,14 @@ export function App() {
                 tags={tags.data ?? []}
                 domains={domains.data ?? []}
                 counts={search.data?.facetCounts}
-                trailing={<LibraryToolbar viewMode={viewMode} onViewModeChange={setViewMode} />}
+                trailing={
+                  <LibraryToolbar
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                    onSaveView={openSaveView}
+                    canSaveView={canSaveView}
+                  />
+                }
               />
               {searching ? (
                 <SearchStatus
