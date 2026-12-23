@@ -67,6 +67,7 @@ function SortableNode({
       <div
         className={cn(
           "group/row relative flex h-8 items-center gap-0.5 rounded-control pr-0.5",
+          "max-sm:h-11 [@media(hover:none)]:h-11",
           "transition-colors duration-[120ms] ease-deck",
           active ? "bg-raised" : "hover:bg-hover",
         )}
@@ -85,7 +86,7 @@ function SortableNode({
             aria-label={`${open ? "Collapse" : "Expand"} ${collection.name}`}
             aria-expanded={open}
             onClick={() => onToggleOpen(collection.id)}
-            className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-ink-3 hover:text-ink"
+            className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-ink-3 hover:text-ink max-sm:h-11 max-sm:w-11 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11"
           >
             <ChevronRight
               aria-hidden="true"
@@ -129,7 +130,7 @@ function SortableNode({
         <button
           type="button"
           aria-label={`Reorder ${collection.name}`}
-          className="flex h-5 w-4 shrink-0 cursor-grab items-center justify-center text-ink-3 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
+          className="flex h-5 w-4 shrink-0 cursor-grab items-center justify-center text-ink-3 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-sm:h-11 max-sm:w-11 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 max-sm:opacity-100 [@media(hover:none)]:opacity-100"
           {...attributes}
           {...listeners}
         >
@@ -141,7 +142,7 @@ function SortableNode({
             <button
               type="button"
               aria-label={`Actions for ${collection.name}`}
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-ink-3 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-surface"
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-ink-3 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-surface max-sm:h-11 max-sm:w-11 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 max-sm:opacity-100 [@media(hover:none)]:opacity-100"
             >
               ⋯
             </button>
@@ -150,7 +151,7 @@ function SortableNode({
             <button
               type="button"
               onClick={() => onRename(collection)}
-              className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm text-ink hover:bg-hover max-sm:min-h-11 [@media(hover:none)]:min-h-11"
             >
               <Pencil aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
               Rename
@@ -158,7 +159,7 @@ function SortableNode({
             <button
               type="button"
               onClick={() => onDelete(collection)}
-              className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm text-ink-2 hover:bg-danger-soft hover:text-danger"
+              className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm text-ink-2 hover:bg-danger-soft hover:text-danger max-sm:min-h-11 [@media(hover:none)]:min-h-11"
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
               Delete
