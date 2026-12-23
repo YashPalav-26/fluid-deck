@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resourceSchema } from "@fluid-deck/core";
 import type { Resource } from "@fluid-deck/core";
 import { FluidDeckDatabase } from "../persistence/db.ts";
-import { saveResourceArticle } from "../repositories/articles.ts";
+import { addArticleHighlight, saveResourceArticle } from "../repositories/articles.ts";
 import { SEARCH_WORKER_BATCH_SIZE, streamBuildDocuments } from "./search-build-stream.ts";
 import { SearchWorkerCore } from "./search-worker-core.ts";
 import type { WorkerSearchDocument, WorkerSearchRequest } from "./search-worker-protocol.ts";
@@ -122,11 +122,14 @@ describe("bounded worker build streaming", () => {
     expect(articleTextByResourceId.size).toBe(0);
   });
 
-  it("projects only the minimal search fields and never notes or highlights", () => {
-    const resource = makeResource(1, "Field Notes", { notes: "private notes" });
+  it("projects plain notes and highlights without raw resource or article objects", () => {
+    const resource = makeResource(1, "Field Notes", { notes: "<b>private</b> notes" });
     const snapshot = {
       resources: [resource],
-      context: { articleTextByResourceId: new Map([[resource.id, "body text"]]) },
+      context: {
+        articleTextByResourceId: new Map([[resource.id, "body text"]]),
+        highlightsTextByResourceId: new Map([[resource.id, "quoted phrase"]]),
+      },
     };
     let posted: WorkerSearchDocument[] = [];
     streamBuildDocuments(snapshot, (documents) => {
@@ -138,7 +141,9 @@ describe("bounded worker build streaming", () => {
         "articleText",
         "collectionsText",
         "description",
+        "highlightsText",
         "id",
+        "notesText",
         "tagsText",
         "title",
         "typeText",
@@ -146,8 +151,10 @@ describe("bounded worker build streaming", () => {
         "urlText",
       ].sort(),
     );
-    expect(posted[0]).not.toHaveProperty("notesText");
-    expect(posted[0]).not.toHaveProperty("highlightsText");
+    expect(posted[0]!.notesText).toBe("private notes");
+    expect(posted[0]!.highlightsText).toBe("quoted phrase");
+    expect(posted[0]).not.toHaveProperty("notes");
+    expect(posted[0]).not.toHaveProperty("highlights");
   });
 
   it("uploads a large library through the worker in bounded chunks", async () => {
@@ -183,6 +190,11 @@ describe("worker build parity with the main-thread index", () => {
     await saveResourceArticle(database, UUID(2), {
       articleText: "A long text about pelagic ecosystems and the pelagic zone.",
     });
+    await addArticleHighlight(database, UUID(2), {
+      text: "pelagic zone quote",
+      note: "remember this",
+    });
+    await database.resources.update(UUID(3), { notes: "pelagic field note" });
 
     const baseline = await rebuildSearchIndex(database);
     const expected = searchIndex(baseline, query).hits.map((hit) => ({
@@ -208,5 +220,13 @@ describe("worker build parity with the main-thread index", () => {
     const second = await compare("other");
     expect(second.actual).toEqual(second.expected);
     expect(second.actual.map((hit) => hit.id)).toEqual([UUID(2)]);
+
+    const note = await compare("field note");
+    expect(note.actual).toEqual(note.expected);
+    expect(note.actual.find((hit) => hit.id === UUID(3))?.snippet).toContain("Note:");
+
+    const highlight = await compare("remember this");
+    expect(highlight.actual).toEqual(highlight.expected);
+    expect(highlight.actual.find((hit) => hit.id === UUID(2))?.snippet).toContain("Highlight:");
   });
 });
