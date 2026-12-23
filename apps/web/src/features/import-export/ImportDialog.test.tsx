@@ -110,6 +110,7 @@ describe("ImportDialog", () => {
         queryKeys.collections,
         queryKeys.collectionSummaries,
         queryKeys.tags,
+        queryKeys.savedSearches,
         queryKeys.trashCounts.all,
         ["resource-collections"],
       ]),
