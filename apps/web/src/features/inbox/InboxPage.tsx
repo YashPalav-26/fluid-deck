@@ -190,7 +190,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                       "flex h-8 w-6 shrink-0 items-center justify-center",
                       "opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100 has-[:checked]:opacity-100",
                       selectedIds.size > 0 && "opacity-100",
-                      "max-sm:h-11 max-sm:opacity-100",
+                      "max-sm:h-11 max-sm:w-11 max-sm:opacity-100 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:opacity-100",
                     )}
                   >
                     <input
@@ -227,7 +227,7 @@ export function InboxPage({ onAddResource, onImport }: InboxPageProps) {
                     rel="noreferrer noopener"
                     onClick={() => markOpened.mutate(resource.id)}
                     aria-label={`Open ${resource.title}`}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-sm:h-11"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs text-ink-3 transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-sm:h-11 [@media(hover:none)]:h-11"
                   >
                     Open
                     <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.5} />
