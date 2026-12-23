@@ -3,15 +3,18 @@ import { useCallback, useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { EMPTY_VIEW_STATE, type ViewState } from "@fluid-deck/core";
 
 const items = vi.hoisted(() => ({
   collections: [{ id: "col-1", name: "AI Tools" }],
   tags: [{ id: "tag-1", name: "React", normalizedName: "react" }],
+  savedViews: [] as Array<{ id: string; name: string; view: ViewState }>,
 }));
 
 vi.mock("./palette-items.ts", () => ({
   useCollectionItems: () => items.collections,
   useTagItems: () => items.tags,
+  useSavedViewItems: () => items.savedViews,
 }));
 
 import { CommandPalette, usePaletteShortcut, type PaletteActions } from "./CommandPalette.tsx";
@@ -40,7 +43,10 @@ beforeAll(() => {
   }
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  items.savedViews = [];
+});
 
 function makeActions() {
   return {
@@ -53,6 +59,9 @@ function makeActions() {
     newCollection: vi.fn(),
     newTag: vi.fn(),
     toggleTheme: vi.fn(),
+    openSavedView: vi.fn(),
+    saveCurrentView: vi.fn(),
+    canSaveView: false,
   };
 }
 
@@ -148,5 +157,34 @@ describe("CommandPalette", () => {
     await waitFor(() =>
       expect(screen.queryByRole("combobox", { name: "Command palette" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("opens a saved view by name from the palette", async () => {
+    const actions = makeActions();
+    const view = { ...EMPTY_VIEW_STATE, q: "react", type: "article" as const };
+    items.savedViews = [{ id: "view-1", name: "React reading", view }];
+    render(<Harness actions={actions} />);
+    const input = await openWithCtrlK();
+
+    fireEvent.change(input, { target: { value: "react reading" } });
+    const item = await screen.findByText("React reading");
+    fireEvent.click(item);
+
+    expect(actions.openSavedView).toHaveBeenCalledWith(view);
+  });
+
+  it("shows Save current view only when the current view has criteria", async () => {
+    const actions = makeActions();
+    const { rerender } = render(<Harness actions={actions} />);
+    await openWithCtrlK();
+    expect(screen.queryByText("Save current view")).not.toBeInTheDocument();
+
+    actions.canSaveView = true;
+    rerender(<Harness actions={actions} />);
+    const input = screen.getByRole("combobox", { name: "Command palette" });
+    fireEvent.change(input, { target: { value: "save current" } });
+    fireEvent.click(await screen.findByText("Save current view"));
+
+    expect(actions.saveCurrentView).toHaveBeenCalledTimes(1);
   });
 });
