@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,8 @@ import { db, openDatabase } from "../persistence/db.ts";
 import { createCollection } from "../repositories/collections.ts";
 import { createResource } from "../repositories/resources.ts";
 import { addResourceToCollection } from "../repositories/relationships.ts";
+import { createSavedSearch } from "../repositories/saved-searches.ts";
+import { serializeSavedView } from "../services/saved-views.ts";
 import { ShellProvider } from "../contexts/shell.tsx";
 import { ToastProvider } from "../contexts/toast.tsx";
 import { TooltipProvider } from "./ui/Tooltip.tsx";
@@ -28,13 +30,22 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   motionState.reduce = false;
-  await Promise.all([db.resources.clear(), db.collections.clear(), db.resourceCollections.clear()]);
+  await Promise.all([
+    db.resources.clear(),
+    db.collections.clear(),
+    db.resourceCollections.clear(),
+    db.savedSearches.clear(),
+  ]);
 });
 
 afterEach(() => cleanup());
 
 function renderSidebar(
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  options: {
+    view?: typeof EMPTY_VIEW_STATE;
+    onApplySavedView?: (view: typeof EMPTY_VIEW_STATE) => void;
+  } = {},
 ) {
   return render(
     <QueryClientProvider client={client}>
@@ -43,13 +54,14 @@ function renderSidebar(
           <ShellProvider>
             <SidebarProvider collapsed={false}>
               <Sidebar
-                route={{ view: EMPTY_VIEW_STATE, trash: false, page: null }}
+                route={{ view: options.view ?? EMPTY_VIEW_STATE, trash: false, page: null }}
                 updateView={() => undefined}
                 goAll={() => undefined}
                 goTrash={() => undefined}
                 goInbox={() => undefined}
                 goSettings={() => undefined}
                 goCollections={() => undefined}
+                onApplySavedView={options.onApplySavedView}
               />
             </SidebarProvider>
           </ShellProvider>
@@ -141,5 +153,40 @@ describe("Sidebar reveal", () => {
     }
     expect(screen.getByRole("button", { name: "Trash" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
+  });
+});
+
+describe("Sidebar saved views", () => {
+  it("hides the section when empty and shows saved views when present", async () => {
+    renderSidebar();
+    expect(await screen.findByRole("button", { name: "All resources" })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Saved views")).not.toBeInTheDocument());
+    cleanup();
+
+    const view = { ...EMPTY_VIEW_STATE, type: "article" as const };
+    await createSavedSearch(db, {
+      name: "Articles",
+      filterStateJson: serializeSavedView(view),
+      alertEnabled: false,
+    });
+    renderSidebar();
+    expect(await screen.findByRole("button", { name: "Articles" })).toBeVisible();
+    expect(screen.getByText("Saved views")).toBeVisible();
+  });
+
+  it("highlights the active saved view and applies a clicked view", async () => {
+    const view = { ...EMPTY_VIEW_STATE, q: "react", type: "article" as const };
+    await createSavedSearch(db, {
+      name: "React reading",
+      filterStateJson: serializeSavedView(view),
+      alertEnabled: false,
+    });
+    const onApplySavedView = vi.fn();
+    renderSidebar(undefined, { view, onApplySavedView });
+
+    const button = await screen.findByRole("button", { name: "React reading" });
+    await waitFor(() => expect(button).toHaveAttribute("aria-current", "page"));
+    fireEvent.click(button);
+    expect(onApplySavedView).toHaveBeenCalledWith(view);
   });
 });
