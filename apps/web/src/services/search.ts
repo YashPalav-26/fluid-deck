@@ -4,7 +4,12 @@ import type { Resource, ResourcePatch } from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listResources } from "../repositories/resources.ts";
 import { normalizeTagName } from "../repositories/tags.ts";
-import { buildSearchDocument, createMiniSearch, queryMiniSearch } from "./search-engine.ts";
+import {
+  buildSearchDocument,
+  createMiniSearch,
+  queryMiniSearch,
+  toHighlightsSearchText,
+} from "./search-engine.ts";
 import { streamBuildDocuments } from "./search-build-stream.ts";
 import type { SearchContext, SearchDocument, SearchDocumentMeta } from "./search-engine.ts";
 import {
@@ -19,7 +24,10 @@ export {
   SEARCH_STORE_FIELDS,
   buildSearchDocument,
   createMiniSearch,
+  extractMatchedSnippet,
   queryMiniSearch,
+  toHighlightsSearchText,
+  toPlainSearchText,
 } from "./search-engine.ts";
 export type { SearchContext, SearchDocument, SearchDocumentMeta } from "./search-engine.ts";
 
@@ -404,15 +412,24 @@ async function loadSearchSnapshot(
     else collectionNamesByResourceId.set(join.resourceId, [name]);
   }
   const articleTextByResourceId = new Map<string, string>();
+  const highlightsTextByResourceId = new Map<string, string>();
   for (const article of resourceArticles) {
-    if (article && typeof article.articleText === "string" && article.articleText !== "") {
+    if (!article) continue;
+    if (typeof article.articleText === "string" && article.articleText !== "") {
       articleTextByResourceId.set(article.resourceId, article.articleText);
     }
+    const highlightsText = toHighlightsSearchText(article.highlights);
+    if (highlightsText !== "") highlightsTextByResourceId.set(article.resourceId, highlightsText);
   }
 
   return {
     resources,
-    context: { tagNamesByResourceId, collectionNamesByResourceId, articleTextByResourceId },
+    context: {
+      tagNamesByResourceId,
+      collectionNamesByResourceId,
+      articleTextByResourceId,
+      highlightsTextByResourceId,
+    },
     // The worker path never queries from the main thread, so it skips this duplicate map.
     resourcesById: includeResourceLookup
       ? new Map(resources.map((resource) => [resource.id, resource]))
@@ -1081,6 +1098,7 @@ async function loadSearchContext(
         tagNamesByResourceId: new Map(),
         collectionNamesByResourceId: new Map(),
         articleTextByResourceId: new Map(),
+        highlightsTextByResourceId: new Map(),
       };
     }
     [resourceTags, resourceCollections, resourceArticles] = await Promise.all([
@@ -1136,19 +1154,29 @@ async function loadSearchContext(
   }
 
   const articleTextByResourceId = new Map<string, string>();
+  const highlightsTextByResourceId = new Map<string, string>();
   for (const article of resourceArticles) {
-    if (article && typeof article.articleText === "string" && article.articleText !== "") {
+    if (!article) continue;
+    if (typeof article.articleText === "string" && article.articleText !== "") {
       articleTextByResourceId.set(article.resourceId, article.articleText);
     }
+    const highlightsText = toHighlightsSearchText(article.highlights);
+    if (highlightsText !== "") highlightsTextByResourceId.set(article.resourceId, highlightsText);
   }
 
-  return { tagNamesByResourceId, collectionNamesByResourceId, articleTextByResourceId };
+  return {
+    tagNamesByResourceId,
+    collectionNamesByResourceId,
+    articleTextByResourceId,
+    highlightsTextByResourceId,
+  };
 }
 
 function searchableChanged(previous: Resource | undefined, next: Resource): boolean {
   if (!previous) return true;
   if (previous.title !== next.title) return true;
   if (previous.description !== next.description) return true;
+  if (previous.notes !== next.notes) return true;
   if (previous.canonicalUrl !== next.canonicalUrl) return true;
   if (previous.domain !== next.domain) return true;
   if (previous.type !== next.type) return true;
@@ -1478,8 +1506,10 @@ export async function updateSearchDocument(
   const urlChanged = patch?.url !== undefined;
   const titleChanged = patch?.title !== undefined;
   const descriptionChanged = patch?.description !== undefined;
+  const notesChanged = patch?.notes !== undefined;
   const typeChanged = patch?.type !== undefined;
-  const patchSearchable = urlChanged || titleChanged || descriptionChanged || typeChanged;
+  const patchSearchable =
+    urlChanged || titleChanged || descriptionChanged || notesChanged || typeChanged;
 
   if (patch && !patchSearchable && !searchableChanged(prior, resource)) {
     // Timestamp-only / non-searchable edit: skip MiniSearch work, but keep the
