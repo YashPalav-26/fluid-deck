@@ -24,6 +24,7 @@ function clearSnapshot(snapshot: SearchBuildSnapshot): void {
   snapshot.context.tagNamesByResourceId?.clear();
   snapshot.context.collectionNamesByResourceId?.clear();
   snapshot.context.articleTextByResourceId?.clear();
+  snapshot.context.highlightsTextByResourceId?.clear();
 }
 
 /** Posts bounded document batches, drops each batch reference at once, then clears the snapshot. */
