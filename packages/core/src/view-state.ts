@@ -95,3 +95,31 @@ export function decodeViewState(query: string): ViewState {
     sort: readEnum(params, "sort", VIEW_SORT_OPTIONS) ?? "newest",
   };
 }
+
+/** Strict check for stored encoded views; unknown or non-canonical params are rejected. */
+export const viewStateQuerySchema = z.string().superRefine((query, ctx) => {
+  const decoded = decodeViewState(query);
+  if (encodeViewState(decoded) !== query) {
+    ctx.addIssue({ code: "custom", message: "Malformed encoded ViewState" });
+  }
+});
+
+/** Parses a stored saved-view filter string; null means reject it, never crash. */
+export function parseSavedViewJson(raw: string): ViewState | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === "string") {
+      if (!viewStateQuerySchema.safeParse(parsed).success) return null;
+      return decodeViewState(parsed);
+    }
+    // Older rows stored a plain ViewState object instead of the encoded query.
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const state = viewStateSchema.safeParse(parsed);
+      if (!state.success) return null;
+      return decodeViewState(encodeViewState(state.data));
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
