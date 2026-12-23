@@ -3,6 +3,8 @@ import {
   decodeViewState,
   EMPTY_VIEW_STATE,
   encodeViewState,
+  parseSavedViewJson,
+  viewStateQuerySchema,
   viewStateSchema,
 } from "./view-state.ts";
 
@@ -68,5 +70,21 @@ describe("ViewState URL codec (DB-008)", () => {
   it("rejects malformed state at the schema boundary", () => {
     expect(viewStateSchema.safeParse({ tags: "not-an-array" }).success).toBe(false);
     expect(viewStateSchema.safeParse({ date: "custom:x:y" }).success).toBe(false);
+  });
+});
+
+describe("saved view storage codec", () => {
+  it("strictly validates canonical encoded queries", () => {
+    expect(viewStateQuerySchema.safeParse("type=article&tags=react").success).toBe(true);
+    expect(viewStateQuerySchema.safeParse("type=spreadsheet").success).toBe(false);
+    expect(viewStateQuerySchema.safeParse("unknown=1").success).toBe(false);
+  });
+
+  it("parses encoded strings and legacy objects, and rejects junk", () => {
+    const encoded = JSON.stringify(encodeViewState({ ...EMPTY_VIEW_STATE, q: "react" }));
+    expect(parseSavedViewJson(encoded)).toEqual({ ...EMPTY_VIEW_STATE, q: "react" });
+    expect(parseSavedViewJson('{"q":"vue"}')).toEqual({ ...EMPTY_VIEW_STATE, q: "vue" });
+    expect(parseSavedViewJson(JSON.stringify("garbage"))).toBeNull();
+    expect(parseSavedViewJson("not json")).toBeNull();
   });
 });
