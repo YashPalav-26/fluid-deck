@@ -86,6 +86,7 @@ describe("import invalidation", () => {
       queryKeys.collections,
       queryKeys.collectionSummaries,
       queryKeys.tags,
+      queryKeys.savedSearches,
       queryKeys.trashCounts.all,
       ["resource-collections"],
     ]);
