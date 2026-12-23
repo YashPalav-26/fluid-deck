@@ -72,7 +72,7 @@ export function CollectionCard({ summary, onOpen, onRename, onDelete }: Collecti
             <button
               type="button"
               aria-label={`Actions for ${collection.name}`}
-              className="pointer-events-auto z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-3 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-hover hover:text-ink"
+              className="hit-target pointer-events-auto relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-3 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-hover hover:text-ink max-sm:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <MoreHorizontal aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
             </button>
@@ -81,21 +81,21 @@ export function CollectionCard({ summary, onOpen, onRename, onDelete }: Collecti
             <button
               type="button"
               onClick={onOpen}
-              className="w-full rounded-control px-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="w-full rounded-control px-2 py-1.5 text-left text-sm text-ink hover:bg-hover max-sm:min-h-11 [@media(hover:none)]:min-h-11"
             >
               Open
             </button>
             <button
               type="button"
               onClick={onRename}
-              className="w-full rounded-control px-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="w-full rounded-control px-2 py-1.5 text-left text-sm text-ink hover:bg-hover max-sm:min-h-11 [@media(hover:none)]:min-h-11"
             >
               Rename
             </button>
             <button
               type="button"
               onClick={onDelete}
-              className="w-full rounded-control px-2 py-1.5 text-left text-sm text-ink-2 hover:bg-danger-soft hover:text-danger"
+              className="w-full rounded-control px-2 py-1.5 text-left text-sm text-ink-2 hover:bg-danger-soft hover:text-danger max-sm:min-h-11 [@media(hover:none)]:min-h-11"
             >
               Delete
             </button>
