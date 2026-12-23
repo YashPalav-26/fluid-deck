@@ -1,5 +1,6 @@
 /** Command palette: cmdk handles filtering and roving selection, and the surface is the Animate UI pop dialog. */
 import { useEffect } from "react";
+import type { ViewState } from "@fluid-deck/core";
 import { Command } from "cmdk";
 import {
   DialogContent,
@@ -8,7 +9,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "../../components/ui/animate/dialog.tsx";
-import { useCollectionItems, useTagItems } from "./palette-items.ts";
+import { useCollectionItems, useSavedViewItems, useTagItems } from "./palette-items.ts";
 
 /** Ctrl/Cmd+K toggles the palette from anywhere, including while typing. */
 export function usePaletteShortcut(onToggle: () => void) {
@@ -34,6 +35,9 @@ export interface PaletteActions {
   newCollection: () => void;
   newTag: () => void;
   toggleTheme: () => void;
+  openSavedView?: (view: ViewState) => void;
+  saveCurrentView?: () => void;
+  canSaveView?: boolean;
 }
 
 interface CommandPaletteProps {
@@ -55,6 +59,7 @@ const groupClass =
 export function CommandPalette({ open, onOpenChange, actions }: CommandPaletteProps) {
   const collections = useCollectionItems();
   const tags = useTagItems();
+  const savedViews = useSavedViewItems();
 
   const run = (fn: () => void) => () => {
     fn();
@@ -134,7 +139,31 @@ export function CommandPalette({ open, onOpenChange, actions }: CommandPalettePr
                 >
                   Toggle theme
                 </Command.Item>
+                {actions.saveCurrentView && actions.canSaveView ? (
+                  <Command.Item
+                    value="Save current view"
+                    onSelect={run(actions.saveCurrentView)}
+                    className={itemClass}
+                  >
+                    Save current view
+                  </Command.Item>
+                ) : null}
               </Command.Group>
+
+              {savedViews.length > 0 && actions.openSavedView ? (
+                <Command.Group heading="Saved views" className={groupClass}>
+                  {savedViews.map((item) => (
+                    <Command.Item
+                      key={item.id}
+                      value={`saved view ${item.name}`}
+                      onSelect={run(() => actions.openSavedView?.(item.view))}
+                      className={itemClass}
+                    >
+                      {item.name}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              ) : null}
 
               {collections.length > 0 ? (
                 <Command.Group heading="Collections" className={groupClass}>
