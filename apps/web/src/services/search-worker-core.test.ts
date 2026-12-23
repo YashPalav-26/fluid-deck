@@ -8,6 +8,8 @@ function doc(id: string, title: string, updatedAt = 1): WorkerSearchDocument {
     title,
     tagsText: "",
     description: "",
+    notesText: "",
+    highlightsText: "",
     articleText: "",
     urlText: "",
     collectionsText: "",
@@ -18,7 +20,7 @@ function doc(id: string, title: string, updatedAt = 1): WorkerSearchDocument {
 
 function build(core: SearchWorkerCore, documents: WorkerSearchDocument[], buildId = "b1") {
   const responses: WorkerSearchResponse[] = [
-    ...core.handle({ type: "init", requestId: 1, protocolVersion: 1 }),
+    ...core.handle({ type: "init", requestId: 1, protocolVersion: 2 }),
     ...core.handle({ type: "build:start", buildId, baseVersion: 0, total: documents.length }),
     ...core.handle({
       type: "build:chunk",
@@ -32,12 +34,12 @@ function build(core: SearchWorkerCore, documents: WorkerSearchDocument[], buildI
 }
 
 describe("SEARCH-008 worker core protocol", () => {
-  it("initializes only protocol version 1", () => {
+  it("initializes only protocol version 2", () => {
     const core = new SearchWorkerCore();
-    expect(core.handle({ type: "init", requestId: 1, protocolVersion: 1 })).toEqual([
-      { type: "ready", protocolVersion: 1 },
+    expect(core.handle({ type: "init", requestId: 1, protocolVersion: 2 })).toEqual([
+      { type: "ready", protocolVersion: 2 },
     ]);
-    const mismatch = core.handle({ type: "init", requestId: 2, protocolVersion: 2 });
+    const mismatch = core.handle({ type: "init", requestId: 2, protocolVersion: 1 });
     expect(mismatch[0]).toMatchObject({ type: "error", code: "PROTOCOL_MISMATCH" });
   });
 
