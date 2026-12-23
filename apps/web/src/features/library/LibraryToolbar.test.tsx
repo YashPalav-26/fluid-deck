@@ -55,4 +55,24 @@ describe("LibraryToolbar", () => {
     fireEvent.click(list);
     expect(onViewModeChange).toHaveBeenCalledTimes(1);
   });
+
+  it("shows the Save view trigger only when a view has criteria", () => {
+    const onSaveView = vi.fn();
+    const { rerender } = render(
+      <LibraryToolbar viewMode="grid" onViewModeChange={vi.fn()} onSaveView={onSaveView} />,
+    );
+    expect(screen.queryByRole("button", { name: "Save view" })).not.toBeInTheDocument();
+
+    rerender(
+      <LibraryToolbar
+        viewMode="grid"
+        onViewModeChange={vi.fn()}
+        onSaveView={onSaveView}
+        canSaveView
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Save view" });
+    fireEvent.click(trigger);
+    expect(onSaveView).toHaveBeenCalledTimes(1);
+  });
 });
