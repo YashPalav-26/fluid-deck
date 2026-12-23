@@ -86,6 +86,9 @@ describe("tokenizer (SEARCH-001)", () => {
     expect(SEARCH_FIELD_WEIGHTS.title).toBe(3);
     expect(SEARCH_FIELD_WEIGHTS.tagsText).toBe(2);
     expect(SEARCH_FIELD_WEIGHTS.description).toBe(1);
+    expect(SEARCH_FIELD_WEIGHTS.notesText).toBe(0.9);
+    expect(SEARCH_FIELD_WEIGHTS.highlightsText).toBe(0.9);
+    expect(SEARCH_FIELD_WEIGHTS.articleText).toBe(0.7);
     expect(SEARCH_FIELD_WEIGHTS.urlText).toBe(0.6);
     expect(SEARCH_FIELD_WEIGHTS.collectionsText).toBe(0.5);
     expect(SEARCH_FIELD_WEIGHTS.typeText).toBe(0.4);
