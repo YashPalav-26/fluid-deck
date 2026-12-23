@@ -26,8 +26,9 @@ beforeAll(async () => {
   await openDatabase();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   motionState.reduce = false;
+  await Promise.all([db.resources.clear(), db.collections.clear(), db.resourceCollections.clear()]);
 });
 
 afterEach(() => cleanup());
@@ -82,6 +83,30 @@ describe("Sidebar collection badges", () => {
     expect(
       client.getQueryCache().find({ queryKey: ["collection-summaries"], exact: true }),
     ).toBeUndefined();
+  });
+});
+
+describe("Sidebar inbox badge", () => {
+  it("shows the unorganized count on Capture inbox and ignores filed resources", async () => {
+    const { collection } = await createCollection(db, { name: "Reading", parentId: null });
+    const filed = await createResource(db, {
+      url: "https://example.com/sidebar-inbox-filed",
+      title: "Filed",
+    });
+    await addResourceToCollection(db, filed.resource.id, collection.id);
+    await createResource(db, {
+      url: "https://example.com/sidebar-inbox-one",
+      title: "Inbox one",
+    });
+    await createResource(db, {
+      url: "https://example.com/sidebar-inbox-two",
+      title: "Inbox two",
+    });
+
+    renderSidebar();
+
+    const button = await screen.findByRole("button", { name: "Capture inbox" });
+    await waitFor(() => expect(button.textContent).toContain("2"));
   });
 });
 
