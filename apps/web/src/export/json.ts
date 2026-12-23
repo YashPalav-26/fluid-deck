@@ -147,6 +147,18 @@ async function serialize(
       source.tags.map((tag) => ({ _id: tag.id, tag: tag.name, count: tag.count })),
     )}`,
   );
+  // Optional user metadata: older backups without this field still import.
+  push(
+    `,"savedSearches":${JSON.stringify(
+      source.savedSearches.map((saved) => ({
+        _id: saved.id,
+        name: saved.name,
+        filterStateJson: saved.filterStateJson,
+        createdAt: saved.createdAt,
+        alertEnabled: saved.alertEnabled,
+      })),
+    )}`,
+  );
   push(`,"items":[`);
 
   let first = true;
@@ -170,6 +182,7 @@ async function serialize(
   source.tagNames.clear();
   source.collections.length = 0;
   source.tags.length = 0;
+  source.savedSearches.length = 0;
 
   if (totalBytes > checksumMaxBytes) {
     // Very large backup: skip the second full copy and say so in the envelope.
