@@ -29,6 +29,7 @@ export function buildRouteSearch(route: RouteState): string {
 
 export function useViewState(): RouteState & {
   updateView: (patch: Partial<ViewState>, options?: { trash?: boolean }) => void;
+  applyView: (view: ViewState) => void;
   goAll: () => void;
   goTrash: () => void;
   goInbox: () => void;
@@ -77,6 +78,16 @@ export function useViewState(): RouteState & {
     [navigate],
   );
 
+  const applyView = useCallback(
+    (view: ViewState) =>
+      navigate({
+        // Re-encode and decode so a stored view cannot smuggle stale fields into the route.
+        view: decodeViewState(encodeViewState(view)),
+        trash: false,
+        page: null,
+      }),
+    [navigate],
+  );
   const goAll = useCallback(
     () => navigate({ view: EMPTY_VIEW_STATE, trash: false, page: null }),
     [navigate],
@@ -114,5 +125,5 @@ export function useViewState(): RouteState & {
     [navigate],
   );
 
-  return { ...route, updateView, goAll, goTrash, goInbox, goSettings, goCollections };
+  return { ...route, updateView, applyView, goAll, goTrash, goInbox, goSettings, goCollections };
 }
