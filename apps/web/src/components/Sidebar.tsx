@@ -1,9 +1,11 @@
 /** Sidebar navigation: library first, then filing surfaces, then non-library destinations pinned at the bottom. */
 import { Archive, Inbox, Layers, Settings, Trash2 } from "lucide-react";
+import type { ViewState } from "@fluid-deck/core";
 import type { RouteState } from "../hooks/useViewState.ts";
 import { CollectionsPanel } from "../features/collections/CollectionsPanel.tsx";
 import { TagsPanel } from "../features/tags/TagsPanel.tsx";
-import { useInboxCount, useTrashCounts } from "../hooks/queries.ts";
+import { SavedViewsPanel } from "../features/saved-views/SavedViewsPanel.tsx";
+import { useInboxCount, useSavedSearches, useTrashCounts } from "../hooks/queries.ts";
 import { useShell } from "../contexts/shell.tsx";
 import { Brand } from "./Brand.tsx";
 import { NavItem } from "./NavItem.tsx";
@@ -29,6 +31,7 @@ interface SidebarProps {
   goInbox: () => void;
   goSettings: () => void;
   goCollections: () => void;
+  onApplySavedView?: (view: ViewState) => void;
 }
 
 export function Sidebar({
@@ -39,9 +42,11 @@ export function Sidebar({
   goInbox,
   goSettings,
   goCollections,
+  onApplySavedView,
 }: SidebarProps) {
   const { collapsed, setDrawerOpen } = useShell();
   const inboxCount = useInboxCount();
+  const savedViews = useSavedSearches();
   // The badge is the size of the trash, so it has to follow every delete.
   const trashCounts = useTrashCounts();
   const { view, trash, page } = route;
@@ -134,6 +139,26 @@ export function Sidebar({
             />
           </Blur>
         </SidebarGroup>
+
+        {(savedViews.data?.length ?? 0) > 0 ? (
+          <SidebarGroup label="Saved views" className={collapsed ? "hidden" : "min-h-0"}>
+            <Blur
+              inView={false}
+              duration={REVEAL_MS}
+              initialBlur={REVEAL_BLUR}
+              delay={REVEAL.panels}
+            >
+              <SavedViewsPanel
+                activeView={!trash && page === null ? view : null}
+                onApply={(next) => {
+                  if (onApplySavedView) onApplySavedView(next);
+                  else updateView(next, { trash: false });
+                  closeAfter();
+                }}
+              />
+            </Blur>
+          </SidebarGroup>
+        ) : null}
       </SidebarContent>
 
       <SidebarFooter className="border-t border-line">
