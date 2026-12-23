@@ -29,7 +29,7 @@ export function IconButton({
       className={cn(
         "inline-flex h-8 w-8 items-center justify-center rounded-control",
         "transition-[color,background-color] duration-[120ms] ease-deck",
-        "max-sm:h-11 max-sm:w-11",
+        "max-sm:h-11 max-sm:w-11 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11",
         tone === "default" && "text-ink-2 hover:bg-hover hover:text-ink",
         tone === "muted" && "text-ink-3 hover:bg-hover hover:text-ink",
         tone === "danger" && "text-ink-3 hover:bg-danger-soft hover:text-danger",
