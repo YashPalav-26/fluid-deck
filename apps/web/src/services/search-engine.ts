@@ -7,6 +7,8 @@ export const SEARCH_FIELDS = [
   "title",
   "tagsText",
   "description",
+  "notesText",
+  "highlightsText",
   "articleText",
   "urlText",
   "collectionsText",
@@ -15,8 +17,9 @@ export const SEARCH_FIELDS = [
 
 export const SEARCH_STORE_FIELDS = [
   "title",
-  "tagsText",
   "description",
+  "notesText",
+  "highlightsText",
   "articleText",
   "urlText",
 ] as const;
@@ -26,6 +29,8 @@ export interface SearchDocument {
   title: string;
   tagsText: string;
   description: string;
+  notesText: string;
+  highlightsText: string;
   articleText: string;
   urlText: string;
   collectionsText: string;
@@ -37,6 +42,45 @@ export interface SearchContext {
   tagNamesByResourceId?: Map<string, string[]>;
   collectionNamesByResourceId?: Map<string, string[]>;
   articleTextByResourceId?: Map<string, string>;
+  highlightsTextByResourceId?: Map<string, string>;
+}
+
+/** Strips markup so tags never become searchable text; works without a DOM. */
+export function toPlainSearchText(value: unknown): string {
+  if (typeof value !== "string" || value === "") return "";
+  return value
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(nbsp|amp|lt|gt|quot|#39);/gi, (_match, entity: string) => {
+      switch (entity.toLowerCase()) {
+        case "nbsp":
+          return " ";
+        case "amp":
+          return "&";
+        case "lt":
+          return "<";
+        case "gt":
+          return ">";
+        case "quot":
+          return '"';
+        default:
+          return "'";
+      }
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Joins highlight quotes and annotations into one plain-text field. */
+export function toHighlightsSearchText(
+  highlights: readonly { text: string; note?: string }[] | undefined,
+): string {
+  if (!highlights || highlights.length === 0) return "";
+  return toPlainSearchText(
+    highlights
+      .map((highlight) => [highlight.text, highlight.note ?? ""].filter(Boolean).join(" "))
+      .join(" "),
+  );
 }
 
 export interface SearchDocumentMeta {
@@ -56,6 +100,8 @@ export function buildSearchDocument(
     title: resource.title,
     tagsText: tagNames.join(" "),
     description: resource.description,
+    notesText: toPlainSearchText(resource.notes),
+    highlightsText: toPlainSearchText(context.highlightsTextByResourceId?.get(resource.id) ?? ""),
     articleText: context.articleTextByResourceId?.get(resource.id) ?? "",
     urlText: `${resource.canonicalUrl} ${resource.domain}`,
     collectionsText: collectionNames.join(" "),
@@ -158,8 +204,37 @@ export function queryMiniSearch(
 
   return {
     hits: sorted.slice(0, limit).map((result) => {
-      const body = (result as unknown as { articleText?: unknown }).articleText;
-      const snippet = typeof body === "string" ? extractMatchedSnippet(body, trimmed) : undefined;
+      const stored = result as unknown as {
+        title?: unknown;
+        description?: unknown;
+        notesText?: unknown;
+        highlightsText?: unknown;
+        articleText?: unknown;
+      };
+      const title = typeof stored.title === "string" ? stored.title : "";
+      const description = typeof stored.description === "string" ? stored.description : "";
+      // Title/description wins: notes and highlights only lend a snippet when
+      // the visible text did not match the query itself.
+      const visibleMatch = mentionsQuery(title, description, trimmed);
+      let snippet: string | undefined;
+      if (!visibleMatch) {
+        const noteSnippet = extractMatchedSnippet(
+          typeof stored.notesText === "string" ? stored.notesText : undefined,
+          trimmed,
+        );
+        if (noteSnippet) {
+          snippet = `Note: ${noteSnippet}`;
+        } else {
+          const highlightSnippet = extractMatchedSnippet(
+            typeof stored.highlightsText === "string" ? stored.highlightsText : undefined,
+            trimmed,
+          );
+          if (highlightSnippet) snippet = `Highlight: ${highlightSnippet}`;
+        }
+      }
+      if (snippet === undefined && typeof stored.articleText === "string") {
+        snippet = extractMatchedSnippet(stored.articleText, trimmed);
+      }
       return {
         id: String(result.id),
         score: result.score,
@@ -170,4 +245,12 @@ export function queryMiniSearch(
     partial,
     total: sorted.length,
   };
+}
+
+function mentionsQuery(...args: string[]): boolean {
+  const query = args[args.length - 1] ?? "";
+  const terms = tokenize(query);
+  if (terms.length === 0) return false;
+  const fields = args.slice(0, -1).map((value) => value.toLowerCase());
+  return terms.some((term) => fields.some((field) => field.includes(term)));
 }
