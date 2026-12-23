@@ -6,6 +6,7 @@ import {
   MAX_DOMAIN_LENGTH,
   MAX_EXTRACTION_NOTES,
   MAX_NAME_LENGTH,
+  MAX_SAVED_VIEW_NAME_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_URL_LENGTH,
   RESOURCE_SOURCES,
@@ -196,9 +197,11 @@ export const resourceArticleSchema = z.object({
 
 export type ResourceArticle = z.infer<typeof resourceArticleSchema>;
 
+const savedSearchNameSchema = z.string().trim().min(1).max(MAX_SAVED_VIEW_NAME_LENGTH);
+
 export const savedSearchSchema = z.object({
   id: uuidSchema,
-  name: nameSchema,
+  name: savedSearchNameSchema,
   filterStateJson: z.string().refine(
     (value) => {
       try {
@@ -218,7 +221,7 @@ export type SavedSearch = z.infer<typeof savedSearchSchema>;
 
 export const savedSearchInputSchema = z
   .strictObject({
-    name: nameSchema,
+    name: savedSearchNameSchema,
     filterStateJson: z.string().refine(
       (value) => {
         try {
