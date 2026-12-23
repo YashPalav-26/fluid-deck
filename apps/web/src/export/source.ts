@@ -1,5 +1,11 @@
 /** Shared export source; filter mirrors the library browse chain without the 500-card grid cap. */
-import type { Collection, Resource, ResourceArticle, ViewState } from "@fluid-deck/core";
+import type {
+  Collection,
+  Resource,
+  ResourceArticle,
+  SavedSearch,
+  ViewState,
+} from "@fluid-deck/core";
 import type { FluidDeckDatabase } from "../persistence/db.ts";
 import { listCollectionMembers } from "../repositories/relationships.ts";
 import { listResources } from "../repositories/resources.ts";
@@ -53,6 +59,7 @@ export interface ExportSource {
   collectionIds: Map<string, string[]>;
   tagNames: Map<string, string[]>;
   tags: ExportTag[];
+  savedSearches: SavedSearch[];
   articles: Map<string, ResourceArticle>;
   meta: ExportFileMeta;
 }
@@ -193,6 +200,7 @@ export async function loadExportSource(
       database.resourceCollections,
       database.resourceTags,
       database.tags,
+      database.savedSearches,
       database.resourceArticles,
     ],
     async () => {
@@ -209,6 +217,7 @@ export async function loadExportSource(
         for (const id of ids) referenced.add(id);
       }
       const collections = collectCollections(await database.collections.toArray(), referenced);
+      const savedSearches = await database.savedSearches.orderBy("name").toArray();
 
       return {
         resources,
@@ -216,6 +225,7 @@ export async function loadExportSource(
         collectionIds,
         tagNames,
         tags,
+        savedSearches,
         articles,
         meta: exportMeta(scope, resources.length, options.version, options.now ?? Date.now()),
       };
