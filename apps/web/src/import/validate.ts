@@ -6,6 +6,8 @@ import {
   COLLECTION_WARNING_DEPTH,
   collectionInputSchema,
   isThumbnailDataUrl,
+  parseSavedViewJson,
+  savedSearchSchema,
   MAX_NAME_LENGTH,
   RESOURCE_TYPES,
   resourceArticleSchema,
@@ -46,7 +48,7 @@ export class ImportValidationError extends Error {
 }
 
 export interface ImportWarning {
-  kind: "resource" | "collection" | "tag";
+  kind: "resource" | "collection" | "tag" | "savedSearch";
   index?: number;
   reason: string;
 }
@@ -81,12 +83,20 @@ export interface ValidatedImportTag {
   usageCount: number;
 }
 
+export interface ValidatedImportSavedSearch {
+  name: string;
+  filterStateJson: string;
+  alertEnabled: boolean;
+  createdAt?: number;
+}
+
 /** The validated import contract consumed by commit and preview. */
 export interface ValidatedImport {
   format: ImportFormat;
   resources: ValidatedImportResource[];
   collections: ValidatedImportCollection[];
   tags: ValidatedImportTag[];
+  savedSearches?: ValidatedImportSavedSearch[];
   warnings: ImportWarning[];
 }
 
@@ -140,7 +150,12 @@ function topLevelRecordCount(payload: unknown): number {
   if (!payload || typeof payload !== "object") return 0;
   const record = payload as Record<string, unknown>;
   const size = (value: unknown) => (Array.isArray(value) ? value.length : 0);
-  return size(record["items"]) + size(record["collections"]) + size(record["tags"]);
+  return (
+    size(record["items"]) +
+    size(record["collections"]) +
+    size(record["tags"]) +
+    size(record["savedSearches"])
+  );
 }
 
 /** Iterative walk rejects excessive nesting and strips prototype keys before any parser sees the payload. */
@@ -268,6 +283,62 @@ function validateTags(
     const entry = { name: displayTagName(name.data), normalizedName, usageCount: usage.data };
     byNormalized.set(normalizedName, entry);
     valid.push(entry);
+  });
+  return valid;
+}
+
+function validateSavedSearches(
+  value: unknown,
+  warnings: ImportWarning[],
+): ValidatedImportSavedSearch[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    warnings.push({
+      kind: "savedSearch",
+      reason: "saved views skipped: expected an array",
+    });
+    return [];
+  }
+  const valid: ValidatedImportSavedSearch[] = [];
+  value.forEach((raw, index) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      warnings.push({ kind: "savedSearch", index, reason: "saved view rejected: not an object" });
+      return;
+    }
+    const record = raw as Record<string, unknown>;
+    const name = savedSearchSchema.shape.name.safeParse(record["name"]);
+    const filterStateJson = savedSearchSchema.shape.filterStateJson.safeParse(
+      record["filterStateJson"],
+    );
+    if (!name.success) {
+      warnings.push({
+        kind: "savedSearch",
+        index,
+        reason: `saved view rejected: ${issueMessage(name.error.issues)}`,
+      });
+      return;
+    }
+    if (!filterStateJson.success || parseSavedViewJson(filterStateJson.data) === null) {
+      warnings.push({
+        kind: "savedSearch",
+        index,
+        reason: "saved view rejected: filter state is not a valid saved view",
+      });
+      return;
+    }
+    const alertRaw = record["alertEnabled"];
+    const alertEnabled = typeof alertRaw === "boolean" ? alertRaw : false;
+    const createdRaw = record["createdAt"];
+    const createdAt =
+      typeof createdRaw === "number" && Number.isInteger(createdRaw) && createdRaw >= 0
+        ? createdRaw
+        : undefined;
+    valid.push({
+      name: name.data,
+      filterStateJson: filterStateJson.data,
+      alertEnabled,
+      ...(createdAt === undefined ? {} : { createdAt }),
+    });
   });
   return valid;
 }
@@ -411,6 +482,7 @@ export function validateHtmlImport(html: string): ValidatedImport {
       parsed.tags.map((name) => ({ name, usageCount: 0 })),
       warnings,
     ),
+    savedSearches: [],
     warnings,
   };
 }
@@ -571,11 +643,17 @@ export function validateRaindropImport(json: string): ValidatedImport {
     });
   });
 
+  const root =
+    payload && typeof payload === "object" && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : null;
+
   return {
     format: "raindrop",
     resources,
     collections: validateCollections(parsed.collections, warnings),
     tags: validateTags(parsed.tags, warnings),
+    savedSearches: validateSavedSearches(root?.["savedSearches"], warnings),
     warnings,
   };
 }
