@@ -19,6 +19,13 @@ import {
   syncResourceMembership,
 } from "../services/search.ts";
 import { createCollection, listCollections } from "../repositories/collections.ts";
+import {
+  createSavedSearch,
+  deleteSavedSearch,
+  listSavedSearches,
+  renameSavedSearch,
+} from "../repositories/saved-searches.ts";
+import { serializeSavedView } from "../services/saved-views.ts";
 import { celebrateCreation } from "../motion/creation-celebration.ts";
 import { getPreference } from "../repositories/preferences.ts";
 import { listTags } from "../repositories/tags.ts";
@@ -48,6 +55,7 @@ export const queryKeys = {
   /** Sits under the summary prefix so every existing invalidation also refreshes counts. */
   collectionCounts: ["collection-summaries", "counts"] as const,
   tags: ["tags"] as const,
+  savedSearches: ["saved-searches"] as const,
   inboxCount: ["inbox-count"] as const,
   purgeRetentionDays: ["purge-retention-days"] as const,
   /** Every window shares a prefix so invalidation still matches each cached window. */
@@ -120,6 +128,51 @@ export function useTags() {
   return useQuery({ queryKey: queryKeys.tags, queryFn: () => listTags(db) });
 }
 
+export function useSavedSearches() {
+  return useQuery({ queryKey: queryKeys.savedSearches, queryFn: () => listSavedSearches(db) });
+}
+
+export async function invalidateSavedSearchQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: queryKeys.savedSearches });
+}
+
+export function useCreateSavedView() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { name: string; view: ViewState }) =>
+      createSavedSearch(db, {
+        name: vars.name,
+        filterStateJson: serializeSavedView(vars.view),
+        alertEnabled: false,
+      }),
+    onSuccess: () => {
+      void invalidateSavedSearchQueries(queryClient);
+    },
+  });
+}
+
+export function useRenameSavedSearch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { id: string; name: string }) => renameSavedSearch(db, vars.id, vars.name),
+    onSuccess: () => {
+      void invalidateSavedSearchQueries(queryClient);
+    },
+  });
+}
+
+export function useDeleteSavedSearch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteSavedSearch(db, id),
+    onSuccess: () => {
+      void invalidateSavedSearchQueries(queryClient);
+    },
+  });
+}
+
 export function useInboxCount() {
   return useQuery({ queryKey: queryKeys.inboxCount, queryFn: () => getInboxCount(db) });
 }
@@ -152,6 +205,7 @@ export async function invalidateImportedQueries(
   await queryClient.invalidateQueries({ queryKey: queryKeys.collections });
   await queryClient.invalidateQueries({ queryKey: queryKeys.collectionSummaries });
   await queryClient.invalidateQueries({ queryKey: queryKeys.tags });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.savedSearches });
   await queryClient.invalidateQueries({ queryKey: queryKeys.trashCounts.all });
   await queryClient.invalidateQueries({ queryKey: ["resource-collections"] });
 }
