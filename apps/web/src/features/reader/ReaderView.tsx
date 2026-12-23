@@ -159,6 +159,8 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
       setNote("");
       setNoteOpen(false);
       window.getSelection()?.removeAllRanges();
+      // Highlight text is indexed; refresh just this resource.
+      await syncResource(db, resource.id).catch(() => undefined);
       pushToast("Highlight saved");
     } catch {
       pushToast("Could not save highlight");
@@ -170,6 +172,7 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
     try {
       const updated = await deleteArticleHighlight(db, resource.id, highlightId);
       if (updated) setArticle(updated);
+      await syncResource(db, resource.id).catch(() => undefined);
       pushToast("Highlight deleted");
     } catch {
       pushToast("Could not delete highlight");
@@ -208,7 +211,7 @@ export function ReaderView({ resource, open, onOpenChange }: ReaderViewProps) {
       setPasteText("");
       pushToast("Article saved");
       // Article text is indexed by MiniSearch; keep the index in sync.
-      void syncResource(db, resource);
+      await syncResource(db, resource.id).catch(() => undefined);
     } catch {
       pushToast("Could not save article text");
     }
