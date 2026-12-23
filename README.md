@@ -20,25 +20,61 @@ browser you own. No account. No cloud. No telemetry.
 
 ---
 
+## Demo
+
+<div align="center">
+
+<img src="docs/demo.gif" width="800" alt="Fluid Deck demo: a seeded library, saving a GitHub repository by hand with automatic type detection, and the collection mosaic" />
+
+<sub>Seeded deck → saving a GitHub repo by hand → the collection mosaic. Recorded from the running app.</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/deck-overview.png" width="860" alt="Fluid Deck library overview in the dark theme: sidebar, filters and two rows of resource cards" />
+
+<sub>Deck overview</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/collections-mosaic.png" width="860" alt="Fluid Deck collections page: Design Systems, Local-First and Web, and Developer Tools mosaic covers" />
+
+<sub>Collections</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/settings-export.png" width="860" alt="Fluid Deck settings page: Appearance, Import and Export with the backup reminder and export buttons" />
+
+<sub>Settings and export</sub>
+
+</div>
+
+The GIF and screenshots are generated from `scripts/demo/`, which lives outside
+`apps/` and never ships in the production bundle. With `pnpm dev:web` running on
+port 5199, regenerate them from the repository root:
+
+```bash
+node scripts/demo/record.mjs       # docs/demo.gif — 800px, 10 fps, 15s loop
+node scripts/demo/screenshots.mjs  # docs/screenshots/*.png — 1440px, dark theme
+```
+
+Both scripts seed a deterministic 11-resource library before capturing. `record.mjs`
+uses `ffmpeg` from `PATH` or falls back to Python's `imageio-ffmpeg` package.
+
+---
+
 ## Why Fluid Deck?
 
-**Your library never leaves the device.** Resources, collections, tags and
-preferences live in IndexedDB through Dexie. There is no server, no sync account
-and no analytics call to make.
-
-**Capture takes one keystroke.** The Manifest V3 extension saves the current page
-with its title, description, favicon and a 640×400 thumbnail. Captures wait in a
-durable outbox and retry until the app acknowledges them.
-
-**The keyboard comes first.** `⌘K` opens the palette, `/` jumps to search, and every
-list, dialog and dropdown answers to arrows and Escape. Dropdowns are all one
-`<AnimatedSelect />`, and the Animate UI primitives built on Motion share a single
-switch: with `prefers-reduced-motion: reduce` set, all deck motion stops — no fades,
-no slides, no scale.
-
-**Durability is a feature, not a promise.** The app asks the browser for persistent
-storage, reminds you when a backup is due, verifies each JSON export with SHA-256,
-and quarantines damaged records instead of deleting them.
+- **Zero server, zero account.** Your library lives in IndexedDB through Dexie — no
+  backend, no sign-up, no telemetry, and nothing leaves the device.
+- **Free local full-text search.** A MiniSearch index runs in a Web Worker over
+  titles, descriptions, tags and captured article text — no API keys, no paid
+  search service.
+- **Checksummed ownership.** JSON exports carry a SHA-256 checksum, damaged records
+  are quarantined instead of deleted, and you can export everything, a filter, a
+  selection or one collection at any time.
 
 ---
 
@@ -88,52 +124,7 @@ only presentation helpers. Neither package touches `chrome.*` or the DOM.
 
 ---
 
-## Demo
-
-<div align="center">
-
-<img src="docs/demo.gif" width="800" alt="Fluid Deck demo: a seeded library, saving a GitHub repository by hand with automatic type detection, and the collection mosaic" />
-
-<sub>Seeded deck → saving a GitHub repo by hand → the collection mosaic. Recorded from the running app.</sub>
-
-<br />
-<br />
-
-<img src="docs/screenshots/deck-overview.png" width="860" alt="Fluid Deck library overview in the dark theme: sidebar, filters and two rows of resource cards" />
-
-<sub>Deck overview</sub>
-
-<br />
-<br />
-
-<img src="docs/screenshots/collections-mosaic.png" width="860" alt="Fluid Deck collections page: Design Systems, Local-First and Web, and Developer Tools mosaic covers" />
-
-<sub>Collections</sub>
-
-<br />
-<br />
-
-<img src="docs/screenshots/settings-export.png" width="860" alt="Fluid Deck settings page: Appearance, Import and Export with the backup reminder and export buttons" />
-
-<sub>Settings and export</sub>
-
-</div>
-
-The GIF and screenshots are generated from `scripts/demo/`, which lives outside
-`apps/` and never ships in the production bundle. With `pnpm dev:web` running on
-port 5199, regenerate them from the repository root:
-
-```bash
-node scripts/demo/record.mjs       # docs/demo.gif — 800px, 10 fps, 15s loop
-node scripts/demo/screenshots.mjs  # docs/screenshots/*.png — 1440px, dark theme
-```
-
-Both scripts seed a deterministic 11-resource library before capturing. `record.mjs`
-uses `ffmpeg` from `PATH` or falls back to Python's `imageio-ffmpeg` package.
-
----
-
-## Quick Start
+## Quick start / Install
 
 Requirements: **Node.js 26** (`>=26.0.0 <27`) and **pnpm 11.13.0**.
 
@@ -163,6 +154,8 @@ idempotent: running it again adds nothing. The same action lives in
 
 ### Browser extension
 
+**Store distribution:** Planned / not yet published; install unpacked below.
+
 ```bash
 pnpm build:ext
 ```
@@ -178,6 +171,12 @@ Load it in Chromium:
 4. Select `apps/extension/.output/chrome-mv3`.
 5. Keep the web app open in a tab, then press `Ctrl+Shift+S` (`⌘⇧S` on macOS) on
    any page.
+
+Load it temporarily in Firefox:
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Choose **Load Temporary Add-on…**.
+3. Select `apps/extension/.output/firefox-mv3/manifest.json`.
 
 For live extension development, run `pnpm dev:ext` and load the folder WXT prints.
 
@@ -250,6 +249,8 @@ pnpm typecheck && pnpm test && pnpm lint
 ```
 
 CI runs the same checks on every push to `main` and every pull request.
+
+For security reports, read `SECURITY.md`. Release notes live in `CHANGELOG.md`.
 
 ---
 
